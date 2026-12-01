@@ -1,0 +1,23 @@
+# secrets and private data — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+docs/research/
+overture-private/
+profile/
+*.sqlite
+*.sqlite-*
+*.db
+
+# build output
+node_modules/
+dist/
+target/
+shell/gen/
+.wrangler/
+test-results/
+playwright-report/
+*.log
+.DS_Store
