@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 import { ATS_VALUES } from "./ats.ts";
-import type { ApplicationState, NeedsYouReason } from "./state-machine.ts";
+import { PointerOrKeyEventSchema } from "./browser-driver.ts";
 import { APPLICATION_STATES, NEEDS_YOU_REASONS } from "./state-machine.ts";
 
 export const IdSchema = z.string().min(1).max(128);
@@ -300,38 +300,7 @@ export const ENGINE_ROUTES = [
 export const LiveClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("take-over"), applicationId: IdSchema }),
   z.object({ type: z.literal("hand-back"), applicationId: IdSchema }),
-  z.object({
-    type: z.literal("pointer"),
-    event: z.object({
-      type: z.literal("pointer"),
-      action: z.enum(["move", "down", "up", "click"]),
-      x: z.number(),
-      y: z.number(),
-      button: z.enum(["left", "middle", "right"]).default("left"),
-    }),
-  }),
-  z.object({
-    type: z.literal("key"),
-    event: z.object({
-      type: z.literal("key"),
-      action: z.enum(["press", "down", "up"]),
-      key: z.string().min(1),
-    }),
-  }),
-  z.object({
-    type: z.literal("text"),
-    event: z.object({ type: z.literal("text"), text: z.string() }),
-  }),
-  z.object({
-    type: z.literal("scroll"),
-    event: z.object({
-      type: z.literal("scroll"),
-      x: z.number(),
-      y: z.number(),
-      deltaX: z.number(),
-      deltaY: z.number(),
-    }),
-  }),
+  z.object({ type: z.literal("input"), event: PointerOrKeyEventSchema }),
 ]);
 
 export type LiveClientMessage = z.infer<typeof LiveClientMessageSchema>;
@@ -429,24 +398,4 @@ export function isPhoneRequestAllowed(method: string, path: string): boolean {
   return PHONE_ALLOWED_REQUESTS.some((allowed) =>
     matchesAllowedRoute(method, path, allowed),
   );
-}
-
-/**
- * Whether a value is a state, for values read back from the database or a request body.
- * @param value The candidate state.
- * @returns True for one of `APPLICATION_STATES`.
- */
-export function isApplicationStateValue(
-  value: string,
-): value is ApplicationState {
-  return APPLICATION_STATES.some((state) => state === value);
-}
-
-/**
- * Whether a value is a needs_you reason the card can show.
- * @param value The candidate reason.
- * @returns True for one of `NEEDS_YOU_REASONS`.
- */
-export function isNeedsYouReasonValue(value: string): value is NeedsYouReason {
-  return NEEDS_YOU_REASONS.some((reason) => reason === value);
 }

@@ -232,6 +232,15 @@ const BINARY_EXTENSIONS = [
   ".icns",
   ".woff",
   ".woff2",
+  ".ttf",
+  ".otf",
+  ".pdf",
+  ".docx",
+  ".xlsx",
+  ".zip",
+  ".gz",
+  ".wasm",
+  ".mp4",
 ];
 
 function isTextFile(path: string): boolean {

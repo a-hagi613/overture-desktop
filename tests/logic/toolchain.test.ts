@@ -51,10 +51,12 @@ describe("§5 pinned toolchain", () => {
   test("Playwright is 1.64.1 exactly, never a range (§5: 1.65 breaks Camoufox)", () => {
     const rootManifest = readManifest("package.json");
     const engineManifest = readManifest("engine/package.json");
+    const sharedManifest = readManifest("shared/package.json");
 
     expect(dependency(rootManifest, "playwright-core")).toBe("1.64.1");
     expect(dependency(rootManifest, "@playwright/test")).toBe("1.64.1");
     expect(dependency(engineManifest, "playwright-core")).toBe("1.64.1");
+    expect(dependency(sharedManifest, "playwright-core")).toBe("1.64.1");
   });
 
   test("the installed packages resolve to 1.64.1", () => {

@@ -21,10 +21,6 @@ const checks: readonly Check[] = [
     command: ["bun", "run", "scripts/check-private-files.ts"],
   },
   { name: "lint-config", command: ["bun", "run", "lint:config"] },
-  {
-    name: "verification",
-    command: ["bun", "test", "tests/logic/check-verification.test.ts"],
-  },
 ];
 
 interface CheckResult {

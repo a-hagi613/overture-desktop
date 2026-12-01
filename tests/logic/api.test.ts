@@ -187,10 +187,22 @@ describe("§15 engine routes", () => {
     ).toBe(true);
     expect(
       LiveClientMessageSchema.safeParse({
-        type: "pointer",
+        type: "input",
         event: { type: "pointer", action: "click", x: 10, y: 20 },
       }).success,
     ).toBe(true);
+    expect(
+      LiveClientMessageSchema.safeParse({
+        type: "input",
+        event: { type: "key", action: "press", key: "Tab" },
+      }).success,
+    ).toBe(true);
+    expect(
+      LiveClientMessageSchema.safeParse({
+        type: "input",
+        event: { type: "paste" },
+      }).success,
+    ).toBe(false);
     expect(LiveClientMessageSchema.safeParse({ type: "approve" }).success).toBe(
       false,
     );
