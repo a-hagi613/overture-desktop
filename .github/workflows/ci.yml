@@ -25,18 +25,19 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Set up Bun 1.4.5 (oven-sh/setup-bun v2 @ 0c5077e)
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
-      - name: Cache Bun dependencies
+      - name: Cache the Bun package cache
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.bun/install/cache
-            node_modules
+          # Only the download cache: a restored `node_modules` can carry binaries and links from another
+          # runner image, and `bun install --frozen-lockfile` is fast enough to rebuild the tree each run.
+          path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
@@ -46,6 +47,7 @@ jobs:
   security:
     name: security
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,16 +56,19 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
-      - name: Cache Bun dependencies
+      - name: Cache the Bun package cache
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.bun/install/cache
-            node_modules
+          # Only the download cache: a restored `node_modules` can carry binaries and links from another
+          # runner image, and `bun install --frozen-lockfile` is fast enough to rebuild the tree each run.
+          path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
+      - name: Audit the committed lockfile (high and critical only)
+        # Moderate advisories in dev-only tools are triaged in the PR body; high and critical block the merge.
+        run: bun audit --audit-level=high
       - name: Install gitleaks 8.30.1 and verify its sha256
         env:
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -92,6 +97,7 @@ jobs:
   verification:
     name: verification
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Pull request bodies only: a push has no body, and a draft fills the block in before it asks for review.
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     steps:
@@ -115,6 +121,7 @@ jobs:
   e2e:
     name: e2e
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Fail fast: e2e starts only after the gate checks pass. Until the first UI ships, `bun run e2e` is the
     # Playwright harness smoke check; Wave 1 and Wave 2 add the real specs here.
     needs: [gate]
@@ -124,12 +131,12 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
-      - name: Cache Bun dependencies
+      - name: Cache the Bun package cache
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.bun/install/cache
-            node_modules
+          # Only the download cache: a restored `node_modules` can carry binaries and links from another
+          # runner image, and `bun install --frozen-lockfile` is fast enough to rebuild the tree each run.
+          path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
@@ -146,6 +153,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -192,6 +200,7 @@ jobs:
     if: always()
     needs: [gate, security, verification, e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Aggregate the required checks
         env:

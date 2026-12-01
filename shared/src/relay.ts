@@ -56,13 +56,26 @@ export type RelayResponse = z.infer<typeof RelayResponseSchema>;
 export const RELAY_MAX_FRAME_BYTES = 64 * 1024;
 
 /**
- * Whether the server should forward the envelope bytes.
+ * A base64url string's decoded size, rounded up.
+ * @param value The base64url text.
+ * @returns Its size in bytes.
+ */
+function decodedBytes(value: string): number {
+  return Math.ceil((value.length * 3) / 4);
+}
+
+/**
+ * Whether the server should forward the envelope bytes. The server reads no plaintext; this is only the routing
+ * and denial-of-service bound it enforces before forwarding.
  * @param envelope A frame the server received.
  * @returns True when the frame is well formed and small enough to forward.
  */
 export function isForwardableRelayFrame(envelope: RelayEnvelope): boolean {
   const bytes =
-    envelope.iv.length + envelope.ciphertext.length + envelope.relayId.length;
+    decodedBytes(envelope.iv) +
+    decodedBytes(envelope.ciphertext) +
+    envelope.relayId.length +
+    envelope.id.length;
 
   return bytes <= RELAY_MAX_FRAME_BYTES;
 }

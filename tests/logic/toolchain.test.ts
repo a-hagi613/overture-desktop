@@ -188,7 +188,7 @@ describe("§13 relay envelope", () => {
       isForwardableRelayFrame({
         ...small,
         kind: "request",
-        ciphertext: "b".repeat(RELAY_MAX_FRAME_BYTES),
+        ciphertext: "b".repeat(RELAY_MAX_FRAME_BYTES * 2),
       }),
     ).toBe(false);
   });
