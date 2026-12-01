@@ -1,0 +1,19 @@
+# gitleaks configuration for CI and local scans (see docs/SPEC.md §16).
+#
+# Start from gitleaks' default rules and allow only what is listed below. Every allowlist entry names the exact
+# reason it exists; widen an entry only with the same kind of reason.
+
+title = "Overture desktop secret scan"
+
+[extend]
+useDefault = true
+
+# The private-files guard and its test spell the patterns they reject (Tailscale addresses, key headers, host
+# tooling names). They hold simulated strings only, matched by exact path so the rest of the repository is still
+# scanned, and the guard's own allowlist is asserted by tests/logic/check-private-files.test.ts.
+[[allowlists]]
+description = "The private-files guard and its test hold the patterns they reject, never a real secret"
+paths = [
+  '''^scripts/check-private-files\.ts$''',
+  '''^tests/logic/check-private-files\.test\.ts$''',
+]

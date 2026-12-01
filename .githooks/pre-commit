@@ -1,0 +1,14 @@
+#!/bin/sh
+# Pre-commit: no secret and no private host detail may enter the repository (SPEC §16).
+#
+# gitleaks scans the staged diff with the same config CI uses. A developer machine without the binary prints a
+# clear notice instead of blocking; CI always installs gitleaks 8.30.1 and scans, so nothing slips through.
+set -eu
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --config .gitleaks.toml --redact --exit-code 1 --no-banner
+else
+  printf 'pre-commit: gitleaks is not installed here; CI scans every commit with gitleaks 8.30.1.\n' >&2
+fi
+
+bun run scripts/check-private-files.ts

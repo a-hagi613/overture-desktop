@@ -1,0 +1,45 @@
+{
+  "name": "overture-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "engine",
+    "web",
+    "server"
+  ],
+  "engines": {
+    "bun": "1.4.5"
+  },
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "tauri": "tauri",
+    "server:dev": "wrangler dev --config server/wrangler.jsonc",
+    "admin": "bun run server/src/admin.ts",
+    "fmt": "bun fmt",
+    "fmt:check": "bun fmt --check",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix",
+    "lint:config": "bun run scripts/check-lint-config.ts",
+    "check": "bun check",
+    "test": "bun test",
+    "e2e": "bun run scripts/e2e-smoke.ts",
+    "verify": "bun run scripts/verify.ts",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.13.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@oxlint/plugins": "^1.96.0",
+    "@playwright/test": "1.64.1",
+    "@types/bun": "^1.4.4",
+    "drizzle-kit": "^0.31.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "playwright-core": "1.64.1"
+  }
+}

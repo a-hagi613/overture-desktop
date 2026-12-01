@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "useDefineForClassFields": true,
+    "types": ["bun"],
+    "paths": {
+      "@overture/shared": ["./shared/src/index.ts"],
+      "@overture/shared/*": ["./shared/src/*"],
+      "@overture/engine": ["./engine/src/index.ts"],
+      "@overture/engine/*": ["./engine/src/*"],
+      "@overture/web": ["./web/src/index.ts"],
+      "@overture/web/*": ["./web/src/*"],
+      "@overture/server": ["./server/src/index.ts"],
+      "@overture/server/*": ["./server/src/*"]
+    }
+  },
+  "include": ["shared", "engine", "web", "server", "scripts", "tests"],
+  "exclude": ["node_modules", "shell", "tools"]
+}
