@@ -83,6 +83,9 @@ describe("§7.3 FreeHire sources", () => {
       "greenhouse,workday",
     );
     expect(freehireSourceFilter([])).toBe("");
+    expect(freehireSourceFilter(["greenhouse", "workday"])).not.toContain(
+      "lever",
+    );
   });
 
   test("recognises a family name", () => {

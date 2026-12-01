@@ -145,6 +145,18 @@ describe("§15 engine routes", () => {
     expect(DiagnosticsRequestSchema.safeParse({}).success).toBe(false);
 
     expect(
+      TodaySummarySchema.safeParse({
+        ready: -1,
+        needsYou: 1,
+        inProgress: 0,
+        submittedToday: 2,
+        confirmedToday: 1,
+        usedToday: 2,
+        dailyCap: 10,
+      }).success,
+    ).toBe(false);
+
+    expect(
       SettingsSchema.parse({
         dailyLimitEnabled: true,
         dailyLimit: 5,
@@ -157,6 +169,19 @@ describe("§15 engine routes", () => {
         timeZone: "Europe/Berlin",
       }).dailyLimit,
     ).toBe(5);
+    expect(
+      SettingsSchema.safeParse({
+        dailyLimitEnabled: true,
+        dailyLimit: 11,
+        guessWhitelist: {
+          howDidYouHear: true,
+          preferredName: true,
+          age18Plus: true,
+        },
+        keepAwake: true,
+        timeZone: "Europe/Berlin",
+      }).success,
+    ).toBe(false);
 
     expect(
       SearchProfileSchema.safeParse({

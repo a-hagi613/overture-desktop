@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { PointerOrKeyEventSchema } from "@overture/shared/browser-driver";
-import { RelayEnvelopeSchema } from "@overture/shared/relay";
+import {
+  isForwardableRelayFrame,
+  RELAY_MAX_FRAME_BYTES,
+  RelayEnvelopeSchema,
+} from "@overture/shared/relay";
 import type { BrowserDriver } from "@overture/shared/browser-driver";
 
 const root = join(import.meta.dir, "..", "..");
@@ -165,6 +169,27 @@ describe("§13 relay envelope", () => {
     ).toBe(false);
     expect(
       RelayEnvelopeSchema.safeParse({ ...envelope, counter: -1 }).success,
+    ).toBe(false);
+  });
+
+  test("forwards a small frame and refuses one over the size limit", () => {
+    const small = {
+      v: 1,
+      relayId: "relay_1",
+      id: "frame_1",
+      kind: "request",
+      counter: 3,
+      iv: "a".repeat(16),
+      ciphertext: "b".repeat(64),
+    } as const;
+
+    expect(isForwardableRelayFrame({ ...small, kind: "request" })).toBe(true);
+    expect(
+      isForwardableRelayFrame({
+        ...small,
+        kind: "request",
+        ciphertext: "b".repeat(RELAY_MAX_FRAME_BYTES),
+      }),
     ).toBe(false);
   });
 });

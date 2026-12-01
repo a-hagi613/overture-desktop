@@ -10,7 +10,11 @@ import {
   GUESS_WHITELIST,
   guessAnswer,
   guessKeyForQuestion,
+  isCountryScopedFactKey,
   isCurrencyCode,
+  isCurrencyScopedFactKey,
+  isFactKey,
+  isNeverGuessedCategory,
   isNeverGuessedQuestion,
   isTier2FactKey,
   neverGuessedCategories,
@@ -38,6 +42,15 @@ describe("§8 fact keys", () => {
     );
     expect(isTier2FactKey("preferred_name")).toBe(true);
     expect(isTier2FactKey("legal_name")).toBe(false);
+  });
+
+  test("recognises a fact key and its scopes", () => {
+    expect(isFactKey("legal_name")).toBe(true);
+    expect(isFactKey("favourite_colour")).toBe(false);
+    expect(isCountryScopedFactKey("work_auth")).toBe(true);
+    expect(isCountryScopedFactKey("email")).toBe(false);
+    expect(isCurrencyScopedFactKey("salary_expectation")).toBe(true);
+    expect(isCurrencyScopedFactKey("notice_period")).toBe(false);
   });
 
   test("labels every fact", () => {
@@ -145,6 +158,11 @@ describe("§8 never guessed", () => {
     expect(isNeverGuessedQuestion("confirmation of employment")).toBe(false);
     expect(isNeverGuessedQuestion("certified public accountant")).toBe(true);
     expect(isNeverGuessedQuestion("attestation")).toBe(true);
+  });
+
+  test("recognises a never-guessed category", () => {
+    expect(isNeverGuessedCategory("sponsorship")).toBe(true);
+    expect(isNeverGuessedCategory("hobbies")).toBe(false);
   });
 
   test("names the categories a question falls into", () => {

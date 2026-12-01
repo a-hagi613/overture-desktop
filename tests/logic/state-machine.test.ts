@@ -7,6 +7,8 @@ import type {
 import {
   assertTransition,
   canTransition,
+  isApplicationState,
+  isNeedsYouReason,
   nextStates,
   recoverOnStartup,
   TransitionError,
@@ -87,6 +89,21 @@ describe("§6 approval needs the card's answers hash", () => {
 
   test("lets the user reject a ready card", () => {
     expect(canTransition("ready", "rejected")).toBe(true);
+  });
+});
+
+describe("§6 states and reasons read back from the database", () => {
+  test("recognises a state and refuses anything else", () => {
+    expect(isApplicationState("ready")).toBe(true);
+    expect(isApplicationState("maybe_submitted")).toBe(true);
+    expect(isApplicationState("approved-ish")).toBe(false);
+    expect(isApplicationState("")).toBe(false);
+  });
+
+  test("recognises a needs_you reason and refuses anything else", () => {
+    expect(isNeedsYouReason("captcha")).toBe(true);
+    expect(isNeedsYouReason("quota_unavailable")).toBe(true);
+    expect(isNeedsYouReason("paused")).toBe(false);
   });
 });
 
