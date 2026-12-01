@@ -1,0 +1,16 @@
+{
+  "name": "@overture/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@overture/shared": "workspace:*",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.13.0",
+    "zod": "^4.0.0"
+  }
+}

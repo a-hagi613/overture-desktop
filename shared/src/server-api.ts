@@ -1,0 +1,175 @@
+/**
+ * The server's HTTP contracts (`docs/SPEC.md` §11, §13, §15).
+ *
+ * The Worker is the only party that knows about accounts and plans; these schemas are what the engine, the
+ * phone and the website share with it. No schema here carries job or answer content, by design (§2 rule 6).
+ */
+
+import { z } from "zod";
+
+import { IdSchema, IsoDateTimeSchema } from "./api.ts";
+import { PlanKindSchema, PlanLimitsSchema } from "./plans.ts";
+
+/** The desktop sign-in start page, opened in the system browser with PKCE (`§11.1`). */
+export const DESKTOP_SIGN_IN_PATH = "/desktop/sign-in";
+
+export const DesktopSignInQuerySchema = z.object({
+  state: z.string().min(16).max(128),
+  challenge: z.string().min(32).max(128),
+  port: z.coerce.number().int().min(1024).max(65_535),
+});
+
+/** `POST /v1/desktop/token` exchanges the callback code for a rolling 90-day device token. */
+export const DesktopTokenRequestSchema = z.object({
+  code: z.string().min(1).max(512),
+  verifier: z.string().min(32).max(256),
+});
+
+export const DesktopTokenResponseSchema = z.object({
+  token: z.string().min(1),
+  expiresAt: IsoDateTimeSchema,
+});
+
+export const MeResponseSchema = z.object({
+  user: z.object({
+    id: IdSchema,
+    email: z.string().min(3),
+    name: z.string().nullable(),
+  }),
+  plan: PlanKindSchema,
+  limits: PlanLimitsSchema,
+  usedToday: z.number().int().nonnegative(),
+  usedPeriod: z.number().int().nonnegative(),
+  aiBudgetLeftMicros: z.number().int().nonnegative(),
+});
+
+export type MeResponse = z.infer<typeof MeResponseSchema>;
+
+/** `POST /v1/quota/claim`; idempotent per application id (`§11.2`). */
+export const QuotaClaimRequestSchema = z.object({
+  applicationId: IdSchema,
+});
+
+export const QuotaClaimResponseSchema = z.object({
+  remainingToday: z.number().int().nonnegative().nullable(),
+});
+
+export const QUOTA_REFUSAL_REASONS = [
+  "daily_cap",
+  "period_cap",
+  "unknown_plan",
+] as const;
+
+export const QuotaRefusalSchema = z.object({
+  reason: z.enum(QUOTA_REFUSAL_REASONS),
+});
+
+/** `POST /v1/quota/release`: the submit was never clicked. */
+export const QuotaReleaseRequestSchema = z.object({
+  applicationId: IdSchema,
+});
+
+/** What one AI call is for; the Worker records the purpose, never the content (`§11.3`). */
+export const AI_PURPOSES = [
+  "prep_question",
+  "prep_writing",
+  "prep_score",
+  "interactive",
+] as const;
+
+export const AiPurposeSchema = z.enum(AI_PURPOSES);
+
+export const AI_MODEL = "claude-haiku-5-5";
+
+export const AiMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+});
+
+/** `POST /v1/ai/messages`, forwarded to Anthropic with the server's key. */
+export const AiMessagesRequestSchema = z.object({
+  purpose: AiPurposeSchema,
+  model: z.literal(AI_MODEL),
+  maxTokens: z.number().int().positive().max(8192),
+  system: z.string().optional(),
+  messages: z.array(AiMessageSchema).min(1),
+});
+
+export type AiMessagesRequest = z.infer<typeof AiMessagesRequestSchema>;
+
+export const AiUsageResponseSchema = z.object({
+  tokensIn: z.number().int().nonnegative(),
+  tokensOut: z.number().int().nonnegative(),
+  costMicros: z.number().int().nonnegative(),
+});
+
+/** `POST /v1/push`: counts only, never a company or job name (`§13`). */
+export const PUSH_KINDS = [
+  "ready",
+  "needs_you",
+  "submitted",
+  "confirmed",
+] as const;
+
+export const PushRequestSchema = z.object({
+  kind: z.enum(PUSH_KINDS),
+  count: z.number().int().nonnegative(),
+});
+
+export const PushSubscribeRequestSchema = z.object({
+  endpoint: z.url(),
+  p256dh: z.string().min(1),
+  auth: z.string().min(1),
+});
+
+/** `POST /v1/pair/start` and `/v1/pair/finish`: ECDH P-256 public keys only (`§13`). */
+export const PairStartRequestSchema = z.object({
+  relayId: IdSchema,
+  desktopPublicKey: z.string().min(1).max(512),
+});
+
+export const PairFinishRequestSchema = z.object({
+  relayId: IdSchema,
+  phonePublicKey: z.string().min(1).max(512),
+  pairingSecret: z.string().min(16).max(256),
+  code: z.string().regex(/^\d{6}$/u),
+});
+
+/** `/v1/admin/*`: invite, plan and revoke, called with `ADMIN_TOKEN` (`§11.4`). */
+export const AdminInviteRequestSchema = z.object({
+  email: z.string().min(3),
+});
+
+export const AdminPlanRequestSchema = z.object({
+  email: z.string().min(3),
+  plan: PlanKindSchema,
+});
+
+export const AdminRevokeRequestSchema = z.object({
+  email: z.string().min(3),
+});
+
+/** Every server route in `§15`, including the static pages and the admin and auth mounts. */
+export const SERVER_ROUTES = [
+  { method: "GET", path: "/desktop/sign-in" },
+  { method: "POST", path: "/v1/desktop/token" },
+  { method: "GET", path: "/v1/me" },
+  { method: "POST", path: "/v1/quota/claim" },
+  { method: "POST", path: "/v1/quota/release" },
+  { method: "POST", path: "/v1/ai/messages" },
+  { method: "POST", path: "/v1/ai/batches" },
+  { method: "GET", path: "/v1/ai/batches/:id" },
+  { method: "POST", path: "/v1/push" },
+  { method: "POST", path: "/v1/push/subscribe" },
+  { method: "POST", path: "/v1/pair/start" },
+  { method: "POST", path: "/v1/pair/finish" },
+  { method: "WS", path: "/v1/relay" },
+  { method: "ALL", path: "/v1/admin/*" },
+  { method: "ALL", path: "/api/auth/*" },
+  { method: "GET", path: "/" },
+  { method: "GET", path: "/download" },
+  { method: "GET", path: "/app" },
+] as const;
+
+/** The paths the server serves as static assets (`§4.2`). */
+export const SERVER_STATIC_PATHS = ["/", "/download", "/app"] as const;

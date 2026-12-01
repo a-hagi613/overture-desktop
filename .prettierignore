@@ -1,0 +1,8 @@
+# Markdown is prose, owned by the spec and the PR template; the formatter never rewrites it.
+*.md
+docs/
+fixtures/
+.agents/
+.github/
+shell/
+bun.lock

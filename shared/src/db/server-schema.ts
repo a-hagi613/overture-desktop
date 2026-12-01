@@ -1,0 +1,145 @@
+/**
+ * The server's AccountDO SQLite schema (`docs/SPEC.md` §14.2).
+ *
+ * Accounts, sessions, plans, quota claims, AI counts, push subscriptions and relay pairings only. The server
+ * stores no job, resume, answer, document or prompt content — the desktop holds all of that (§2 rule 6).
+ */
+
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    name: text("name"),
+    createdAt: text("created_at").notNull(),
+    lastSeenAt: text("last_seen_at"),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [uniqueIndex("users_email_unique").on(table.email)],
+);
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: text("created_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [
+    uniqueIndex("sessions_token_hash_unique").on(table.tokenHash),
+    index("sessions_user_index").on(table.userId),
+  ],
+);
+
+export const invites = sqliteTable("invites", {
+  email: text("email").primaryKey(),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  consumedAt: text("consumed_at"),
+});
+
+export const plans = sqliteTable("plans", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  kind: text("kind").notNull(),
+  assignedAt: text("assigned_at").notNull(),
+  assignedBy: text("assigned_by").notNull(),
+});
+
+export const quotaClaims = sqliteTable(
+  "quota_claims",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    applicationId: text("application_id").notNull(),
+    day: text("day").notNull(),
+    state: text("state").notNull(),
+    createdAt: text("created_at").notNull(),
+    releasedAt: text("released_at"),
+  },
+  (table) => [
+    uniqueIndex("quota_claims_application_unique").on(
+      table.userId,
+      table.applicationId,
+    ),
+    index("quota_claims_day_index").on(table.userId, table.day),
+  ],
+);
+
+export const aiUsage = sqliteTable(
+  "ai_usage",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    month: text("month").notNull(),
+    purpose: text("purpose").notNull(),
+    model: text("model").notNull(),
+    tokensIn: integer("tokens_in").notNull(),
+    tokensOut: integer("tokens_out").notNull(),
+    costMicros: integer("cost_micros").notNull(),
+    at: text("at").notNull(),
+  },
+  (table) => [index("ai_usage_month_index").on(table.userId, table.month)],
+);
+
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("push_subscriptions_endpoint_unique").on(table.endpoint),
+  ],
+);
+
+export const pairings = sqliteTable(
+  "pairings",
+  {
+    relayId: text("relay_id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    desktopPublicKey: text("desktop_public_key").notNull(),
+    phonePublicKey: text("phone_public_key"),
+    createdAt: text("created_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [index("pairings_user_index").on(table.userId)],
+);
+
+/** Every table of the AccountDO database (§14.2). */
+export const SERVER_TABLES = [
+  users,
+  sessions,
+  invites,
+  plans,
+  quotaClaims,
+  aiUsage,
+  pushSubscriptions,
+  pairings,
+] as const;

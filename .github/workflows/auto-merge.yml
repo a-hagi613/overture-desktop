@@ -1,0 +1,60 @@
+name: Auto-merge
+
+# `pull_request_target` runs this workflow from `main`, never from the pull request, so no untrusted code can change
+# it or reach the write token. The jobs only talk to the GitHub API: `gh pr merge` arms, and `disarm` disables it
+# again when `do-not-auto-merge` arrives.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+# No workflow-level concurrency: a run-level `cancel-in-progress` cancels every job in the run, including the one
+# that waits for the merge, and a pull request receives many events (pushes, label changes) while its CI runs. Each
+# job sets its own group instead.
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  arm:
+    # Only an open, non-draft pull request on main may arm auto-merge, and never one labelled do-not-auto-merge.
+    concurrency:
+      group: auto-merge-arm-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    if: |
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.draft == false &&
+      !contains(github.event.pull_request.labels.*.name, 'do-not-auto-merge')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Arm squash auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest // empty')" ]; then
+            echo "auto-merge is already armed"
+            exit 0
+          fi
+          gh pr merge "$PR_URL" --auto --squash
+
+  disarm:
+    # A PR labelled do-not-auto-merge never merges on its own, even when it was armed before the label arrived.
+    concurrency:
+      group: auto-merge-disarm-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    if: |
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.base.ref == 'main' &&
+      contains(github.event.pull_request.labels.*.name, 'do-not-auto-merge')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disable auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_URL" --disable-auto
