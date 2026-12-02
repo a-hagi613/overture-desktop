@@ -102,6 +102,30 @@ async function handleRequest(
     return;
   }
 
+  if (path === "/apply/register-sent") {
+    html(response, readFixture("register-sent.html"));
+
+    return;
+  }
+
+  if (path === "/apply/register-exists") {
+    html(response, readFixture("register-exists.html"));
+
+    return;
+  }
+
+  if (path === "/apply/otp") {
+    html(response, readFixture("otp.html"));
+
+    return;
+  }
+
+  if (path === "/apply/login") {
+    html(response, readFixture("login.html"));
+
+    return;
+  }
+
   if (path === "/apply/thanks") {
     state.confirmationLoads += 1;
     html(response, readFixture("confirmation.html"));

@@ -53,10 +53,37 @@
             required
           />
         </div>
+        <div class="csb-field">
+          <label for="termsCheckbox">
+            <input id="termsCheckbox" name="terms" type="checkbox" />
+            I accept Sample Company's candidate-account terms and privacy
+            notice.
+          </label>
+        </div>
         <div class="csb-actions">
           <button type="submit" id="registerSubmit">Register</button>
         </div>
       </form>
     </main>
+    <script>
+      const showSent = () => {
+        document.querySelector("#careersite-main").innerHTML =
+          "<h1>Check your email</h1><p>We sent you an activation link. Open it to activate your account and continue.</p>";
+      };
+
+      document.querySelector("#registerForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const box = document.querySelector("#termsCheckbox");
+
+        if (box !== null && !box.checked) {
+          document.body.dataset.fixtureRefused = "terms";
+
+          return;
+        }
+
+        showSent();
+      });
+    </script>
   </body>
 </html>
