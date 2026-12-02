@@ -20,29 +20,24 @@ const COUNTS = [
 export function CountsGrid({ summary }: { summary: TodaySummary }) {
   return (
     <dl className="mt-3 grid grid-cols-2 gap-4">
-      {COUNTS.map(({ key, label }) => {
-        const figures = (
-          <>
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="text-metric font-semibold tabular-nums">
-              {summary[key]}
-            </dd>
-          </>
-        );
-
-        return key === "needsYou" ? (
-          <div key={key}>
-            <Link
-              className="flex min-h-11 flex-col rounded-md underline underline-offset-4"
-              to="/needs-you"
-            >
-              {figures}
-            </Link>
-          </div>
-        ) : (
-          <div key={key}>{figures}</div>
-        );
-      })}
+      {COUNTS.map(({ key, label }) => (
+        <div key={key}>
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="text-metric font-semibold tabular-nums">
+            {key === "needsYou" ? (
+              <Link
+                aria-label={`${label}: ${String(summary[key])}`}
+                className="inline-flex min-h-11 items-center rounded-md underline underline-offset-4"
+                to="/needs-you"
+              >
+                {summary[key]}
+              </Link>
+            ) : (
+              summary[key]
+            )}
+          </dd>
+        </div>
+      ))}
     </dl>
   );
 }

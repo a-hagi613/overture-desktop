@@ -375,6 +375,27 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
     await expect(page.getByText("Operations Analyst")).toBeVisible();
   });
 
+  test("the Today counts are a valid definition list, with the link inside its value", async ({
+    page,
+  }) => {
+    const { qr } = await fakeDesktop(page);
+
+    await pairThroughTheScreen(page, qr);
+    await page.goto(PHONE);
+    await expect(
+      page.getByRole("heading", { name: "Your numbers" }),
+    ).toBeVisible();
+
+    const needsYou = page
+      .getByRole("main")
+      .getByRole("link", { name: /Needs you/u });
+
+    // A <dt>/<dd> pair may live in a div inside the <dl>, but never inside a link: that breaks the list's semantics.
+    expect(
+      await needsYou.evaluate((element) => element.closest("dd") !== null),
+    ).toBe(true);
+  });
+
   test("the health screen shows the desktop's engine and browser", async ({
     page,
   }) => {
