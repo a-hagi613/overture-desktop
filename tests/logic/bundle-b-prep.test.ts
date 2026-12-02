@@ -57,8 +57,8 @@ const FAMILIES: readonly FamilyCase[] = [
   { ats: "breezy", fields: 8, fixture: "breezy" },
   { ats: "jazzhr", fields: 9, fixture: "jazzhr" },
   { ats: "pinpoint", fields: 8, fixture: "pinpoint" },
-  { ats: "rippling", fields: 9, fixture: "rippling" },
-  { ats: "gem", fields: 9, fixture: "gem" },
+  { ats: "rippling", fields: 10, fixture: "rippling" },
+  { ats: "gem", fields: 8, fixture: "gem" },
   { ats: "jobvite", fields: 11, fixture: "jobvite" },
 ];
 

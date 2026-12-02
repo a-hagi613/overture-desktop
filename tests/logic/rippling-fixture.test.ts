@@ -42,7 +42,7 @@ const resumeField: AdapterField = {
   answer: null,
   fieldName: "resume",
   fieldType: "file",
-  label: "Resume",
+  label: "Résumé",
   options: [],
   required: true,
 };
@@ -50,23 +50,23 @@ const resumeField: AdapterField = {
 const standardFields: readonly AdapterField[] = [
   {
     answer: "Jane",
-    fieldName: "firstName",
+    fieldName: "fld_first_name",
     fieldType: "text",
-    label: "First Name",
+    label: "First name",
     options: [],
     required: true,
   },
   {
     answer: "Doe",
-    fieldName: "lastName",
+    fieldName: "fld_last_name",
     fieldType: "text",
-    label: "Last Name",
+    label: "Last name",
     options: [],
     required: true,
   },
   {
     answer: "jane.doe@example.test",
-    fieldName: "email",
+    fieldName: "fld_email",
     fieldType: "email",
     label: "Email",
     options: [],
@@ -74,23 +74,15 @@ const standardFields: readonly AdapterField[] = [
   },
   {
     answer: "5550100100",
-    fieldName: "phone",
+    fieldName: "fld_phone_number",
     fieldType: "phone",
-    label: "Phone",
+    label: "Phone number",
     options: [],
-    required: false,
-  },
-  {
-    answer: "Job board",
-    fieldName: "hearAboutUs",
-    fieldType: "select",
-    label: "How did you hear about us?",
-    options: ["Job board", "LinkedIn", "Referral"],
-    required: false,
+    required: true,
   },
   {
     answer: "Canada",
-    fieldName: "country",
+    fieldName: "fld_country",
     fieldType: "select",
     label: "Country",
     options: ["Canada", "United Kingdom", "United States"],
@@ -162,16 +154,23 @@ describeBrowser("§10.2 Rippling fixture suite", () => {
     const questions = await readRipplingQuestions(page);
 
     expect(questions.map((question) => question.fieldName)).toEqual([
-      "firstName",
-      "lastName",
-      "email",
-      "phone",
-      "hearAboutUs",
-      "country",
+      "resume",
+      "fld_first_name",
+      "fld_last_name",
+      "fld_email",
+      "fld_phone_number",
+      "fld_current_company",
+      "fld_country",
       "workAuth",
       "skills",
-      "resume",
+      "cover_letter",
     ]);
+    expect(questions[1]).toMatchObject({
+      fieldType: "text",
+      label: "First name",
+      required: true,
+    });
+    expect(questions[3]).toMatchObject({ fieldType: "text", label: "Email" });
     expect(
       questions.find((question) => question.fieldName === "workAuth"),
     ).toMatchObject({
@@ -182,7 +181,18 @@ describeBrowser("§10.2 Rippling fixture suite", () => {
     });
     expect(
       questions.find((question) => question.fieldName === "resume"),
-    ).toMatchObject({ fieldType: "file", required: true });
+    ).toMatchObject({
+      fieldType: "file",
+      label: "Résumé",
+      required: true,
+    });
+    expect(
+      questions.find((question) => question.fieldName === "cover_letter"),
+    ).toMatchObject({
+      fieldType: "file",
+      label: "Cover letter",
+      required: false,
+    });
   });
 
   test("fills the form, its combobox and the resume, and verifies cleanly", async () => {
@@ -192,21 +202,27 @@ describeBrowser("§10.2 Rippling fixture suite", () => {
 
     expect(filled.formFound).toBe(true);
     expect(filled.failures).toEqual([]);
-    expect(filled.filled).toBe(9);
+    expect(filled.filled).toBe(8);
 
     const verified = await ripplingAdapter.verify(page, plan);
 
     expect(verified.outcome).toBe("ok");
     expect(verified.problems).toEqual([]);
     expect(verified.captcha).toEqual({ present: false, provider: null });
-    expect(await page.locator("#firstName").inputValue()).toBe("Jane");
-    expect(await page.locator("#country").inputValue()).toBe("Canada");
+    expect(
+      await page.locator("[data-testid='input-first_name']").inputValue(),
+    ).toBe("Jane");
+    expect(
+      await page
+        .locator("[data-testid='input-select-search-input']")
+        .inputValue(),
+    ).toBe("Canada");
     expect(await page.locator("#skills_ts").isChecked()).toBe(true);
     expect(await page.locator("#skills_sql").isChecked()).toBe(true);
     expect(await page.locator("#skills_figma").isChecked()).toBe(false);
     expect(
       await page
-        .locator("#resume")
+        .locator("[data-testid='input-resume']")
         .evaluate((input) =>
           input instanceof HTMLInputElement ? (input.files?.length ?? 0) : 0,
         ),
@@ -272,7 +288,9 @@ describeBrowser("§10.2 Rippling fixture suite", () => {
 
     const changed = [...plan.fields];
 
-    const index = changed.findIndex((field) => field.fieldName === "lastName");
+    const index = changed.findIndex(
+      (field) => field.fieldName === "fld_last_name",
+    );
 
     const last = changed[index];
 
@@ -289,8 +307,9 @@ describeBrowser("§10.2 Rippling fixture suite", () => {
 
     expect(verified.outcome).toBe("form_changed");
     expect(
-      verified.problems.find((candidate) => candidate.fieldName === "lastName")
-        ?.kind,
+      verified.problems.find(
+        (candidate) => candidate.fieldName === "fld_last_name",
+      )?.kind,
     ).toBe("value_mismatch");
   });
 

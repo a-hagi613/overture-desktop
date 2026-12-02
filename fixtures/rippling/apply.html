@@ -8,7 +8,7 @@
   <body>
     <main class="rippling-ats">
       <h1>Sample Feature Analyst</h1>
-      <p>Toronto, Ontario</p>
+      <p>Sample Company · Toronto, Ontario</p>
 
       <form id="newsletter" class="newsletter" method="post" action="/newsletter">
         <label for="newsletter_email">Email</label>
@@ -16,64 +16,134 @@
         <button type="submit">Subscribe</button>
       </form>
 
-      <form data-testid="rippling-application-form" method="post" action="/sample-company/jobs/RIP-1001/apply" enctype="multipart/form-data">
-        <div class="form-field">
-          <label for="firstName">First Name<span aria-hidden="true">*</span></label>
-          <input id="firstName" name="firstName" type="text" required />
-        </div>
-        <div class="form-field">
-          <label for="lastName">Last Name<span aria-hidden="true">*</span></label>
-          <input id="lastName" name="lastName" type="text" required />
-        </div>
-        <div class="form-field">
-          <label for="email">Email<span aria-hidden="true">*</span></label>
-          <input id="email" name="email" type="email" required />
-        </div>
-        <div class="form-field">
-          <label for="phone">Phone</label>
-          <input id="phone" name="phone" type="tel" />
-        </div>
-        <div class="form-field">
-          <label for="hearAboutUs">How did you hear about us?</label>
-          <select id="hearAboutUs" name="hearAboutUs">
-            <option value="">Select...</option>
-            <option value="Job board">Job board</option>
-            <option value="LinkedIn">LinkedIn</option>
-            <option value="Referral">Referral</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label for="country">Country</label>
-          <div class="select__container">
-            <input
-              id="country"
-              name="country"
-              type="text"
-              role="combobox"
-              aria-expanded="false"
-              aria-controls="country-listbox"
-              autocomplete="off"
-              data-options="Canada,United Kingdom,United States"
-            />
-            <ul id="country-listbox" role="listbox" hidden></ul>
+      <!-- Re-recorded from Rippling's current /apply page: one React form whose controls carry
+           data-testid names, whose labels are spans referenced by aria-labelledby, and whose
+           resume upload has no name or id. Every person, company and answer is invented. -->
+      <form method="post" action="/sample-company/jobs/RIP-1001/apply" enctype="multipart/form-data">
+        <div class="css-fc738i e1c985fr0" data-testid="application-form">
+          <h1 class="css-19w1hyc">Application: Sample Feature Analyst</h1>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span id="field-4-label" class="css-191zjzq eun831x3">Résumé</span>
+              <span class="css-1av554z eun831x2">*</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <div data-testid="screen-reader-only" id="file-input-6" class="css-yrqkhi em1iw9y0">
+                Total 0 file selected
+              </div>
+              <label data-testid="resume" aria-labelledby="file-input-6 field-4-label" aria-describedby="field-4-helptext" class="css-6j1xq9 e1dugefs9">
+                <input data-testid="input-resume" accept=".doc,.docx,.pdf" type="File" />
+                <button data-disabled="false" data-testid="test_button" type="button" class="css-1e6ewxh epknpyv2">
+                  <span class="css-mmeyrh epknpyv3"><span class="css-1pcz3to">Drop or select (.doc / .docx / .pdf)</span></span>
+                </button>
+              </label>
+              <div data-testid="screen-reader-only" id="form-field-tip-3" class="css-yrqkhi em1iw9y0"></div>
+              <span id="field-4-helptext" class="css-f7onu1 el5ldlc0">The résumé will be parsed to fill in the application details</span>
+            </div>
           </div>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span aria-describedby="field-tip-8" id="field-8-label" class="css-191zjzq eun831x3">First name</span>
+              <span class="css-1av554z eun831x2">*</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <input aria-labelledby="field-8-label" aria-describedby="field-tip-8" id="field-8" name="fld_first_name" placeholder="First name" data-testid="input-first_name" type="text" required />
+            </div>
+          </div>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span aria-describedby="field-tip-12" id="field-12-label" class="css-191zjzq eun831x3">Last name</span>
+              <span class="css-1av554z eun831x2">*</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <input aria-labelledby="field-12-label" aria-describedby="field-tip-12" id="field-12" name="fld_last_name" placeholder="Last name" data-testid="input-last_name" type="text" required />
+            </div>
+          </div>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span aria-describedby="field-tip-16" id="field-16-label" class="css-191zjzq eun831x3">Email</span>
+              <span class="css-1av554z eun831x2">*</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <input aria-labelledby="field-16-label" aria-describedby="field-tip-16" id="field-16" name="fld_email" placeholder="Email" data-testid="input-email" type="text" required />
+            </div>
+          </div>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span aria-describedby="field-tip-31" id="field-31-label" class="css-191zjzq eun831x3">Phone number</span>
+              <span class="css-1av554z eun831x2">*</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <input aria-labelledby="field-31-label" aria-describedby="field-tip-31" id="field-31" name="fld_phone_number" placeholder="Phone number" data-testid="input-phone_number" type="text" required />
+            </div>
+          </div>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span id="field-27-label" class="css-191zjzq eun831x3">Current company</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <input aria-labelledby="field-27-label" id="field-27" name="fld_current_company" placeholder="Current company" data-testid="input-current_company" type="text" />
+            </div>
+          </div>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span id="field-34-label" class="css-191zjzq eun831x3">Country</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <div class="select__container">
+                <input
+                  aria-labelledby="field-34-label"
+                  id="field-34"
+                  name="fld_country"
+                  type="text"
+                  role="combobox"
+                  aria-expanded="false"
+                  aria-controls="country-listbox"
+                  autocomplete="off"
+                  data-testid="input-select-search-input"
+                  data-options="Canada,United Kingdom,United States"
+                />
+                <ul id="country-listbox" role="listbox" hidden></ul>
+              </div>
+            </div>
+          </div>
+
+          <fieldset class="fieldset e1c985fr1" data-testid="field">
+            <legend>Are you legally authorised to work in Canada?<span class="css-1av554z" aria-hidden="true">*</span></legend>
+            <label for="work_auth_yes"><input id="work_auth_yes" name="workAuth" type="radio" value="Yes" required />Yes</label>
+            <label for="work_auth_no"><input id="work_auth_no" name="workAuth" type="radio" value="No" />No</label>
+          </fieldset>
+
+          <fieldset class="fieldset e1c985fr1" data-testid="field">
+            <legend>Which tools do you use?</legend>
+            <label for="skills_ts"><input id="skills_ts" name="skills" type="checkbox" value="TypeScript" />TypeScript</label>
+            <label for="skills_sql"><input id="skills_sql" name="skills" type="checkbox" value="SQL" />SQL</label>
+            <label for="skills_figma"><input id="skills_figma" name="skills" type="checkbox" value="Figma" />Figma</label>
+          </fieldset>
+
+          <div class="css-fuqajr eun831x1" data-testid="field">
+            <div class="css-1t3wc3r eun831x4">
+              <span id="field-58-label" class="css-191zjzq eun831x3">Cover letter</span>
+            </div>
+            <div class="css-1fttcpj eun831x6">
+              <label data-testid="cover_letter" aria-labelledby="field-58-label" class="css-6j1xq9 e1dugefs9">
+                <input data-testid="input-cover_letter" accept=".doc,.docx,.pdf" type="File" />
+                <button data-disabled="false" data-testid="test_button" type="button" class="css-1e6ewxh epknpyv2">
+                  <span class="css-mmeyrh epknpyv3"><span class="css-1pcz3to">Drop or select (*)</span></span>
+                </button>
+              </label>
+            </div>
+          </div>
+
+          <button type="submit" class="css-submit epknpyv1">Submit application</button>
         </div>
-        <fieldset class="form-field">
-          <legend>Are you legally authorised to work in Canada?<span aria-hidden="true">*</span></legend>
-          <label for="work_auth_yes"><input id="work_auth_yes" name="workAuth" type="radio" value="Yes" required />Yes</label>
-          <label for="work_auth_no"><input id="work_auth_no" name="workAuth" type="radio" value="No" />No</label>
-        </fieldset>
-        <fieldset class="form-field">
-          <legend>Which tools do you use?</legend>
-          <label for="skills_ts"><input id="skills_ts" name="skills" type="checkbox" value="TypeScript" />TypeScript</label>
-          <label for="skills_sql"><input id="skills_sql" name="skills" type="checkbox" value="SQL" />SQL</label>
-          <label for="skills_figma"><input id="skills_figma" name="skills" type="checkbox" value="Figma" />Figma</label>
-        </fieldset>
-        <div class="form-field">
-          <label for="resume">Resume<span aria-hidden="true">*</span></label>
-          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
-        </div>
-        <button type="submit">Submit application</button>
       </form>
     </main>
     <script src="/fixture-runtime.js"></script>

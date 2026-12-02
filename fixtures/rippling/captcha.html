@@ -7,15 +7,22 @@
   </head>
   <body>
     <main class="rippling-ats">
-      <form data-testid="rippling-application-form" method="post" action="/sample-company/jobs/RIP-1003/apply">
-        <div class="form-field">
-          <label for="firstName">First Name<span aria-hidden="true">*</span></label>
-          <input id="firstName" name="firstName" type="text" required />
+      <form method="post" action="/sample-company/jobs/RIP-1003/apply">
+        <div class="css-fc738i" data-testid="application-form">
+        <div class="css-fuqajr" data-testid="field">
+          <div class="css-1t3wc3r">
+            <span id="field-8-label" class="css-191zjzq">First name</span>
+            <span class="css-1av554z">*</span>
+          </div>
+          <div class="css-1fttcpj">
+            <input aria-labelledby="field-8-label" id="field-8" name="fld_first_name" placeholder="First name" data-testid="input-first_name" type="text" required />
+          </div>
         </div>
         <div class="cf-turnstile" data-turnstile-sitekey="10000000-ffff-ffff-ffff-000000000006">
           Verify you are human
         </div>
         <button type="submit">Submit application</button>
+        </div>
       </form>
     </main>
   </body>

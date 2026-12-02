@@ -8,57 +8,117 @@
   <body>
     <main class="gem-job-board">
       <h1>Sample Feature Analyst</h1>
-      <p>Toronto, Ontario</p>
+      <p>Sample Company · Toronto, Ontario · Hybrid · Full-time</p>
+      <p>This is an invented posting for the Gem fixture. Every person, company and answer here is fake.</p>
 
-      <form id="gem-application-form" method="post" action="/samplecompany/101/apply" enctype="multipart/form-data">
-        <div class="form-field">
-          <label for="first_name">First Name<span aria-hidden="true">*</span></label>
-          <input id="first_name" name="first_name" type="text" required />
+      <!-- Re-recorded from Gem's current job page: the application opens in a modal when the person
+           chooses "Apply without saving". The fields carry no name or id; their labels are spans
+           inside the field wrapper, and the uploads are hidden inputs. -->
+      <button type="submit" class="button-116 button-d1-131 inputGroupEligible-92 normal-126 primary-118" data-testid="apply-save">Apply and save</button>
+      <button type="submit" class="button-116 button-d2-132 inputGroupEligible-92 normal-126 secondary-119 secondaryButton-115" data-testid="apply-without-saving">Apply without saving</button>
+
+      <div class="formContainer-25" hidden>
+        <div class="form-38">
+          <div class="formLayout-43">
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">First name<span class="requiredAsterisk-76"> *</span></span>
+              <div class="textField-77">
+                <div class="inputWrapper-80">
+                  <div class="inputElementAndIconWrapper-81">
+                    <input data-1p-ignore="true" class="input-84 input-d0-90 inputGroupEligible-92 error-88" type="text" value="" />
+                  </div>
+                </div>
+                <div class="helpText-95 formField-96 error-98">Please enter a first name.</div>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">Last name<span class="requiredAsterisk-76"> *</span></span>
+              <div class="textField-77">
+                <div class="inputWrapper-80">
+                  <div class="inputElementAndIconWrapper-81">
+                    <input data-1p-ignore="true" class="input-84 input-d1-99 inputGroupEligible-92 error-88" type="text" value="" />
+                  </div>
+                </div>
+                <div class="helpText-95 formField-96 error-98">Please enter a last name.</div>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">Email<span class="requiredAsterisk-76"> *</span></span>
+              <div class="textField-77">
+                <div class="inputWrapper-80">
+                  <div class="inputElementAndIconWrapper-81">
+                    <input data-1p-ignore="true" class="input-84 input-d2-100 inputGroupEligible-92 error-88" type="text" value="" />
+                  </div>
+                </div>
+                <div class="helpText-95 formField-96 error-98">Please enter a valid email.</div>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">LinkedIn URL<span class="requiredAsterisk-76"> *</span></span>
+              <div class="textField-77">
+                <div class="inputWrapper-80">
+                  <div class="inputElementAndIconWrapper-81">
+                    <input data-1p-ignore="true" class="input-84 input-d3-101 inputGroupEligible-92 error-88" type="text" value="" />
+                  </div>
+                </div>
+                <div class="helpText-95 formField-96 error-98">Please enter a valid LinkedIn URL.</div>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">Location<span class="requiredAsterisk-76"> *</span></span>
+              <div class="textField-77">
+                <div class="inputWrapper-80">
+                  <div class="inputElementAndIconWrapper-81">
+                    <input data-1p-ignore="true" class="input-84 input-d4-102 inputGroupEligible-92 error-88" type="text" value="" />
+                  </div>
+                </div>
+                <div class="helpText-95 formField-96 error-98">Please enter a location.</div>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">Resume</span>
+              <div>
+                <div>
+                  <div class="container-104 container-d0-109" role="presentation" tabindex="0">
+                    <input accept="application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" style="display: none" tabindex="-1" type="file" />
+                  </div>
+                </div>
+                <span class="promptText-107">Click to upload or drag and drop here</span>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">Phone number</span>
+              <div class="textField-77">
+                <div class="inputWrapper-80">
+                  <div class="inputElementAndIconWrapper-81">
+                    <input data-1p-ignore="true" class="input-84 input-d5-110 inputGroupEligible-92" type="text" value="" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex-30">
+              <span class="bodyImportant-47 primary-51">Cover letter</span>
+              <div>
+                <div>
+                  <div class="container-104 container-d1-111" role="presentation" tabindex="0">
+                    <input accept="application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" style="display: none" tabindex="-1" type="file" />
+                  </div>
+                </div>
+                <span class="promptText-107">Click to upload or drag and drop here</span>
+              </div>
+            </div>
+
+            <button type="button" class="button-116 primary-118">Submit application</button>
+          </div>
         </div>
-        <div class="form-field">
-          <label for="last_name">Last Name<span aria-hidden="true">*</span></label>
-          <input id="last_name" name="last_name" type="text" required />
-        </div>
-        <div class="form-field">
-          <label for="email">Email<span aria-hidden="true">*</span></label>
-          <input id="email" name="email" type="email" required />
-        </div>
-        <div class="form-field">
-          <label for="phone_number">Phone</label>
-          <input id="phone_number" name="phone_number" type="tel" />
-        </div>
-        <div class="form-field">
-          <label for="hear_about_us">How did you hear about us?</label>
-          <select id="hear_about_us" name="hear_about_us">
-            <option value="">Select...</option>
-            <option value="Job board">Job board</option>
-            <option value="LinkedIn">LinkedIn</option>
-            <option value="Referral">Referral</option>
-          </select>
-        </div>
-        <fieldset class="form-field">
-          <legend>Are you legally authorised to work in Canada?<span aria-hidden="true">*</span></legend>
-          <label for="work_auth_yes"><input id="work_auth_yes" name="work_auth" type="radio" value="Yes" required />Yes</label>
-          <label for="work_auth_no"><input id="work_auth_no" name="work_auth" type="radio" value="No" />No</label>
-        </fieldset>
-        <fieldset class="form-field">
-          <legend>Which tools do you use?</legend>
-          <label for="skills_ts"><input id="skills_ts" name="skills" type="checkbox" value="TypeScript" />TypeScript</label>
-          <label for="skills_sql"><input id="skills_sql" name="skills" type="checkbox" value="SQL" />SQL</label>
-          <label for="skills_figma"><input id="skills_figma" name="skills" type="checkbox" value="Figma" />Figma</label>
-        </fieldset>
-        <div class="form-field">
-          <label for="resume">Resume<span aria-hidden="true">*</span></label>
-          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
-        </div>
-        <div class="form-field">
-          <label for="privacy_consent"
-            ><input id="privacy_consent" name="privacy_consent" type="checkbox" required /> I agree to the privacy
-            policy</label
-          >
-        </div>
-        <button type="submit">Submit application</button>
-      </form>
+      </div>
     </main>
     <script src="/fixture-runtime.js"></script>
   </body>
