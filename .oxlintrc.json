@@ -462,6 +462,17 @@
   "overrides": [
     {
       "files": [
+        "web/src/components/landing/company-brands-data.ts",
+        "web/src/components/landing/landing-step-feed-card.tsx",
+        "web/src/components/landing/landing-copy.ts",
+        "web/src/components/landing/landing-hero-stack.tsx"
+      ],
+      "rules": {
+        "overture/no-hardcoded-geography": "off"
+      }
+    },
+    {
+      "files": [
         "**/*.config.{ts,mts,mjs,js}",
         "tools/oxlint/architecture/index.ts",
         "server/src/index.ts"
