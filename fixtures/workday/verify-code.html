@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Verify your email — Sample Company</title>
+  </head>
+  <body class="wd-apply">
+    <main id="mainContent">
+      <div data-automation-id="verifyCodePage">
+        <h1 data-automation-id="pageHeader">Enter your verification code</h1>
+        <label for="verificationCode">Verification code</label>
+        <input
+          id="verificationCode"
+          name="verificationCode"
+          data-automation-id="verificationCode"
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+        />
+        <button type="button" data-automation-id="verifyCodeSubmitButton">
+          Verify
+        </button>
+      </div>
+    </main>
+    <script>
+      const showDone = () => {
+        document.querySelector("#mainContent").innerHTML =
+          '<div data-automation-id="applyFlowPage" id="applyFlowPage">' +
+          '<h1 data-automation-id="pageHeader">My Information</h1>' +
+          '<div class="css-form"><div class="css-row">' +
+          '<label for="legalNameSection_firstName">Given Name</label>' +
+          '<input id="legalNameSection_firstName" name="legalNameSection_firstName" ' +
+          'data-automation-id="legalNameSection_firstName" type="text" required />' +
+          "</div></div></div>";
+      };
+
+      document.querySelector("#verificationCode").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          showDone();
+        }
+      });
+      document
+        .querySelector('[data-automation-id="verifyCodeSubmitButton"]')
+        .addEventListener("click", showDone);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Create Account — Sample Company</title>
+  </head>
+  <body class="wd-apply">
+    <main id="mainContent">
+      <div data-automation-id="createAccountPage" id="createAccountPage">
+        <h1 data-automation-id="pageHeader">Create Account</h1>
+        <div role="alert">
+          An account with this email already exists. Sign in instead.
+        </div>
+        <div class="css-form">
+          <input id="email" name="email" data-automation-id="email" type="email" />
+          <input
+            id="password"
+            name="password"
+            data-automation-id="password"
+            type="password"
+          />
+          <input
+            id="verifyPassword"
+            name="verifyPassword"
+            data-automation-id="verifyPassword"
+            type="password"
+          />
+        </div>
+        <button type="button" data-automation-id="createAccountSubmitButton">
+          Create Account
+        </button>
+      </div>
+    </main>
+  </body>
+</html>

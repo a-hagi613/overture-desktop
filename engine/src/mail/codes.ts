@@ -74,6 +74,36 @@ export function isAtsSender(
   );
 }
 
+/**
+ * Whether a verification link's own host may be followed (`docs/design/workday-sf-accounts.md` §6).
+ *
+ * A message that came from an allowlisted ATS domain can still carry a link to somewhere else. The link is only
+ * followed when its host is on the same allowlist; otherwise the person opens it themselves and the engine never
+ * follows a bearer token off the ATS.
+ *
+ * @param link The URL pulled out of the message.
+ * @param domains The allowlist; tests narrow it.
+ * @returns True only for an http(s) URL whose host is on the allowlist.
+ */
+export function isAllowedVerificationLink(
+  link: string,
+  domains: readonly string[] = ATS_SENDER_DOMAINS,
+): boolean {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(link);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return false;
+  }
+
+  return domains.some((allowed) => inDomain(parsed.hostname, allowed));
+}
+
 /** A labelled numeric code: the shape Workday and SuccessFactors both send. */
 const NUMERIC_CODE_PATTERNS = [
   /(?:verification|security|confirmation|access|one[- ]time|login|sign[- ]?in)\s*code\b[^0-9]{0,40}(?<code>\d{6})\b/iu,

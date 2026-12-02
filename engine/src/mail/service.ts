@@ -63,5 +63,6 @@ export function createMailService(
 
   return {
     readCode: async (since) => await reader.read(since),
+    readVerification: async (since) => await reader.readVerification(since),
   };
 }
