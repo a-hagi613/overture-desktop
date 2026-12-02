@@ -17,6 +17,7 @@ export const buttonVariants = cva(
           "border border-need bg-need text-primary-ink hover:border-need/85 hover:bg-need/85",
       },
       size: {
+        xs: "min-h-8 px-3 text-xs max-md:min-h-11",
         sm: "min-h-9 px-3.5 text-xs max-md:min-h-11",
         default: "min-h-11 px-5 text-sm",
         lg: "min-h-12 px-6 text-base",
