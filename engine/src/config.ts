@@ -26,6 +26,11 @@ export const StartupConfigSchema = z.object({
   version: z.string().min(1).default("0.1.0"),
   /** The shell's process id; defaults to the real parent. */
   parentPid: z.number().int().positive().optional(),
+  /**
+   * True when the shell lost the OS-keychain key and started the engine with a temporary one so the user can
+   * import a recovery file. The engine must not seal user rows under that temporary key (`§14.1`).
+   */
+  recoveryMode: z.boolean().default(false),
   /** Where NDJSON logs live; defaults to `logs` beside the database. */
   logsDir: z.string().min(1).optional(),
   /**

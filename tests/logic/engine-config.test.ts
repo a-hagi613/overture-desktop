@@ -29,6 +29,27 @@ describe("§4.1 shell → engine handshake", () => {
     expect(config.shellOrigins).toEqual(["http://127.0.0.1:5173"]);
   });
 
+  test("defaults recovery mode off and reads it when the shell lost the key", () => {
+    expect(
+      StartupConfigSchema.parse({
+        apiToken: "a".repeat(32),
+        dbKey: "k".repeat(44),
+        dbPath: "/tmp/engine.db",
+      }).recoveryMode,
+    ).toBe(false);
+
+    expect(
+      parseStartupConfig(
+        JSON.stringify({
+          apiToken: "a".repeat(32),
+          dbKey: "k".repeat(44),
+          dbPath: "/tmp/engine.db",
+          recoveryMode: true,
+        }),
+      ).recoveryMode,
+    ).toBe(true);
+  });
+
   test("defaults to an ephemeral port and refuses a malformed handshake", () => {
     const config = StartupConfigSchema.parse({
       apiToken: "a".repeat(32),

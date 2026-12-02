@@ -75,17 +75,20 @@ export interface AtsAccountStore {
 
 const TABLE = "ats_accounts";
 
-const toAccount = (row: {
-  id: string;
-  ats: string;
-  tenant: string;
-  email: string;
-  createdAt: string;
-  lastLoginAt: string | null;
-}): AtsAccount => ({
+const toAccount = (
+  row: {
+    id: string;
+    ats: string;
+    tenant: string;
+    email: string;
+    createdAt: string;
+    lastLoginAt: string | null;
+  },
+  vault: Vault,
+): AtsAccount => ({
   ats: row.ats === "successfactors" ? "successfactors" : "workday",
   createdAt: row.createdAt,
-  email: row.email,
+  email: vault.openIfSealed(TABLE, row.id, row.email),
   id: row.id,
   lastLoginAt: row.lastLoginAt,
   tenant: row.tenant,
@@ -112,14 +115,14 @@ export function createAtsAccountStore(dependencies: {
         .where(eq(atsAccounts.id, accountRowId(ats, tenant)))
         .get();
 
-      return row === undefined ? null : toAccount(row);
+      return row === undefined ? null : toAccount(row, vault);
     },
     list: () =>
       database.db
         .select()
         .from(atsAccounts)
         .all()
-        .map((row) => toAccount(row)),
+        .map((row) => toAccount(row, vault)),
     markLogin: (ats, tenant) => {
       const id = accountRowId(ats, tenant);
 
@@ -130,7 +133,7 @@ export function createAtsAccountStore(dependencies: {
         .returning()
         .all();
 
-      return row === undefined ? null : toAccount(row);
+      return row === undefined ? null : toAccount(row, vault);
     },
     passwordFor: (ats, tenant) => {
       const row = database.db
@@ -143,28 +146,28 @@ export function createAtsAccountStore(dependencies: {
     },
     put: (input) => {
       const id = accountRowId(input.ats, input.tenant);
-      const sealed = vault.seal(TABLE, id, input.password);
-      const createdAt = clock.now().toISOString();
+
+      const values = {
+        ats: input.ats,
+        createdAt: clock.now().toISOString(),
+        email: vault.seal(TABLE, id, input.email),
+        id,
+        lastLoginAt: null,
+        password: vault.seal(TABLE, id, input.password),
+        tenant: input.tenant,
+      };
 
       const row = database.db
         .insert(atsAccounts)
-        .values({
-          ats: input.ats,
-          createdAt,
-          email: input.email,
-          id,
-          lastLoginAt: null,
-          password: sealed,
-          tenant: input.tenant,
-        })
+        .values(values)
         .onConflictDoUpdate({
-          set: { email: input.email, password: sealed },
+          set: { email: values.email, password: values.password },
           target: atsAccounts.id,
         })
         .returning()
         .get();
 
-      return toAccount(row);
+      return toAccount(row, vault);
     },
     remove: (ats, tenant) => {
       const removed = database.db

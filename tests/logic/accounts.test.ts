@@ -148,6 +148,9 @@ describe("§14.1 ats_accounts store", () => {
 
     expect(row?.password).not.toContain(password);
     expect(row?.password.startsWith("v1.")).toBe(true);
+    expect(row?.email).not.toContain("alex@example.test");
+    expect(row?.email.startsWith("v1.")).toBe(true);
+    expect(store.get("workday", "sampleco")?.email).toBe("alex@example.test");
   });
 
   test("keeps one account per (ats, tenant) and replaces the password in place", () => {
