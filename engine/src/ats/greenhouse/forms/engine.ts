@@ -587,7 +587,8 @@ interface LiveControl {
   required: boolean;
   disabled: boolean;
   hidden: boolean;
-  widget?: "custom_select" | null;
+  /** `phone_country` is the dial-code half of the phone field, which is not a question (§10.4). */
+  widget?: "custom_select" | "phone_country" | null;
   options: LiveOption[];
   value: string | null;
   checked: boolean | null;
@@ -1203,6 +1204,27 @@ async function readLiveForm(scope: FormScope) {
           element.getAttribute("aria-hidden") === "true"
         );
       },
+      /**
+       * Whether the control is the dial-code half of the phone field. Live boards split Phone into a country
+       * combobox and the number, both in one wrapper: the code follows the phone answer, so it is never an
+       * extra question the plan must answer.
+       * @param element The control being read.
+       * @returns True when the control is the phone field's country selector.
+       */
+      isPhoneCountryOf: (element: Element) => {
+        if (element.getAttribute("role") !== "combobox") {
+          return false;
+        }
+
+        const wrapper = element.closest(
+          ".phone-input, .crc-form-row, .field-wrapper",
+        );
+
+        return (
+          wrapper !== null &&
+          wrapper.querySelector("input[type='tel']") !== null
+        );
+      },
       hostNameOf: (element: Element) => {
         let node = element.parentElement;
 
@@ -1689,6 +1711,7 @@ async function readLiveForm(scope: FormScope) {
             options,
             required: dom.requiredOf(element),
             value: selected,
+            widget: dom.isPhoneCountryOf(element) ? "phone_country" : null,
           });
 
           continue;
@@ -1902,8 +1925,10 @@ const checkLiveForm: (
 
   for (const expectation of expectations) {
     const control =
-      live.controls.find((candidate) =>
-        liveMatchesExpectation(expectation, candidate),
+      live.controls.find(
+        (candidate) =>
+          candidate.widget !== "phone_country" &&
+          liveMatchesExpectation(expectation, candidate),
       ) ??
       (expectation.fieldType === "file"
         ? fileControlFor(live.controls, expectation)
@@ -2066,6 +2091,11 @@ const checkLiveForm: (
       continue;
     }
 
+    // The dial-code half of the phone field is set from the phone answer itself, never a separate question.
+    if (control.widget === "phone_country") {
+      continue;
+    }
+
     if (isTemplateLeftover(control.label)) {
       continue;
     }
@@ -2208,7 +2238,9 @@ export const preflightForm: (
 
 async function primePhoneCountry(scope: FormScope, field: Locator) {
   const row = field
-    .locator("xpath=ancestor::div[contains(@class,'crc-form-row')][1]")
+    .locator(
+      "xpath=ancestor::*[contains(@class,'crc-form-row') or contains(@class,'phone-input') or contains(@class,'field-wrapper')][1]",
+    )
     .first();
 
   if ((await row.count()) === 0) {
@@ -2250,7 +2282,9 @@ async function primePhoneCountry(scope: FormScope, field: Locator) {
 async function hasSeparateCountryCombobox(field: Locator) {
   return await field
     .evaluate((element) => {
-      const row = element.closest(".crc-form-row");
+      const row = element.closest(
+        ".crc-form-row, .phone-input, .field-wrapper",
+      );
 
       if (row === null) {
         return false;

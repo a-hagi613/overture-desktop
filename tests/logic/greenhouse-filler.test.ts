@@ -171,6 +171,39 @@ describeBrowser("§10.2 Greenhouse fixture suite", () => {
     expect(board.state.submissions).toBe(0);
   });
 
+  test("treats the phone's own country selector as part of the phone, not a question", async () => {
+    // A live board splits Phone into a dial-code combobox ("Country") and the number itself. The code is
+    // part of the phone answer, never a question of its own (§10.4 must not block on it).
+    const fields: readonly AdapterField[] = [
+      standardFields[0],
+      standardFields[1],
+      standardFields[2],
+      {
+        answer: "+1 555 0100",
+        fieldName: "phone",
+        fieldType: "phone",
+        label: "Phone",
+        options: [],
+        required: true,
+      },
+    ].filter((field): field is AdapterField => field !== undefined);
+
+    const plan = planFor("7006005005", fields, false);
+    const page = await driver.open(plan.url);
+
+    const filled = await greenhouseAdapter.fill(page, plan);
+
+    expect(filled.formFound).toBe(true);
+    expect(filled.failures).toEqual([]);
+
+    const verified = await greenhouseAdapter.verify(page, plan);
+
+    expect(await page.locator("#phone").inputValue()).toBe("+1 555 0100");
+    expect(verified.problems).toEqual([]);
+    expect(verified.outcome).toBe("ok");
+    expect(board.state.submissions).toBe(0);
+  });
+
   test("catches a value the DOM no longer matches (§10.4 diff mismatch)", async () => {
     const plan = planFor("7006005001", standardFields);
     const page = await driver.open(plan.url);
