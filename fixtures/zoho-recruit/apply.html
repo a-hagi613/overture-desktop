@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Art Teacher - Sample School | Zoho Recruit</title>
+  </head>
+  <body>
+    <main class="careers-page">
+      <h1>Art Teacher</h1>
+      <p>Sample School · Abu Dhabi</p>
+      <button type="button" id="cookie-consent">Accept all</button>
+      <button type="button" id="im-interested">I'm interested</button>
+      <form
+        id="application_form"
+        class="apply-form"
+        action="/recruit/v2/public/Job_Openings/900000000000000001/apply/900000000000000002"
+        method="post"
+        enctype="multipart/form-data"
+        data-fixture-form
+        data-submit-url="/api/submit"
+      >
+        <input type="hidden" name="jobId" value="900000000000000001" />
+        <input type="hidden" name="source" value="CareerSite" />
+        <div class="form-field">
+          <label for="rec-form_900000000000000101">First Name</label>
+          <crux-text-component name="rec-form_900000000000000101">
+            <input id="rec-form_900000000000000101" type="text" />
+          </crux-text-component>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000102">Last Name</label>
+          <crux-text-component name="rec-form_900000000000000102">
+            <input id="rec-form_900000000000000102" type="text" required />
+          </crux-text-component>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000103">Email</label>
+          <crux-text-component name="rec-form_900000000000000103">
+            <input id="rec-form_900000000000000103" type="email" required />
+          </crux-text-component>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000104">Phone</label>
+          <crux-text-component name="rec-form_900000000000000104">
+            <input id="rec-form_900000000000000104" type="tel" />
+          </crux-text-component>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000105">City</label>
+          <crux-text-component name="rec-form_900000000000000105">
+            <input id="rec-form_900000000000000105" type="text" />
+          </crux-text-component>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000201">Gender</label>
+          <select id="rec-form_900000000000000201" name="rec-form_900000000000000201" required>
+            <option value="">-None-</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000202">Cover Letter</label>
+          <textarea id="rec-form_900000000000000202" name="rec-form_900000000000000202"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="rec-form_900000000000000401_file">Resume</label>
+          <input id="rec-form_900000000000000401_file" name="rec-form_900000000000000401_file" type="file" />
+        </div>
+        <p data-fixture-error role="alert"></p>
+        <button type="submit">Submit</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+    <script>
+      // The real careers page gates the form behind a cookie banner and an "I'm interested" step.
+      document.querySelector("#cookie-consent").addEventListener("click", (event) => {
+        event.currentTarget.hidden = true;
+      });
+      document.querySelector("#im-interested").addEventListener("click", (event) => {
+        event.currentTarget.hidden = true;
+        document.querySelector("#application_form").hidden = false;
+      });
+    </script>
+  </body>
+</html>
