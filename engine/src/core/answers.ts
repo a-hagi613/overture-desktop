@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import type {
   ApplicationAnswer,
@@ -33,6 +34,11 @@ export interface AnswersDependencies {
 }
 
 const ANSWER_TABLE = "application_answers";
+
+/** The citations a document stored; a malformed row reads as "no citations" rather than throwing. */
+const DocumentCitationListSchema = z.array(
+  z.object({ sentence: z.string().min(1), resumeLineIds: z.array(z.string()) }),
+);
 
 const DOCUMENT_TABLE = "documents";
 
@@ -105,10 +111,22 @@ export function readDocuments(
     .where(eq(documents.applicationId, applicationId))
     .all();
 
-  return rows.map((row) => ({
-    kind: documentKind(row.kind),
-    body: dependencies.vault.open(DOCUMENT_TABLE, row.id, row.body),
-  }));
+  return rows.map((row) => {
+    const document: ApplicationDocument = {
+      kind: documentKind(row.kind),
+      body: dependencies.vault.open(DOCUMENT_TABLE, row.id, row.body),
+    };
+
+    const citations = DocumentCitationListSchema.safeParse(
+      JSON.parse(row.citations),
+    );
+
+    if (citations.success && citations.data.length > 0) {
+      document.citations = citations.data;
+    }
+
+    return document;
+  });
 }
 
 function documentKind(kind: string): ApplicationDocument["kind"] {
@@ -184,7 +202,7 @@ export function replaceDocuments(
           applicationId,
           kind: document.kind,
           body: dependencies.vault.seal(DOCUMENT_TABLE, id, document.body),
-          citations: "[]",
+          citations: JSON.stringify(document.citations ?? []),
         })
         .run();
     }

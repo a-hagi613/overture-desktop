@@ -57,10 +57,18 @@ export const ApplicationAnswerSchema = z.object({
 
 export type ApplicationAnswer = z.infer<typeof ApplicationAnswerSchema>;
 
+/** One sentence of a generated document and the resume lines that support it (§8 step 5). */
+export const DocumentCitationSchema = z.object({
+  sentence: z.string().min(1),
+  resumeLineIds: z.array(IdSchema).min(1),
+});
+
 /** One generated document; the body never leaves the desktop except inside an approved dossier. */
 export const ApplicationDocumentSchema = z.object({
   kind: DocumentKindSchema,
   body: z.string(),
+  /** Every sentence's resume lines, kept so a card or dossier can show what the claim rests on. */
+  citations: z.array(DocumentCitationSchema).optional(),
 });
 
 export type ApplicationDocument = z.infer<typeof ApplicationDocumentSchema>;
