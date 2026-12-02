@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Role - Sample Company</title>
+  </head>
+  <body>
+    <main>
+      <div class="ashby-job-posting-right-pane">
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_name">
+          <label class="ashby-application-form-question-title" for="_systemfield_name">Name</label>
+          <input id="_systemfield_name" name="_systemfield_name" type="text" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_resume">
+          <label class="ashby-application-form-question-title" for="_systemfield_resume">Resume</label>
+          <input id="_systemfield_resume" type="file" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_email">
+          <label class="ashby-application-form-question-title" for="_systemfield_email">Email</label>
+          <input id="_systemfield_email" name="_systemfield_email" type="email" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="phone-path">
+          <label class="ashby-application-form-question-title" for="phone-path">Phone Number</label>
+          <input id="phone-path" name="phone-path" type="tel" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="location-path">
+          <label class="ashby-application-form-question-title" for="location-path">Current Location</label>
+          <div class="ashby-application-form-input-yesno-container">
+            <input class="ashby-application-form-input-autocomplete" placeholder="Start typing..." role="combobox" aria-expanded="false" aria-controls="location-list" />
+            <ul id="location-list" role="listbox" hidden>
+              <li role="option" data-value="Ottawa, Ontario, Canada">Ottawa, Ontario, Canada</li>
+              <li role="option" data-value="Ottawa, Illinois, United States">Ottawa, Illinois, United States</li>
+            </ul>
+          </div>
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="auth-path">
+          <label class="ashby-application-form-question-title _required_" for="auth-path">Are you legally authorized in the sample country?</label>
+          <div class="ashby-application-form-input-yesno">
+            <button class="ashby-application-form-input-yesno-option" type="button" aria-pressed="false">Yes</button>
+            <button class="ashby-application-form-input-yesno-option" type="button" aria-pressed="false">No</button>
+          </div>
+          <input id="auth-path" name="auth-path" type="checkbox" hidden />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="notes-path">
+          <label class="ashby-application-form-question-title" for="notes-path">Is there any additional information you want to share?</label>
+          <textarea id="notes-path" name="notes-path" required></textarea>
+        </div>
+      </div>
+    </main>
+    <script>
+      (() => {
+        const combobox = document.querySelector(".ashby-application-form-input-autocomplete");
+        const list = document.querySelector("#location-list");
+
+        combobox.addEventListener("input", () => {
+          list.hidden = combobox.value.trim() === "";
+          combobox.setAttribute("aria-expanded", String(!list.hidden));
+        });
+
+        for (const option of list.querySelectorAll("[role='option']")) {
+          option.addEventListener("click", () => {
+            combobox.value = option.textContent;
+            list.hidden = true;
+            combobox.setAttribute("aria-expanded", "false");
+          });
+        }
+
+        for (const button of document.querySelectorAll(
+          ".ashby-application-form-input-yesno-option",
+        )) {
+          button.addEventListener("click", () => {
+            const group = button.parentElement;
+            for (const peer of group.querySelectorAll("button")) {
+              peer.setAttribute("aria-pressed", String(peer === button));
+            }
+          });
+        }
+      })();
+    </script>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

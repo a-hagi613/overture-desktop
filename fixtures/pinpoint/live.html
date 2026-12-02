@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Role - Sample Company</title>
+  </head>
+  <body>
+    <main>
+      <form id="application-form" class="external-form" method="post" action="/en/postings/sample-live/applications">
+        <fieldset>
+          <legend>1. Personal details</legend>
+          <label for="application_form_application_first_name">First name</label>
+          <input id="application_form_application_first_name" name="application_form[application][first_name]" type="text" required />
+          <label for="application_form_application_last_name">Last name</label>
+          <input id="application_form_application_last_name" name="application_form[application][last_name]" type="text" required />
+          <label for="application_form_application_email">Email</label>
+          <input id="application_form_application_email" name="application_form[application][email]" type="email" required />
+          <label for="application_form_application_phone">Phone</label>
+          <input id="application_form_application_phone" name="application_form[application][phone]" type="tel" />
+        </fieldset>
+
+        <fieldset>
+          <legend>2. Profile</legend>
+          <label for="application_form_application_cv">Attach Résumé / CV</label>
+          <input id="application_form_application_cv" name="application_form[application][cv]" type="file" accept=".pdf,.doc,.docx" />
+        </fieldset>
+
+        <fieldset>
+          <legend>3. Questions</legend>
+          <div class="question">
+            <label for="application_form_application_answers_attributes_0_boolean_true">Do you live in the sample country?</label>
+            <label for="application_form_application_answers_attributes_0_boolean_true"><input id="application_form_application_answers_attributes_0_boolean_true" name="application_form[application][answers_attributes][0][boolean_answer]" type="radio" value="true" required />Yes</label>
+            <label for="application_form_application_answers_attributes_0_boolean_false"><input id="application_form_application_answers_attributes_0_boolean_false" name="application_form[application][answers_attributes][0][boolean_answer]" type="radio" value="false" />No</label>
+          </div>
+          <div class="question">
+            <label for="application_form_application_answers_attributes_1_text_answer">Tell us about your sample experience.</label>
+            <textarea id="application_form_application_answers_attributes_1_text_answer" name="application_form[application][answers_attributes][1][text_answer]" required></textarea>
+          </div>
+        </fieldset>
+
+        <input id="application_process_information" name="application[process_information]" type="checkbox" value="1" required />
+        <label for="application_process_information">Allow us to process your personal information.</label>
+        <button type="submit">Submit Application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
