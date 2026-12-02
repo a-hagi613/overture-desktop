@@ -118,29 +118,42 @@ function variantPage(fixtureHtml: string, variant: string | null) {
   return fixtureHtml;
 }
 
+const ESCAPES: ReadonlyMap<string, string> = new Map([
+  ['"', "&quot;"],
+  ["&", "&amp;"],
+  ["'", "&#39;"],
+  ["<", "&lt;"],
+  [">", "&gt;"],
+]);
+
 /**
- * A posting page that carries only an Apply link, for the boards that serve the form elsewhere.
+ * Escapes a value before it is reflected into a fixture page's HTML.
  *
- * @param family The family name, shown in the title.
+ * @param value The text a fixture page will show.
+ * @returns The text with the five HTML metacharacters replaced.
+ */
+const escapeHtml = (value: string) =>
+  value.replaceAll(
+    /["&'<>]/gu,
+    (character) => ESCAPES.get(character) ?? character,
+  );
+
+/**
+ * A posting page that carries only an Apply link, for the boards that serve the form elsewhere. Nothing from a
+ * request is reflected here: the link target is the test's own page table entry, escaped anyway.
+ *
  * @param applyPath The apply page the link points at.
- * @param variant The failure shape the apply page should serve, when a test asked for one.
  * @returns The posting page HTML.
  */
-function postingPage(
-  family: string,
-  applyPath: string,
-  variant: string | null,
-) {
-  const query = variant === null ? "" : `?variant=${variant}`;
-
+function postingPage(applyPath: string) {
   return `<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8"><title>Sample role | ${family}</title></head>
+  <head><meta charset="utf-8"><title>Sample role</title></head>
   <body>
     <main>
       <h1>Sample role</h1>
       <p>Read the posting and apply when you are ready.</p>
-      <a href="${applyPath}${query}">Apply now</a>
+      <a href="${escapeHtml(applyPath)}">Apply now</a>
     </main>
   </body>
 </html>`;
@@ -180,13 +193,13 @@ async function handleRequest(
     return;
   }
 
-  const variant = options.variant ?? url.searchParams.get("variant");
+  const variant = options.variant ?? null;
   const page = pages.find((candidate) => candidate.jobPath === url.pathname);
   const apply = pages.find((candidate) => candidate.applyPath === url.pathname);
 
   if (page !== undefined && page.applyPath !== page.jobPath) {
     state.formLoads += 1;
-    html(response, postingPage(page.fixture, page.applyPath, variant));
+    html(response, postingPage(page.applyPath));
 
     return;
   }
