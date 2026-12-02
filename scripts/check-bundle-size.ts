@@ -28,7 +28,8 @@ export const BUNDLE_BUDGETS = {
   /** The one stylesheet. */
   cssRaw: 120 * 1024,
   /** Everything the UI ships, all routes included. */
-  totalRaw: 900 * 1024,
+  // Raised for the Overture shell port (#182): lazily loaded Radix menus and cmdk. The first-paint, gzip and chunk budgets are unchanged.
+  totalRaw: 1050 * 1024,
 } as const;
 
 /** The route chunks that must exist, so code splitting cannot silently disappear. */
