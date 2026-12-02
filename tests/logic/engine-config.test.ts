@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  FREEHIRE_DEFAULT_BASE_URL,
+  freehireBaseUrlFromEnvironment,
   parseStartupConfig,
   StartupConfigSchema,
 } from "../../engine/src/config.ts";
@@ -34,5 +36,43 @@ describe("§4.1 shell → engine handshake", () => {
 
     expect(() => parseStartupConfig("{}")).toThrow();
     expect(() => parseStartupConfig("not json")).toThrow();
+  });
+});
+
+describe("§7.1 the FreeHire origin", () => {
+  test("is the real service for every normal run", () => {
+    expect(freehireBaseUrlFromEnvironment({})).toBe(FREEHIRE_DEFAULT_BASE_URL);
+    expect(
+      freehireBaseUrlFromEnvironment({
+        OVERTURE_FREEHIRE_BASE_URL: "http://127.0.0.1:9000",
+      }),
+    ).toBe(FREEHIRE_DEFAULT_BASE_URL);
+  });
+
+  test("points at a loopback fixture only when the end-to-end switch is on", () => {
+    expect(
+      freehireBaseUrlFromEnvironment({
+        OVERTURE_E2E_FIXTURE_SERVICES: "1",
+        OVERTURE_FREEHIRE_BASE_URL: "http://127.0.0.1:9000/",
+      }),
+    ).toBe("http://127.0.0.1:9000");
+  });
+
+  test("refuses a fixture origin that is not loopback", () => {
+    expect(
+      freehireBaseUrlFromEnvironment({
+        OVERTURE_E2E_FIXTURE_SERVICES: "1",
+        OVERTURE_FREEHIRE_BASE_URL: "https://evil.example",
+      }),
+    ).toBe(FREEHIRE_DEFAULT_BASE_URL);
+  });
+
+  test("refuses a malformed fixture origin", () => {
+    expect(
+      freehireBaseUrlFromEnvironment({
+        OVERTURE_E2E_FIXTURE_SERVICES: "1",
+        OVERTURE_FREEHIRE_BASE_URL: "not a url",
+      }),
+    ).toBe(FREEHIRE_DEFAULT_BASE_URL);
   });
 });

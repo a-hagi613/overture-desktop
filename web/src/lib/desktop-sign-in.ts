@@ -108,3 +108,12 @@ export function useMe(options: { refetchInterval?: number | false } = {}) {
 export function isWaitlisted(error: Error | null): boolean {
   return error instanceof EngineApiError && error.status === 403;
 }
+
+/**
+ * Whether a `/v1/me` failure simply means nobody has signed in on this computer yet.
+ * @param error The error from the `/v1/me` query, or null.
+ * @returns True for a 401 from the server.
+ */
+export function isSignedOut(error: Error | null): boolean {
+  return error instanceof EngineApiError && error.status === 401;
+}

@@ -47,7 +47,7 @@ export function PlacePicker({
         </p>
       ) : null}
       {results.data && results.data.places.length > 0 ? (
-        <ul className="divide-y divide-border rounded-md border border-border bg-card">
+        <ul className="max-h-64 divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
           {results.data.places.map((place) => (
             <li
               className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
