@@ -8,6 +8,10 @@ import { defineConfig } from "vite";
  */
 export default defineConfig({
   root: import.meta.dirname,
+  // The phone dev server runs beside this one. A shared dependency cache lets either server re-optimize and
+  // invalidate the other's pre-bundled hashes, which surfaces as a 504 "Outdated Optimize Dep" and a failed lazy
+  // route import in the e2e flow.
+  cacheDir: "node_modules/.vite-desktop",
   plugins: [react(), tailwindcss()],
   server: {
     host: "127.0.0.1",

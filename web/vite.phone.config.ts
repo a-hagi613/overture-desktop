@@ -11,6 +11,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
   root: `${import.meta.dirname}/phone`,
   base: "/app/",
+  // Separate from the desktop server's cache; see web/vite.config.ts.
+  cacheDir: "node_modules/.vite-phone",
   publicDir: "public",
   plugins: [react(), tailwindcss()],
   server: {
