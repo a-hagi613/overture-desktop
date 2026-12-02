@@ -175,17 +175,22 @@ describe("§4.1 Tauri scaffold", () => {
     );
   });
 
-  test("bundles engine/drizzle as a resolved resource, never a copy in this repo", () => {
+  test("bundles engine/drizzle and the built web UI as resolved resources", () => {
     const scaffold = readScaffold();
 
     expect(scaffold.bundle.resources).toEqual({
       "resources/engine/drizzle": "drizzle",
+      "resources/web/dist": "web",
     });
     expect(scaffold.bundle.macOS?.files).toEqual({
       "MacOS/drizzle": "resources/engine/drizzle",
+      "MacOS/web": "resources/web/dist",
     });
     expect(
       existsSync(join(shellDirectory, "resources", "engine", "drizzle")),
+    ).toBe(true);
+    expect(
+      existsSync(join(shellDirectory, "resources", "web", "dist", "README.md")),
     ).toBe(true);
   });
 

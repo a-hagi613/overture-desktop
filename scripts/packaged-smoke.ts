@@ -38,6 +38,9 @@ const SmokeReportSchema = z.object({
       pid: z.number().int(),
       authenticatedStatus: z.number().int(),
       unauthenticatedStatus: z.number().int(),
+      /** The unauthenticated `GET /`, proving the bundled UI is served. */
+      uiStatus: z.number().int(),
+      uiContentType: z.string(),
     })
     .optional(),
   migrations: z
@@ -258,6 +261,18 @@ export function validateSmokeReport(
     if (report.engine.unauthenticatedStatus !== 401) {
       problems.push(
         `the unauthenticated health probe returned ${String(report.engine.unauthenticatedStatus)} instead of 401`,
+      );
+    }
+
+    if (report.engine.uiStatus !== 200) {
+      problems.push(
+        `the UI route returned ${String(report.engine.uiStatus)} instead of 200`,
+      );
+    }
+
+    if (!report.engine.uiContentType.toLowerCase().includes("text/html")) {
+      problems.push(
+        `the UI route did not answer text/html: ${report.engine.uiContentType}`,
       );
     }
   }
@@ -511,6 +526,7 @@ async function main(): Promise<void> {
           "smoke: report",
           `  engine:     port ${String(result.report.engine?.port)} pid ${String(result.report.engine?.pid)}`,
           `  health:     ${String(result.report.engine?.authenticatedStatus)} with token, ${String(result.report.engine?.unauthenticatedStatus)} without`,
+          `  ui:         ${String(result.report.engine?.uiStatus)} ${result.report.engine?.uiContentType ?? ""}`,
           `  migrations: ${result.report.migrations?.dir ?? "missing"} (${String(result.report.migrations?.files ?? 0)} files)`,
           `  tray:       ${String(result.report.tray)}`,
           `  window:     ${result.report.window?.navigatedUrl ?? "not navigated"}`,

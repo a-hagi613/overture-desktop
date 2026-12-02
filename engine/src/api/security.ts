@@ -120,6 +120,45 @@ export function isOriginAllowed(
 }
 
 /**
+ * Checks only the Host and Origin of a request for the built UI.
+ *
+ * A browser navigation and a `<script src>` never carry the bearer header, so the static surface is guarded by
+ * the loopback Host and the shell's Origin alone. It must never be used for an `/api/*` route.
+ *
+ * @param request The request.
+ * @param url The parsed request URL.
+ * @param config The allowed origins and extra hosts.
+ * @returns The decision; `allowed` is true only when the Host and Origin pass.
+ */
+export function authorizeStaticRequest(
+  request: Request,
+  url: URL,
+  config: ApiSecurityConfig,
+): SecurityDecision {
+  const origin = request.headers.get("origin");
+
+  const normalizedOrigin =
+    origin === null || origin.length === 0 ? null : origin.replace(/\/$/u, "");
+
+  const hostname = hostnameOf(request, url);
+
+  const allowedHosts = new Set<string>([
+    ...LOOPBACK_HOSTNAMES,
+    ...(config.extraHosts ?? []).map((host) => host.toLowerCase()),
+  ]);
+
+  if (hostname === null || !allowedHosts.has(hostname.toLowerCase())) {
+    return refused(403, "forbidden_host", normalizedOrigin);
+  }
+
+  if (!isOriginAllowed(normalizedOrigin, config)) {
+    return refused(403, "forbidden_origin", normalizedOrigin);
+  }
+
+  return allowedDecision(normalizedOrigin);
+}
+
+/**
  * Checks the Host, Origin and bearer token in that order.
  * @param request The request.
  * @param url The parsed request URL.

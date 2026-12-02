@@ -29,6 +29,8 @@ function validReport(): SmokeReport {
       pid: 4242,
       authenticatedStatus: 200,
       unauthenticatedStatus: 401,
+      uiStatus: 200,
+      uiContentType: "text/html; charset=utf-8",
     },
     migrations: { dir: migrationsDirectory, exists: true, files: 2 },
     tray: true,
@@ -67,6 +69,8 @@ describe("smoke report", () => {
       pid: 2,
       authenticatedStatus: 500,
       unauthenticatedStatus: 200,
+      uiStatus: 404,
+      uiContentType: "application/json",
     };
 
     const problems = validateSmokeReport(report, "/tmp/report.json");
@@ -75,6 +79,10 @@ describe("smoke report", () => {
     expect(problems).toContain("the authenticated health probe returned 500");
     expect(problems).toContain(
       "the unauthenticated health probe returned 200 instead of 401",
+    );
+    expect(problems).toContain("the UI route returned 404 instead of 200");
+    expect(problems).toContain(
+      "the UI route did not answer text/html: application/json",
     );
   });
 
