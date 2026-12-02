@@ -621,17 +621,10 @@ test.describe("onboarding and settings", () => {
       page.getByRole("heading", { name: "Settings", level: 1 }),
     ).toBeVisible();
 
-    const settingsText =
-      (await page.locator("main").textContent())?.slice(0, 600) ?? "";
-
     const keepAwake = page.getByRole("switch", {
       name: "Keep this computer awake while it is plugged in",
     });
 
-    await expect(
-      keepAwake,
-      `the keep-awake switch never appeared. Settings main text: ${settingsText}`,
-    ).toBeVisible({ timeout: 15_000 });
     await keepAwake.click();
     await page.getByLabel("Applications a day").fill("50");
     await page.getByTestId("settings-save").click();
