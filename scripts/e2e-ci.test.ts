@@ -1,0 +1,299 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  assignShards,
+  buildReach,
+  computePlan,
+  hasFullRunLabel,
+  matrixFor,
+  parseLabels,
+} from "./e2e-ci.ts";
+import type { PlanInput, Reach } from "./e2e-ci.ts";
+
+/**
+ * The delta planner's contract (`docs/SPEC.md` §20, `AGENTS.md`): a pull request runs only the suites its changed
+ * files can reach, while a push to main, the nightly run, the `high-risk`/`desktop-build` labels, shared contracts
+ * and anything the graph cannot classify run everything. Every selected file lands in exactly one shard.
+ */
+
+const reaches: readonly Reach[] = [
+  {
+    browser: false,
+    file: "tests/e2e/onboarding-settings.e2e.ts",
+    modules: ["shared/src/facts.ts", "web/src/routes/onboarding.tsx"],
+    runner: "playwright",
+  },
+  {
+    browser: false,
+    file: "tests/e2e/review-board.e2e.ts",
+    modules: ["engine/src/core/answers-hash.ts", "shared/src/application.ts"],
+    runner: "playwright",
+  },
+  {
+    browser: true,
+    file: "tests/e2e/greenhouse-fixture.e2e.ts",
+    modules: [
+      "engine/src/ats/greenhouse/adapter.ts",
+      "engine/src/browser/index.ts",
+    ],
+    runner: "playwright",
+  },
+  {
+    browser: true,
+    file: "tests/logic/greenhouse-filler.test.ts",
+    modules: ["engine/src/ats/greenhouse/adapter.ts"],
+    runner: "bun",
+  },
+];
+
+const known = [
+  ...reaches.flatMap((reach) => [reach.file, ...reach.modules]),
+  "engine/src/core/crypto.ts",
+  "tests/logic/engine-crypto.test.ts",
+];
+
+function plan(changed: readonly string[], extra: Partial<PlanInput> = {}) {
+  return computePlan({ changed, isMain: false, known, reaches, ...extra });
+}
+
+test("parseLabels trims, lowercases and drops empty label names", () => {
+  expect(
+    parseLabels(" high-risk, Desktop-Build ,, enhancement "),
+  ).toStrictEqual(["high-risk", "desktop-build", "enhancement"]);
+});
+
+test("hasFullRunLabel matches the full-run labels by their exact names", () => {
+  expect(hasFullRunLabel(parseLabels("bug,high-risk"))).toBe(true);
+  expect(hasFullRunLabel(parseLabels("desktop-build"))).toBe(true);
+  expect(hasFullRunLabel(parseLabels("high-risk-ui"))).toBe(false);
+});
+
+test("a change to a shared engine module selects only the suites that import it", () => {
+  const result = plan(["engine/src/ats/greenhouse/adapter.ts"]);
+
+  expect(result.full).toBe(false);
+  expect(result.suites.e2e.selected).toStrictEqual([]);
+  expect(result.suites.browser.selected).toStrictEqual([
+    "tests/e2e/greenhouse-fixture.e2e.ts",
+    "tests/logic/greenhouse-filler.test.ts",
+  ]);
+});
+
+test("a change to the browser driver selects the browser suite only", () => {
+  const result = plan(["engine/src/browser/index.ts"]);
+
+  expect(result.suites.e2e.selected).toStrictEqual([]);
+  expect(result.suites.browser.selected).toStrictEqual([
+    "tests/e2e/greenhouse-fixture.e2e.ts",
+  ]);
+});
+
+test("a change to an imported engine module selects the one spec that imports it", () => {
+  const result = plan(["engine/src/core/answers-hash.ts"]);
+
+  expect(result.suites.e2e.selected).toStrictEqual([
+    "tests/e2e/review-board.e2e.ts",
+  ]);
+  expect(result.suites.browser.selected).toStrictEqual([]);
+});
+
+test("a change to the web app selects every UI spec, not the fixture suite", () => {
+  const result = plan(["web/src/routes/onboarding.tsx"]);
+
+  expect(result.suites.e2e.selected).toStrictEqual([
+    "tests/e2e/onboarding-settings.e2e.ts",
+    "tests/e2e/review-board.e2e.ts",
+  ]);
+  expect(result.suites.browser.selected).toStrictEqual([]);
+});
+
+test("a changed suite file runs itself", () => {
+  const result = plan(["tests/logic/greenhouse-filler.test.ts"]);
+
+  expect(result.suites.browser.selected).toStrictEqual([
+    "tests/logic/greenhouse-filler.test.ts",
+  ]);
+});
+
+test("the high-risk label runs the full suite", () => {
+  const result = plan(["engine/src/core/answers-hash.ts"], {
+    labels: parseLabels("bug,high-risk"),
+  });
+
+  expect(result.full).toBe(true);
+  expect(result.suites.e2e.selected).toStrictEqual([
+    "tests/e2e/onboarding-settings.e2e.ts",
+    "tests/e2e/review-board.e2e.ts",
+  ]);
+  expect(result.suites.browser.selected).toStrictEqual([
+    "tests/e2e/greenhouse-fixture.e2e.ts",
+    "tests/logic/greenhouse-filler.test.ts",
+  ]);
+});
+
+test("a push to main runs everything", () => {
+  const result = plan(["docs/SPEC.md"], { isMain: true });
+
+  expect(result.full).toBe(true);
+  expect(
+    result.suites.e2e.shards.flatMap((shard) => shard.files),
+  ).toStrictEqual([
+    "tests/e2e/onboarding-settings.e2e.ts",
+    "tests/e2e/review-board.e2e.ts",
+  ]);
+});
+
+test("a workflow change is always full", () => {
+  const result = plan([".github/workflows/ci.yml"]);
+
+  expect(result.full).toBe(true);
+  expect(result.suites.browser.selected).toHaveLength(2);
+  expect(result.reason).toContain("global config");
+});
+
+test("a fixture change is always full", () => {
+  const result = plan(["fixtures/greenhouse/application.html"]);
+
+  expect(result.full).toBe(true);
+});
+
+test("a shared contract change is always full", () => {
+  const result = plan(["shared/src/server-api.ts"]);
+
+  expect(result.full).toBe(true);
+});
+
+test("a docs-only change selects nothing and still reports success", () => {
+  const result = plan(["docs/SPEC.md", "README.md"]);
+
+  expect(result.full).toBe(false);
+  expect(result.suites.e2e.selected).toStrictEqual([]);
+  expect(result.suites.browser.selected).toStrictEqual([]);
+  expect(result.suites.e2e.shards).toStrictEqual([]);
+  expect(result.suites.browser.shards).toStrictEqual([]);
+  expect(result.reason).toContain("documentation");
+});
+
+test("a logic-test-only change selects no e2e suite because the gate already runs it", () => {
+  const result = plan(["tests/logic/engine-crypto.test.ts"]);
+
+  expect(result.full).toBe(false);
+  expect(result.suites.e2e.selected).toStrictEqual([]);
+  expect(result.suites.browser.selected).toStrictEqual([]);
+});
+
+test("an engine file no test reaches forces the full run", () => {
+  const result = plan(["engine/src/db/recovery.ts"]);
+
+  expect(result.full).toBe(true);
+  expect(result.suites.e2e.selected).toHaveLength(2);
+  expect(result.reason).toContain("no test covers");
+});
+
+test("assignShards is stable, complete and puts each file in exactly one shard", () => {
+  const files = [
+    "tests/e2e/a.e2e.ts",
+    "tests/e2e/b.e2e.ts",
+    "tests/e2e/c.e2e.ts",
+    "tests/e2e/d.e2e.ts",
+    "tests/e2e/e.e2e.ts",
+  ];
+
+  const first = assignShards(files, 3);
+  const second = assignShards(files.toReversed(), 3);
+  const placed = first.flatMap((shard) => shard.files);
+
+  expect(second).toStrictEqual(first);
+  expect(placed.toSorted()).toStrictEqual(files);
+  expect(new Set(placed).size).toBe(files.length);
+  expect(first.map((shard) => shard.shard)).toStrictEqual([1, 2, 3]);
+  expect(first.every((shard) => shard.files.length > 0)).toBe(true);
+});
+
+test("the plan's shards cover exactly the selected files", () => {
+  const result = plan(["engine/src/ats/greenhouse/adapter.ts"]);
+
+  expect(
+    result.suites.browser.shards.flatMap((shard) => shard.files),
+  ).toStrictEqual(result.suites.browser.selected);
+});
+
+test("an explicit shard count applies to both suites", () => {
+  const result = plan([".github/workflows/ci.yml"], { shardCount: 1 });
+
+  expect(result.suites.e2e.shards).toHaveLength(1);
+  expect(result.suites.browser.shards).toHaveLength(1);
+});
+
+test("an empty selection still yields a runnable matrix", () => {
+  const result = plan(["docs/SPEC.md"]);
+
+  expect(matrixFor(result.suites.e2e)).toStrictEqual({
+    include: [{ shard: 1 }],
+  });
+  expect(matrixFor(result.suites.browser)).toStrictEqual({
+    include: [{ shard: 1 }],
+  });
+});
+
+test("a non-empty selection yields one matrix entry per shard", () => {
+  const result = plan([".github/workflows/ci.yml"], { shardCount: 2 });
+
+  expect(matrixFor(result.suites.e2e).include).toStrictEqual([
+    { shard: 1 },
+    { shard: 2 },
+  ]);
+});
+
+describe("the real repository layout", () => {
+  test("splits UI specs from the specs that need the pinned browser", () => {
+    const reachesOfRepo = buildReach();
+    const suiteFiles = reachesOfRepo.map((reach) => reach.file);
+
+    expect(suiteFiles).toContain("tests/e2e/onboarding-settings.e2e.ts");
+    expect(suiteFiles).toContain("tests/e2e/review-board.e2e.ts");
+    expect(suiteFiles).toContain("tests/e2e/greenhouse-fixture.e2e.ts");
+    expect(suiteFiles).toContain("tests/logic/browser-camoufox.test.ts");
+    expect(suiteFiles).toContain("tests/logic/greenhouse-filler.test.ts");
+
+    const browser = reachesOfRepo
+      .filter((reach) => reach.browser)
+      .map((reach) => reach.file);
+
+    const ui = reachesOfRepo
+      .filter((reach) => !reach.browser)
+      .map((reach) => reach.file);
+
+    expect(browser).toContain("tests/e2e/greenhouse-fixture.e2e.ts");
+    expect(browser).toContain("tests/logic/greenhouse-filler.test.ts");
+    expect(browser).not.toContain("tests/logic/browser-driver.test.ts");
+    expect(ui).toStrictEqual([
+      "tests/e2e/onboarding-settings.e2e.ts",
+      "tests/e2e/review-board.e2e.ts",
+    ]);
+  });
+
+  test("resolves workspace imports so a browser spec reaches the real driver", () => {
+    const greenhouse = buildReach().find(
+      (reach) => reach.file === "tests/e2e/greenhouse-fixture.e2e.ts",
+    );
+
+    expect(greenhouse?.modules).toContain("engine/src/browser/index.ts");
+    expect(greenhouse?.modules).toContain(
+      "engine/src/ats/greenhouse/adapter.ts",
+    );
+    expect(greenhouse?.modules).toContain("shared/src/facts.ts");
+    expect(greenhouse?.modules).toContain(
+      "tests/logic/greenhouse-fixture-server.ts",
+    );
+  });
+
+  test("keeps shared contracts out of every partial run", () => {
+    const result = plan(["shared/src/index.ts"], {
+      known: [],
+      reaches: buildReach(),
+    });
+
+    expect(result.full).toBe(true);
+  });
+});

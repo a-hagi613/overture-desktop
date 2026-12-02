@@ -26,8 +26,19 @@ jobs:
     name: gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The plan is computed here (after `verify`, whose format check must not see the plan file) and both suite jobs
+    # read the same artifact, so the two plans can never disagree.
+    outputs:
+      e2e_matrix: ${{ steps.plan.outputs.e2e_matrix }}
+      browser_matrix: ${{ steps.plan.outputs.browser_matrix }}
+      e2e_selected: ${{ steps.plan.outputs.e2e_selected }}
+      browser_selected: ${{ steps.plan.outputs.browser_selected }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A pull request plans against its base, so the diff needs the history; every other trigger runs the
+          # full suite and can stay shallow.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
       - name: Set up Bun 1.4.5 (oven-sh/setup-bun v2 @ 0c5077e)
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
@@ -43,6 +54,24 @@ jobs:
             ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
       - run: bun run verify
+      - name: Plan the e2e and browser shards
+        id: plan
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            bun run scripts/e2e-ci.ts plan --base "origin/${BASE_REF}" --labels "${PR_LABELS}" --out e2e-plan.json --github-output "${GITHUB_OUTPUT}"
+          else
+            bun run scripts/e2e-ci.ts plan --out e2e-plan.json --github-output "${GITHUB_OUTPUT}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-plan
+          path: e2e-plan.json
+          retention-days: 1
 
   security:
     name: security
@@ -119,12 +148,16 @@ jobs:
           bun run scripts/check-verification.ts --body-file "${body_file}"
 
   e2e:
-    name: e2e
+    name: e2e (${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Fail fast: e2e starts only after the gate checks pass. Until the first UI ships, `bun run e2e` is the
-    # Playwright harness smoke check; Wave 1 and Wave 2 add the real specs here.
+    # Fail fast: e2e starts only after the gate checks pass, and one failing shard cancels the rest. The gate's plan
+    # selects the UI specs this change can reach and splits them into shards; an empty selection runs one quick
+    # no-op shard and reports success, so `ci-ok` can never read a skipped suite as a green one.
     needs: [gate]
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.gate.outputs.e2e_matrix) }}
     steps:
       - uses: actions/checkout@v7
       - name: Set up Bun 1.4.5 (oven-sh/setup-bun v2 @ 0c5077e)
@@ -141,17 +174,48 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
-      - run: bun run e2e
+      - name: Take the shard plan from the gate job
+        uses: actions/download-artifact@v4
+        with:
+          name: e2e-plan
+          path: .
+      - name: Resolve this shard
+        id: shard
+        run: |
+          set -euo pipefail
+          files=$(bun run scripts/e2e-ci.ts shard --plan e2e-plan.json --suite e2e --shard "${{ matrix.shard }}")
+          echo "files=${files}" >> "${GITHUB_OUTPUT}"
+      - name: Read the pinned Playwright version
+        id: playwright
+        if: steps.shard.outputs.files != ''
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.devDependencies["@playwright/test"]' package.json)
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: Cache the pinned Playwright browsers
+        if: steps.shard.outputs.files != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Install the pinned Chromium for the UI end-to-end specs
+        if: steps.shard.outputs.files != ''
         run: bunx playwright install --with-deps chromium
       - name: Build the desktop UI the engine serves
+        # `onboarding-real-engine` loads the built UI from the engine, so every shard that runs a spec builds it.
+        if: steps.shard.outputs.files != ''
         run: bunx vite build --config web/vite.config.ts
-      - name: Onboarding and settings end-to-end (engine answered by fixtures)
-        run: bunx playwright test --config tests/e2e/playwright.config.ts tests/e2e/onboarding-settings.e2e.ts --workers=1
-      - name: Onboarding end-to-end against a real engine
-        run: bunx playwright test --config tests/e2e/playwright.config.ts tests/e2e/onboarding-real-engine.e2e.ts --workers=1
-      - name: Verification mail setup end-to-end against a real engine
-        run: bunx playwright test --config tests/e2e/playwright.config.ts tests/e2e/mail-setup.e2e.ts --workers=1
+      - name: Run this shard's UI specs
+        if: steps.shard.outputs.files != ''
+        env:
+          # Passed through the environment, never spliced into the script, so a file name cannot leak shell syntax.
+          E2E_FILES: ${{ steps.shard.outputs.files }}
+        run: bunx playwright test --config tests/e2e/playwright.config.ts --workers=1 ${E2E_FILES}
+      - name: Nothing selected
+        if: steps.shard.outputs.files == ''
+        run: echo "::notice::no UI spec is reachable from this change; this shard is a no-op"
 
   desktop-build:
     name: desktop-build
@@ -163,44 +227,76 @@ jobs:
     uses: ./.github/workflows/desktop-build.yml
 
   browser:
-    name: browser
+    name: browser (${{ matrix.shard }})
     runs-on: ubuntu-latest
     # The Camoufox browser payload is ~1.3 GB compressed: cached by build, but the first run is slow. This job is
     # the P8 proof S4 (driver + Greenhouse fixture suite); the plain gate job skips browser tests when no build
-    # is installed.
+    # is installed. The gate's plan selects the fixture files this change can reach and shards them; once Wave 2
+    # adds one fixture suite per ATS family, the shards keep the job's wall time flat.
     timeout-minutes: 30
     needs: [gate]
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.gate.outputs.browser_matrix) }}
     steps:
       - uses: actions/checkout@v7
       - name: Set up Bun 1.4.5 (oven-sh/setup-bun v2 @ 0c5077e)
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Take the shard plan from the gate job
+        uses: actions/download-artifact@v4
+        with:
+          name: e2e-plan
+          path: .
+      - name: Resolve this shard
+        id: shard
+        run: |
+          set -euo pipefail
+          files=$(bun run scripts/e2e-ci.ts shard --plan e2e-plan.json --suite browser --shard "${{ matrix.shard }}")
+          bun_files=$(bun run scripts/e2e-ci.ts shard --plan e2e-plan.json --suite browser --shard "${{ matrix.shard }}" --runner bun)
+          playwright_files=$(bun run scripts/e2e-ci.ts shard --plan e2e-plan.json --suite browser --shard "${{ matrix.shard }}" --runner playwright)
+          echo "files=${files}" >> "${GITHUB_OUTPUT}"
+          echo "bun=${bun_files}" >> "${GITHUB_OUTPUT}"
+          echo "playwright=${playwright_files}" >> "${GITHUB_OUTPUT}"
       - name: Cache the pinned Camoufox build
+        if: steps.shard.outputs.files != ''
         uses: actions/cache@v4
         with:
           path: ~/.cache/camoufox
           key: camoufox-${{ runner.os }}-0.5.9-159.0-beta.43
           restore-keys: |
             camoufox-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
       - name: Install the pinned Camoufox browser build
+        if: steps.shard.outputs.files != ''
         run: bunx camoufox fetch official/159.0-beta.43
-      - name: Browser proofs (Camoufox driver, Greenhouse and bundle-A fixture suites)
-        run: >-
-          xvfb-run -a bun test tests/logic/browser-camoufox.test.ts
-          tests/logic/greenhouse-filler.test.ts tests/logic/ats-bundle-a-filler.test.ts
-      - name: Greenhouse fixture E2E
+      - name: Browser proofs (Camoufox driver and fixture suites)
+        if: steps.shard.outputs.bun != ''
+        env:
+          BUN_FILES: ${{ steps.shard.outputs.bun }}
+        run: xvfb-run -a bun test ${BUN_FILES}
+      - name: Fixture E2E
+        if: steps.shard.outputs.playwright != ''
+        env:
+          PLAYWRIGHT_FILES: ${{ steps.shard.outputs.playwright }}
         run: >-
           xvfb-run -a bunx playwright test --config tests/e2e/playwright.config.ts
-          tests/e2e/greenhouse-fixture.e2e.ts
+          ${PLAYWRIGHT_FILES}
+        run: >-
+          xvfb-run -a bunx playwright test --config tests/e2e/playwright.config.ts
+          ${{ steps.shard.outputs.playwright }}
+      - name: Nothing selected
+        if: steps.shard.outputs.files == ''
+        run: echo "::notice::no browser fixture is reachable from this change; this shard is a no-op"
 
   ci-ok:
     name: ci-ok
-    # The one required check on main: gate, security, browser and e2e must pass, verification must pass or be
-    # skipped (push, nightly and draft runs have no body to check), and the desktop build must pass or be skipped:
-    # it is skipped for every pull request without the `desktop-build` label, so a regular PR stays fast, while the
-    # final PR of a milestone/batch waits for Windows + macOS and fails here if either installer build fails.
+    # The one required check on main: gate, security, browser and e2e must pass (an empty delta runs a no-op shard
+    # and reports success, so a skipped suite can never masquerade as green), verification must pass or be skipped
+    # (push, nightly and draft runs have no body to check), and the desktop build must pass or be skipped: it is
+    # skipped for every pull request without the `desktop-build` label, so a regular PR stays fast, while the final
+    # PR of a milestone/batch waits for Windows + macOS and fails here if either installer build fails.
     if: always()
     needs: [gate, security, verification, e2e, browser, desktop-build]
     runs-on: ubuntu-latest
