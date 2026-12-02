@@ -22,7 +22,8 @@ import {
 import { z } from "zod";
 
 import { pkceChallenge, randomToken } from "@overture/server/crypto";
-import { WEBSITE_CLAIM } from "@overture/server/pages";
+import { RELEASES_URL, WEBSITE_CLAIM } from "@overture/server/pages";
+import { planSummaryText } from "@overture/shared/plans";
 
 const root = join(import.meta.dir, "..", "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -357,6 +358,60 @@ async function startSignIn(): Promise<{
   return { jar, finish, engine, verifier };
 }
 
+interface WebSignIn {
+  jar: Map<string, string>;
+  start: Response;
+  callback: Response;
+}
+
+/**
+ * The address each browser scenario calls from. `198.51.100.0/24` is TEST-NET-2, reserved for documentation, and
+ * the Cloudflare edge sets `cf-connecting-ip` in production; distinct values model distinct visitors so one
+ * scenario's sign-in attempts never spend another's rate-limit budget.
+ */
+const VISITOR_IPS = {
+  invited: "198.51.100.21",
+  existing: "198.51.100.22",
+  waitlist: "198.51.100.23",
+  revoked: "198.51.100.24",
+} as const;
+
+/**
+ * Walks `/sign-in` → the local Google stand-in → `/api/auth/callback/google` like a browser would.
+ * @param ip The visitor's address, sent as the edge would.
+ * @returns The cookie jar and both responses.
+ */
+async function startWebSignIn(ip: string): Promise<WebSignIn> {
+  const jar = new Map<string, string>();
+
+  const start = await fetch(`${base}/sign-in`, {
+    redirect: "manual",
+    headers: { "cf-connecting-ip": ip },
+  });
+
+  absorbCookies(jar, start);
+
+  const authorize = await fetch(start.headers.get("location") ?? "", {
+    redirect: "manual",
+  });
+
+  const callback = await fetch(authorize.headers.get("location") ?? "", {
+    redirect: "manual",
+    headers: { cookie: cookieHeader(jar), "cf-connecting-ip": ip },
+  });
+
+  absorbCookies(jar, callback);
+
+  return { jar, start, callback };
+}
+
+async function accountPageFor(jar: Map<string, string>): Promise<Response> {
+  return await fetch(`${base}/account`, {
+    redirect: "manual",
+    headers: { cookie: cookieHeader(jar) },
+  });
+}
+
 async function signIn(email: string): Promise<string> {
   const invited = await adminCall("invite", { email });
 
@@ -575,6 +630,12 @@ describe("§15 server routes against wrangler dev", () => {
       expect(page.status).toBe(200);
       expect(page.body).toContain(WEBSITE_CLAIM);
     }
+
+    expect(pages[0]?.body).toContain('href="/sign-in"');
+    expect(pages[0]?.body).toContain('href="/download"');
+    expect(pages[0]?.body).toContain("Sign in with Google");
+    expect(pages[1]?.body).toContain(RELEASES_URL);
+    expect(pages[1]?.body).toContain('href="/sign-in"');
   }, 30_000);
 
   test("/v1/admin/* requires the admin token", async () => {
@@ -835,5 +896,170 @@ describe("§15 server routes against wrangler dev", () => {
     expect(revoked.status).toBe(200);
     expect(await revoked.json()).toEqual({ revoked: true });
     expect((await me(token)).status).toBe(401);
+  }, 30_000);
+
+  test("/sign-in mints a web OAuth state, and /account shows the plan and signs out", async () => {
+    const email = `web-${String(Date.now())}@example.com`;
+
+    expect((await adminCall("invite", { email })).status).toBe(200);
+
+    google.setEmail(email);
+
+    const flow = await startWebSignIn(VISITOR_IPS.invited);
+
+    expect(flow.start.status).toBe(302);
+    expect(flow.start.headers.get("cache-control")).toBe("no-store");
+    expect(
+      flow.start.headers
+        .getSetCookie()
+        .some((cookie) => cookie.startsWith("overture_oauth=")),
+    ).toBe(true);
+
+    const authorize = new URL(flow.start.headers.get("location") ?? "");
+
+    expect(`${authorize.origin}${authorize.pathname}`).toBe(
+      `${google.url}/o/oauth2/v2/auth`,
+    );
+    expect(authorize.searchParams.get("redirect_uri")).toBe(
+      `${base}/api/auth/callback/google`,
+    );
+    expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(authorize.searchParams.get("scope")).toBe("openid email profile");
+
+    expect(flow.callback.status).toBe(302);
+    expect(new URL(flow.callback.headers.get("location") ?? "").pathname).toBe(
+      "/account",
+    );
+    expect(flow.jar.get("overture_session") ?? "").not.toBe("");
+    expect(
+      flow.callback.headers
+        .getSetCookie()
+        .some(
+          (cookie) =>
+            cookie.startsWith("overture_oauth=") &&
+            cookie.includes("Max-Age=0"),
+        ),
+    ).toBe(true);
+
+    const account = await accountPageFor(flow.jar);
+
+    expect(account.status).toBe(200);
+    expect(account.headers.get("cache-control")).toBe("no-store");
+
+    const body = await account.text();
+
+    expect(body).toContain(email);
+    expect(body).toContain(planSummaryText("trial"));
+    expect(body).toContain("0 of 3");
+    expect(body).toContain('action="/account/sign-out"');
+
+    // An existing session skips Google consent entirely.
+    const again = await fetch(`${base}/sign-in`, {
+      redirect: "manual",
+      headers: {
+        cookie: cookieHeader(flow.jar),
+        "cf-connecting-ip": VISITOR_IPS.invited,
+      },
+    });
+
+    expect(again.status).toBe(302);
+    expect(new URL(again.headers.get("location") ?? "").pathname).toBe(
+      "/account",
+    );
+    expect(again.headers.get("cache-control")).toBe("no-store");
+
+    // A cross-site form is refused; the session still works.
+    const crossSite = await fetch(`${base}/account/sign-out`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        cookie: cookieHeader(flow.jar),
+        origin: "https://evil.example",
+      },
+    });
+
+    expect(crossSite.status).toBe(403);
+    expect((await accountPageFor(flow.jar)).status).toBe(200);
+
+    // A same-origin form revokes the session and returns to the landing page.
+    const signOut = await fetch(`${base}/account/sign-out`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { cookie: cookieHeader(flow.jar), origin: base },
+    });
+
+    expect(signOut.status).toBe(303);
+    expect(signOut.headers.get("location")).toBe("/");
+    expect(signOut.headers.get("cache-control")).toBe("no-store");
+
+    absorbCookies(flow.jar, signOut);
+
+    const afterwards = await accountPageFor(flow.jar);
+
+    expect(afterwards.status).toBe(302);
+    expect(new URL(afterwards.headers.get("location") ?? "").pathname).toBe(
+      "/sign-in",
+    );
+  }, 60_000);
+
+  test("a web callback for an existing account lands on /account", async () => {
+    const email = `web-existing-${String(Date.now())}@example.com`;
+
+    expect((await adminCall("invite", { email })).status).toBe(200);
+
+    google.setEmail(email);
+
+    const first = await startWebSignIn(VISITOR_IPS.existing);
+
+    expect(first.callback.status).toBe(302);
+    expect(new URL(first.callback.headers.get("location") ?? "").pathname).toBe(
+      "/account",
+    );
+
+    const second = await startWebSignIn(VISITOR_IPS.existing);
+
+    expect(second.callback.status).toBe(302);
+    expect(
+      new URL(second.callback.headers.get("location") ?? "").pathname,
+    ).toBe("/account");
+  }, 30_000);
+
+  test("a web callback refuses a non-invited account with the waitlist page", async () => {
+    google.setEmail(`web-waitlist-${String(Date.now())}@example.com`);
+
+    const flow = await startWebSignIn(VISITOR_IPS.waitlist);
+
+    expect(flow.callback.status).toBe(200);
+    expect(await flow.callback.text()).toContain("You're on the waitlist");
+    expect(flow.callback.headers.get("location")).toBeNull();
+  }, 30_000);
+
+  test("a web callback refuses a revoked account with the revoked page", async () => {
+    const email = `web-revoked-${String(Date.now())}@example.com`;
+
+    expect((await adminCall("invite", { email })).status).toBe(200);
+
+    google.setEmail(email);
+
+    const admitted = await startWebSignIn(VISITOR_IPS.revoked);
+
+    expect(admitted.callback.status).toBe(302);
+
+    expect((await adminCall("revoke", { email })).status).toBe(200);
+
+    const revoked = await startWebSignIn(VISITOR_IPS.revoked);
+
+    expect(revoked.callback.status).toBe(403);
+    expect(await revoked.callback.text()).toContain("Access revoked");
+  }, 30_000);
+
+  test("/account without a session redirects to /sign-in and is never cached", async () => {
+    const response = await fetch(`${base}/account`, { redirect: "manual" });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(new URL(response.headers.get("location") ?? "").pathname).toBe(
+      "/sign-in",
+    );
   }, 30_000);
 });

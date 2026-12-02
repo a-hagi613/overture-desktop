@@ -1,34 +1,96 @@
 /**
- * The static pages P5 serves: the landing page, the download placeholder and the sign-in outcomes (`§11.1`).
+ * The pages P5 serves: the branded landing page, the download page, the browser account page and the sign-in
+ * outcomes (`docs/SPEC.md` §11.1, §11.4, §16).
  *
- * The website claim is quoted exactly from `docs/SPEC.md` §16 and a test asserts every word. No page loads a
- * third-party script, font or image; the CSP in `security.ts` allows none.
+ * The website claim is quoted exactly from `docs/SPEC.md` §16 and a test asserts every word. Every page is
+ * self-contained: the Ember palette, the layout and the Overture mark are inline, so the strict CSP in
+ * `security.ts` needs no external script, font or image, and none of these pages needs JavaScript at all.
  */
+
+import { planLimits, planSummaryText } from "@overture/shared/plans";
+import type { PlanKind } from "@overture/shared/plans";
 
 /** The exact §16 sentence the website must show, word for word. */
 export const WEBSITE_CLAIM =
   "Your job search lives on your computer. We store your account and plan, never your resume, answers or applications. AI requests are processed by Anthropic and never stored by us.";
 
+/** Where the desktop installers are published once the release is cut. */
+export const RELEASES_URL =
+  "https://github.com/a-hagi613/overture-desktop/releases";
+
+/**
+ * The Ember mark: an ink square, a paper ring and one orange stroke (`DESIGN.md` §1,
+ * `web/public/favicon.svg`). Two CSS variables let dark mode reverse the square and ring; the stroke is always
+ * orange and is never recoloured.
+ */
+const MARK = `<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+<rect width="32" height="32" rx="7" fill="var(--mark-bg, #151311)"/>
+<circle cx="16" cy="16" r="9.2" fill="none" stroke="var(--mark-ring, #F3EEE4)" stroke-width="2.1"/>
+<path d="M16 4.5v23" fill="none" stroke="var(--mark-orange, #D2561F)" stroke-linecap="round" stroke-width="2.3"/>
+</svg>`;
+
 const STYLE = `
-  :root { color-scheme: light dark; }
+  :root {
+    color-scheme: light dark;
+    --bg: #F3EEE4; --card: #FBF8F2; --ink: #151311; --mut: #5E5850;
+    --line: rgba(21, 19, 17, 0.14); --acc: #D2561F; --acct: #933712;
+    --mark-bg: #151311; --mark-ring: #F3EEE4; --mark-orange: #D2561F;
+    --btn-bg: #151311; --btn-ink: #F3EEE4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191714; --card: #221F1C; --ink: #F2EDE4; --mut: #ADA69B;
+      --line: rgba(242, 237, 228, 0.14); --acc: #F0743A; --acct: #FB9462;
+      --mark-bg: #F2EDE4; --mark-ring: #191714;
+      --btn-bg: #F2EDE4; --btn-ink: #191714;
+    }
+  }
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100vh; display: grid; place-items: center;
-    background: #f6f5f2; color: #1c1b19;
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
     font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  main { width: min(56rem, 100%); padding: 3rem 1.5rem; }
-  h1 { margin: 0 0 0.75rem; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -0.02em; }
-  p { margin: 0 0 1rem; max-width: 42rem; }
-  .claim { margin-top: 2rem; padding: 1.25rem 1.5rem; border: 1px solid #d8d4cc; border-radius: 0.75rem; background: #fffdf9; }
-  .note { color: #5c5850; font-size: 0.95rem; }
-  a { color: #1a4f8a; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #121212; color: #f2efe9; }
-    .claim { background: #1b1a18; border-color: #3a3733; }
-    .note { color: #b6b1a8; }
-    a { color: #8ec3ff; }
+  .wrap { width: min(44rem, 100%); margin: 0 auto; padding: 2.5rem 1.5rem 3rem; }
+  header.site { margin-bottom: 3rem; }
+  .brand { display: inline-flex; align-items: center; gap: 0.75rem; color: var(--ink); text-decoration: none; }
+  .brand svg { display: block; }
+  .wordmark { font-family: ui-serif, "Times New Roman", serif; font-size: 1.75rem; letter-spacing: -0.01em; }
+  h1 {
+    margin: 0 0 0.75rem; font-family: ui-serif, "Times New Roman", serif; font-weight: 400;
+    font-size: clamp(2.25rem, 6vw, 3.25rem); line-height: 1.05; letter-spacing: -0.02em;
   }
+  h2 { margin: 0 0 0.5rem; font-size: 1.05rem; letter-spacing: 0.01em; }
+  .lede { margin: 0 0 2rem; max-width: 36rem; font-size: 1.15rem; color: var(--mut); }
+  p { margin: 0 0 1rem; max-width: 40rem; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0 0 2.5rem; }
+  .button {
+    display: inline-block; padding: 0.8rem 1.25rem; border-radius: 0.5rem;
+    border: 1px solid transparent; font: inherit; font-weight: 600; text-decoration: none;
+  }
+  .button.primary { background: var(--btn-bg); color: var(--btn-ink); }
+  .button.secondary { border-color: var(--line); color: var(--ink); background: transparent; }
+  .button.secondary:hover { border-color: var(--ink); }
+  button.button { cursor: pointer; }
+  .card {
+    margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--line);
+    border-radius: 0.75rem; background: var(--card);
+  }
+  .claim { border-left: 3px solid var(--acc); }
+  .claim p { margin: 0; }
+  .plan { margin: 0 0 0.25rem; font-weight: 600; }
+  dl.usage { display: grid; gap: 0.75rem; margin: 1rem 0 0; }
+  dl.usage div {
+    display: flex; justify-content: space-between; gap: 1rem;
+    border-top: 1px solid var(--line); padding-top: 0.75rem;
+  }
+  dt { color: var(--mut); font-size: 0.95rem; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .note { color: var(--mut); font-size: 0.95rem; }
+  a { color: var(--acct); }
+  form.signout { margin: 0; }
+  footer.site { margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--mut); }
+  footer.site nav { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 0.5rem; font-size: 0.95rem; }
+  footer.site .note { margin: 0; }
 `;
 
 function escapeHtml(text: string): string {
@@ -41,7 +103,7 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Renders one complete, self-contained HTML page.
+ * Renders one complete, self-contained HTML page: the Ember header, the body and the footer.
  * @param title The page title.
  * @param body The already-escaped body markup.
  * @returns The HTML document.
@@ -57,38 +119,137 @@ export function htmlPage(title: string, body: string): string {
 <style>${STYLE}</style>
 </head>
 <body>
+<div class="wrap">
+<header class="site">
+<a class="brand" href="/">${MARK}<span class="wordmark">Overture</span></a>
+</header>
 <main>
 ${body}
 </main>
+<footer class="site">
+<nav><a href="/">Home</a><a href="/download">Download</a><a href="/sign-in">Sign in</a></nav>
+<p class="note">Overture is invite-only.</p>
+</footer>
+</div>
 </body>
 </html>`;
 }
 
 /**
- * The landing page, carrying the exact §16 claim.
+ * The landing page: what Overture is, the two calls to action, and the exact §16 claim.
  * @returns The HTML document.
  */
 export function landingPage(): string {
   return htmlPage(
-    "Overture",
-    `<h1>Overture</h1>
-<p>Find jobs, prepare truthful applications, review each one, and submit only what you approve — from your own computer.</p>
-<div class="claim"><p><strong>${escapeHtml(WEBSITE_CLAIM)}</strong></p></div>
-<p class="note"><a href="/download">Download the desktop app</a></p>`,
+    "Find jobs and apply, on your terms",
+    `<h1>Find the job. Review the application. You press send.</h1>
+<p class="lede">Overture finds jobs and prepares truthful applications on your own computer. Every application waits for your approval before anything is submitted.</p>
+<div class="actions">
+<a class="button primary" href="/sign-in">Sign in with Google</a>
+<a class="button secondary" href="/download">Download desktop app</a>
+</div>
+<div class="card claim"><p>${escapeHtml(WEBSITE_CLAIM)}</p></div>
+<p class="note">Overture is invite-only. Invited accounts sign in with Google, so there is no password to remember or store. The desktop app runs on Windows and macOS.</p>`,
   );
 }
 
 /**
- * The download placeholder until P14 serves the signed installers.
+ * The download page: where the installers will appear, the unsigned-installer notes and the exact §16 claim.
  * @returns The HTML document.
  */
 export function downloadPage(): string {
   return htmlPage(
     "Download",
     `<h1>Download Overture</h1>
-<p>Overture runs on Windows and macOS. The signed installers arrive with the desktop release.</p>
-<div class="claim"><p>${escapeHtml(WEBSITE_CLAIM)}</p></div>
-<p class="note">Windows: "More info → Run anyway". macOS: right-click the app → Open.</p>`,
+<p class="lede">Overture runs on Windows and macOS. The installers are published on GitHub Releases as soon as the desktop release is cut after the Wave 1 integration.</p>
+<div class="card">
+<h2>Windows</h2>
+<p><a href="${RELEASES_URL}">Download the .exe installer</a></p>
+<h2>macOS</h2>
+<p><a href="${RELEASES_URL}">Download the .dmg disk image</a></p>
+<p class="note">The installers are not signed yet. Windows: More info → Run anyway. macOS: right-click the app → Open.</p>
+</div>
+<div class="card claim"><p>${escapeHtml(WEBSITE_CLAIM)}</p></div>
+<div class="actions">
+<a class="button primary" href="/sign-in">Sign in with Google</a>
+<a class="button secondary" href="/">Back to the home page</a>
+</div>`,
+  );
+}
+
+/**
+ * What the account page renders.
+ */
+export interface AccountPageInput {
+  /** The Google display name, or null when Google sent none. */
+  name: string | null;
+  /** The verified Google address. */
+  email: string;
+  /** The plan in force. */
+  plan: PlanKind;
+  /** Applications claimed today, counted in UTC. */
+  usedToday: number;
+  /** Applications claimed in the plan's period, or over all time for the trial. */
+  usedPeriod: number;
+}
+
+function planNote(plan: PlanKind): string {
+  if (plan === "owner") {
+    return "You are on the owner plan: applications are unlimited and the daily cap follows your own setting.";
+  }
+
+  if (plan === "trial") {
+    return `Your trial covers ${String(planLimits(plan).applications ?? 0)} applications in total. Ask the person who invited you when you need a larger plan.`;
+  }
+
+  return "Plans are assigned by the owner of this Overture server. There is no billing in Overture.";
+}
+
+/**
+ * Renders the browser account page: who is signed in, the plan, today's and the period's usage, the download
+ * link and the sign-out form (`docs/SPEC.md` §11.2).
+ * @param input The account, the plan and the counts.
+ * @returns The HTML document.
+ */
+export function accountPage(input: AccountPageInput): string {
+  const limits = planLimits(input.plan);
+
+  const who =
+    input.name === null
+      ? escapeHtml(input.email)
+      : `${escapeHtml(input.name)} · ${escapeHtml(input.email)}`;
+
+  const today =
+    limits.dailyCap === null
+      ? `${String(input.usedToday)} · no daily cap`
+      : `${String(input.usedToday)} of ${String(limits.dailyCap)}`;
+
+  const period =
+    limits.applications === null
+      ? `${String(input.usedPeriod)} · unlimited`
+      : `${String(input.usedPeriod)} of ${String(limits.applications)}`;
+
+  const periodLabel =
+    limits.periodDays === null
+      ? "Applications in total"
+      : `Applications in the last ${String(limits.periodDays)} days`;
+
+  return htmlPage(
+    "Your account",
+    `<h1>Your account</h1>
+<p class="lede">Signed in as ${who}</p>
+<div class="card">
+<p class="plan">${escapeHtml(planSummaryText(input.plan))}</p>
+<dl class="usage">
+<div><dt>Applications today</dt><dd>${today}</dd></div>
+<div><dt>${periodLabel}</dt><dd>${period}</dd></div>
+</dl>
+</div>
+<p class="note">${escapeHtml(planNote(input.plan))}</p>
+<div class="actions">
+<a class="button secondary" href="/download">Download desktop app</a>
+<form class="signout" method="post" action="/account/sign-out"><button class="button secondary" type="submit">Sign out</button></form>
+</div>`,
   );
 }
 
@@ -100,7 +261,8 @@ export function appPlaceholderPage(): string {
   return htmlPage(
     "Phone app",
     `<h1>The phone app arrives later</h1>
-<p>The read-only phone view is part of a later package. Your desktop keeps working meanwhile.</p>`,
+<p>The read-only phone view is part of a later package. Your desktop keeps working meanwhile.</p>
+<p class="note"><a href="/">Back to the home page</a> · <a href="/download">Download the desktop app</a></p>`,
   );
 }
 
@@ -112,8 +274,9 @@ export function waitlistPage(): string {
   return htmlPage(
     "You're on the waitlist",
     `<h1>You're on the waitlist</h1>
-<p>Overture is invite-only right now. Your Google account is not on the list yet, so this sign-in has ended.</p>
-<p class="note">If you were expecting access, ask the person who invited you to send it to this address.</p>`,
+<p>Overture is invite-only right now. Your Google account is not on the list yet, so this sign-in has ended and nothing changed on your computer.</p>
+<p class="note">If you were expecting access, ask the person who invited you to send it to this address.</p>
+<p class="note"><a href="/">Back to the home page</a></p>`,
   );
 }
 
@@ -125,7 +288,8 @@ export function revokedPage(): string {
   return htmlPage(
     "Access revoked",
     `<h1>Access revoked</h1>
-<p>This account's access was revoked. Sign-in has ended without changing anything on your computer.</p>`,
+<p>This account's access was revoked. Sign-in has ended without changing anything on your computer.</p>
+<p class="note"><a href="/">Back to the home page</a></p>`,
   );
 }
 
@@ -144,7 +308,9 @@ export function errorPage(
   return new Response(
     htmlPage(
       title,
-      `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>`,
+      `<h1>${escapeHtml(title)}</h1>
+<p>${escapeHtml(message)}</p>
+<p class="note"><a href="/sign-in">Try signing in again</a> · <a href="/">Back to the home page</a></p>`,
     ),
     { status, headers: { "content-type": "text/html; charset=utf-8" } },
   );

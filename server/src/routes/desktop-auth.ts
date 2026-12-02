@@ -1,10 +1,14 @@
 /**
- * Desktop sign-in and device tokens (`docs/SPEC.md` §11.1).
+ * Sign-in, device tokens and the browser account page (`docs/SPEC.md` §11.1, §11.2).
  *
  * The engine opens `/desktop/sign-in` with its PKCE state and challenge. The Worker runs Google OIDC in the
  * system browser, refuses everybody who is not invited, then redirects a five-minute one-time code to the
  * engine's loopback listener. `POST /v1/desktop/token` verifies the engine's verifier and rotates that code row
  * into a rolling 90-day device token; the raw code and token are never stored.
+ *
+ * A person in a normal browser opens `/sign-in` instead, with the same Google callback, invite gate and cookie
+ * session. The signed OAuth state names its `flow`, so one callback serves both: the desktop flow finishes on
+ * `/desktop/finish`, the web flow lands on `/account`.
  */
 
 import { Hono } from "hono";
@@ -35,7 +39,10 @@ import {
   admissionFor,
   admitInvitedUser,
   normaliseEmail,
+  planRowFor,
 } from "../auth/accounts.ts";
+import { claimCounts } from "../ai/usage-store.ts";
+import { planFromRow } from "../quota.ts";
 import { admissionRateLimit } from "../auth/rate-limit-policy.ts";
 import { clientIp } from "../client-ip.ts";
 import {
@@ -58,20 +65,44 @@ import {
   originFor,
   readAccount,
 } from "../account-context.ts";
-import type { AccountContext } from "../account-context.ts";
-import { errorPage, revokedPage, waitlistPage } from "../pages.ts";
+import type { AccountContext, AppContext } from "../account-context.ts";
+import { accountPage, errorPage, revokedPage, waitlistPage } from "../pages.ts";
 import type { ServerEnv } from "../env.ts";
 
-const oauthStateSchema = z.object({
+const nonceSchema = z.string().min(16).max(128);
+const verifierSchema = z.string().min(32).max(256);
+const expirySchema = z.number().int().positive();
+
+const desktopFlowSchema = z.object({
+  flow: z.literal("desktop"),
   state: z.string().min(16).max(128),
   challenge: z.string().min(32).max(128),
   port: z.number().int().min(1024).max(65_535),
-  nonce: z.string().min(16).max(128),
-  verifier: z.string().min(32).max(256),
-  exp: z.number().int().positive(),
+  nonce: nonceSchema,
+  verifier: verifierSchema,
+  exp: expirySchema,
 });
 
+const webFlowSchema = z.object({
+  flow: z.literal("web"),
+  nonce: nonceSchema,
+  verifier: verifierSchema,
+  exp: expirySchema,
+});
+
+/** The signed OAuth state cookie: one shape per flow, so the callback knows where to send the browser. */
+export const oauthStateSchema = z.discriminatedUnion("flow", [
+  desktopFlowSchema,
+  webFlowSchema,
+]);
+
 type OAuthState = z.infer<typeof oauthStateSchema>;
+
+function retryMessage(state: OAuthState | null): string {
+  return state?.flow === "web"
+    ? "Start sign-in again from the Overture website."
+    : "Start sign-in again from the Overture desktop app.";
+}
 
 async function signedOauthState(
   context: AccountContext,
@@ -108,6 +139,47 @@ function cookieSeconds(ms: number): number {
 }
 
 /**
+ * Signs one OAuth state into its cookie and sends the browser to Google.
+ * @param c The request context.
+ * @param context The shared route context.
+ * @param state The flow's nonce, verifier and expiry.
+ * @returns The 302 to Google, or a 503 page when Google sign-in is not configured.
+ */
+async function beginGoogleSignIn(
+  c: AppContext,
+  context: AccountContext,
+  state: OAuthState,
+): Promise<Response> {
+  const google = googleConfig(context.env);
+  const secret = signingSecret(context.env);
+
+  if (google === null || secret === null) {
+    return errorPage(
+      "Sign-in is not configured",
+      "This Overture server has no Google sign-in configured yet.",
+      503,
+    );
+  }
+
+  const origin = originFor(c, context);
+  const signed = await signPayload(secret, state);
+
+  const authorizeUrl = googleAuthorizeUrl(google, {
+    clientId: google.clientId,
+    redirectUri: `${origin}/api/auth/callback/google`,
+    state: state.nonce,
+    codeChallenge: await pkceChallenge(state.verifier),
+  });
+
+  return redirect(authorizeUrl, [
+    serialiseCookie(OAUTH_COOKIE, signed, {
+      maxAgeSeconds: cookieSeconds(OAUTH_STATE_TTL_MS),
+      secure: isSecure(c.req.raw),
+    }),
+  ]);
+}
+
+/**
  * Registers the sign-in and token routes.
  * @param context The shared route context.
  * @returns The router.
@@ -137,45 +209,37 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
       );
     }
 
-    const google = googleConfig(context.env);
-    const secret = signingSecret(context.env);
-
-    if (google === null || secret === null) {
-      return errorPage(
-        "Sign-in is not configured",
-        "This Overture server has no Google sign-in configured yet.",
-        503,
-      );
-    }
-
-    const origin = originFor(c, context);
-    const nonce = randomToken(24);
-    const verifier = randomToken(32);
-
-    const state: OAuthState = {
+    return await beginGoogleSignIn(c, context, {
+      flow: "desktop",
       state: query.data.state,
       challenge: query.data.challenge,
       port: query.data.port,
-      nonce,
-      verifier,
+      nonce: randomToken(24),
+      verifier: randomToken(32),
       exp: context.now() + OAUTH_STATE_TTL_MS,
-    };
-
-    const signed = await signPayload(secret, state);
-
-    const authorizeUrl = googleAuthorizeUrl(google, {
-      clientId: google.clientId,
-      redirectUri: `${origin}/api/auth/callback/google`,
-      state: nonce,
-      codeChallenge: await pkceChallenge(verifier),
     });
+  });
 
-    return redirect(authorizeUrl, [
-      serialiseCookie(OAUTH_COOKIE, signed, {
-        maxAgeSeconds: cookieSeconds(OAUTH_STATE_TTL_MS),
-        secure: isSecure(c.req.raw),
-      }),
-    ]);
+  app.get("/sign-in", async (c) => {
+    const limited = admissionRateLimit(
+      context,
+      `signin:${clientIp(c.req.raw)}`,
+    );
+
+    if (limited !== null) {
+      return limited;
+    }
+
+    if ((await readAccount(c, context)) !== null) {
+      return redirect(`${originFor(c, context)}/account`);
+    }
+
+    return await beginGoogleSignIn(c, context, {
+      flow: "web",
+      nonce: randomToken(24),
+      verifier: randomToken(32),
+      exp: context.now() + OAUTH_STATE_TTL_MS,
+    });
   });
 
   app.get("/api/auth/callback/google", async (c) => {
@@ -204,7 +268,7 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
     if (state === null) {
       return errorPage(
         "Sign-in expired",
-        "Start sign-in again from the Overture desktop app.",
+        "Start sign-in again from the Overture app or website.",
         400,
       );
     }
@@ -224,11 +288,7 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
     }
 
     if (query.state !== state.nonce) {
-      return errorPage(
-        "Sign-in check failed",
-        "Start sign-in again from the Overture desktop app.",
-        400,
-      );
+      return errorPage("Sign-in check failed", retryMessage(state), 400);
     }
 
     const origin = originFor(c, context);
@@ -300,12 +360,71 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
       expiresAtMs: context.now() + COOKIE_TOKEN_TTL_MS,
     });
 
-    return redirect(`${origin}/desktop/finish`, [
-      serialiseCookie(SESSION_COOKIE, token, {
-        maxAgeSeconds: cookieSeconds(COOKIE_TOKEN_TTL_MS),
-        secure: isSecure(c.req.raw),
-      }),
+    const sessionCookie = serialiseCookie(SESSION_COOKIE, token, {
+      maxAgeSeconds: cookieSeconds(COOKIE_TOKEN_TTL_MS),
+      secure: isSecure(c.req.raw),
+    });
+
+    if (state.flow === "desktop") {
+      // `/desktop/finish` still needs the signed state to mint the loopback code.
+      return redirect(`${origin}/desktop/finish`, [sessionCookie]);
+    }
+
+    return redirect(`${origin}/account`, [
+      sessionCookie,
+      clearCookie(OAUTH_COOKIE, isSecure(c.req.raw)),
     ]);
+  });
+
+  app.get("/account", async (c) => {
+    const account = await readAccount(c, context);
+
+    if (account === null) {
+      return redirect(`${originFor(c, context)}/sign-in`);
+    }
+
+    const now = context.now();
+
+    const plan = planFromRow(
+      planRowFor(context.db, account.user.id, now) ?? "",
+    );
+
+    if (plan === null) {
+      return errorPage(
+        "Your plan is not available",
+        "Ask the person who invited you to check this account's plan.",
+        500,
+      );
+    }
+
+    const counts = claimCounts(context.db, account.user.id, plan, now);
+
+    return c.html(
+      accountPage({
+        name: account.user.name,
+        email: account.user.email,
+        plan,
+        usedToday: counts.usedToday,
+        usedPeriod: counts.usedPeriod,
+      }),
+      200,
+    );
+  });
+
+  app.post("/account/sign-out", async (c) => {
+    const account = await readAccount(c, context);
+
+    if (account !== null) {
+      revokeSession(context.db, account.sessionId, context.now());
+    }
+
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: "/",
+        "set-cookie": clearCookie(SESSION_COOKIE, isSecure(c.req.raw)),
+      },
+    });
   });
 
   app.get("/desktop/finish", async (c) => {
@@ -322,7 +441,7 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
 
     const state = await signedOauthState(context, c.req.raw, secret);
 
-    if (state === null) {
+    if (state?.flow !== "desktop") {
       return errorPage(
         "Sign-in expired",
         "Start sign-in again from the Overture desktop app.",

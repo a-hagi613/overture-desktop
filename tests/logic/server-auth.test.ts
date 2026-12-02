@@ -7,6 +7,14 @@ import {
   USAGE,
 } from "@overture/server/admin";
 import {
+  accountPage,
+  downloadPage,
+  landingPage,
+  WEBSITE_CLAIM,
+} from "@overture/server/pages";
+import { oauthStateSchema } from "@overture/server/routes/desktop-auth";
+import { planSummaryText } from "@overture/shared/plans";
+import {
   constantTimeEqual,
   parseJsonPayload,
   pkceChallenge,
@@ -91,6 +99,100 @@ describe("§11.1 token storage", () => {
     expect(sessionHash).not.toBe(codeHash);
     expect(sessionHash).not.toContain(token);
     expect(await tokenHash("session", token)).toBe(sessionHash);
+  });
+});
+
+describe("§11.1 web sign-in state and account pages", () => {
+  const shared = {
+    nonce: "n".repeat(24),
+    verifier: "v".repeat(43),
+    exp: 1_800_000_000_000,
+  };
+
+  test("OAuth state discriminates the desktop and web flows", () => {
+    const desktop = oauthStateSchema.parse({
+      flow: "desktop",
+      state: "s".repeat(16),
+      challenge: "c".repeat(43),
+      port: 47_123,
+      ...shared,
+    });
+
+    expect(desktop).toMatchObject({ flow: "desktop", port: 47_123 });
+
+    const web = oauthStateSchema.parse({ flow: "web", ...shared });
+
+    expect(web.flow).toBe("web");
+    expect(oauthStateSchema.safeParse(shared).success).toBe(false);
+    expect(
+      oauthStateSchema.safeParse({ flow: "web", nonce: shared.nonce }).success,
+    ).toBe(false);
+    expect(
+      oauthStateSchema.safeParse({ flow: "desktop", ...shared }).success,
+    ).toBe(false);
+  });
+
+  test("the landing page carries the claim and both calls to action", () => {
+    const page = landingPage();
+
+    expect(page).toContain(WEBSITE_CLAIM);
+    expect(page).toContain('href="/sign-in"');
+    expect(page).toContain('href="/download"');
+    expect(page).toContain("Sign in with Google");
+    expect(page).toContain("Download desktop app");
+    expect(page).toContain("invite-only");
+    expect(page).toContain("<svg");
+    expect(page).not.toContain("<script");
+    expect(page).not.toContain("src=");
+  });
+
+  test("the download page links the releases and keeps the installer notes", () => {
+    const page = downloadPage();
+
+    expect(page).toContain(WEBSITE_CLAIM);
+    expect(page).toContain(
+      "https://github.com/a-hagi613/overture-desktop/releases",
+    );
+    expect(page).toContain('href="/sign-in"');
+    expect(page).toContain(".exe");
+    expect(page).toContain(".dmg");
+    expect(page).toContain("Windows: More info → Run anyway");
+    expect(page).toContain("macOS: right-click the app → Open");
+  });
+
+  test("the account page escapes the person and shows plan and usage", () => {
+    const page = accountPage({
+      name: '<script>alert("x")</script>',
+      email: 'person"@example.com',
+      plan: "trial",
+      usedToday: 1,
+      usedPeriod: 2,
+    });
+
+    expect(page).not.toContain("<script");
+    expect(page).toContain("&lt;script&gt;");
+    expect(page).toContain("person&quot;@example.com");
+    expect(page).toContain(planSummaryText("trial"));
+    expect(page).toContain("1 of 10");
+    expect(page).toContain("2 of 3");
+    expect(page).toContain('action="/account/sign-out"');
+    expect(page).toContain('href="/download"');
+    expect(page).toContain('href="/sign-in"');
+  });
+
+  test("the owner account page has no daily cap and no period cap", () => {
+    const page = accountPage({
+      name: null,
+      email: "owner@example.com",
+      plan: "owner",
+      usedToday: 4,
+      usedPeriod: 12,
+    });
+
+    expect(page).toContain(planSummaryText("owner"));
+    expect(page).toContain("no daily cap");
+    expect(page).toContain("unlimited");
+    expect(page).not.toContain("of 3");
   });
 });
 
