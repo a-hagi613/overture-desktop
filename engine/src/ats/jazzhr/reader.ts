@@ -84,9 +84,9 @@ const JAZZHR_QUESTION_LABEL =
 const cleanHtmlText = (raw: string) =>
   raw
     .replaceAll(/<[^>]*>/gu, " ")
-    .replaceAll("&amp;", "&")
     .replaceAll("&quot;", '"')
     .replaceAll(/&#39;|&apos;/gu, "'")
+    .replaceAll("&amp;", "&")
     .replaceAll(/\s*\*/gu, "")
     .replaceAll(/\s+/gu, " ")
     .trim();

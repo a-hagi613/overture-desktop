@@ -579,7 +579,7 @@ export async function readPortalFormHtml(
       element(element) {
         const selectName = element.getAttribute("name") ?? "";
 
-        if (selectName === "" || skipNames.has(selectName)) {
+        if (selectName !== "" && skipNames.has(selectName)) {
           return;
         }
 
