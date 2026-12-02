@@ -27,7 +27,7 @@ export function CountsGrid({ summary }: { summary: TodaySummary }) {
             {key === "needsYou" ? (
               <Link
                 aria-label={`${label}: ${String(summary[key])}`}
-                className="inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+                className="underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
                 to="/needs-you"
               >
                 {label}
