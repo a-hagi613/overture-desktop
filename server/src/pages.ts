@@ -10,6 +10,8 @@
 import { formatUsd, planLimits, planSummaryText } from "@overture/shared/plans";
 import type { PlanKind } from "@overture/shared/plans";
 
+import { designTokenCss } from "./design-tokens.ts";
+
 /** The exact §16 sentence the website must show, word for word. */
 export const WEBSITE_CLAIM =
   "Your job search lives on your computer. We store your account and plan, never your resume, answers or applications. AI requests are processed by Anthropic and never stored by us.";
@@ -32,11 +34,11 @@ const MARK = `<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"
 const STYLE = `
   :root {
     color-scheme: light dark;
+    ${designTokenCss()}
     --bg: #F3EEE4; --card: #FBF8F2; --ink: #151311; --mut: #5E5850;
     --line: rgba(21, 19, 17, 0.14); --acc: #D2561F; --acct: #933712; --acc-soft: rgba(210, 86, 31, 0.10);
     --mark-bg: #151311; --mark-ring: #F3EEE4; --mark-orange: #D2561F;
     --btn-bg: #151311; --btn-ink: #F3EEE4;
-    --serif: ui-serif, Newsreader, "Times New Roman", serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -49,84 +51,80 @@ const STYLE = `
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
-    font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: var(--sans); font-size: var(--text-base); line-height: var(--text-base--line-height);
   }
-  .wrap { width: min(44rem, 100%); margin: 0 auto; padding: 2.5rem 1.5rem 3rem; }
-  header.site { margin-bottom: 3rem; }
-  .brand { display: inline-flex; align-items: center; gap: 0.75rem; color: var(--ink); text-decoration: none; }
+  h1, h2, h3 { margin: 0; }
+  .wrap { width: min(44rem, 100%); margin: 0 auto; padding: var(--space-40) var(--space-24) var(--space-48); }
+  header.site { margin-bottom: var(--space-48); }
+  .brand { display: inline-flex; align-items: center; gap: var(--space-12); color: var(--ink); text-decoration: none; }
   .brand svg { display: block; }
-  .wordmark { font-family: var(--serif); font-size: 1.75rem; letter-spacing: -0.01em; }
-  h1 {
-    margin: 0 0 0.75rem; font-family: var(--serif); font-weight: 400;
-    font-size: clamp(2.25rem, 6vw, 3.25rem); line-height: 1.05; letter-spacing: -0.02em;
-  }
-  h2 { margin: 0 0 0.5rem; font-size: 1.05rem; letter-spacing: 0.01em; }
-  h3 { margin: 0 0 0.5rem; font-size: 1.05rem; letter-spacing: 0.01em; }
-  .lede { margin: 0 0 2rem; max-width: 36rem; font-size: 1.15rem; color: var(--mut); }
-  p { margin: 0 0 1rem; max-width: 40rem; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0 0 2.5rem; }
+  .wordmark { font-family: var(--serif); font-size: var(--text-card-title); line-height: var(--text-card-title--line-height); }
+  .lede { margin: 0 0 var(--space-32); max-width: 36rem; color: var(--mut); }
+  p { margin: 0 0 var(--space-16); max-width: 40rem; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin: 0 0 var(--space-40); }
   .button {
-    display: inline-block; padding: 0.8rem 1.25rem; border-radius: 0.5rem;
+    display: inline-block; padding: var(--space-12) var(--space-20); border-radius: 0.5rem;
     border: 1px solid transparent; font: inherit; font-weight: 600; text-decoration: none;
   }
   .button.primary { background: var(--btn-bg); color: var(--btn-ink); }
   .button.secondary { border-color: var(--line); color: var(--ink); background: transparent; }
   .button.secondary:hover { border-color: var(--ink); }
-  .button.compact { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.9rem; font-size: 0.9rem; margin: 0; }
+  .button.compact { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-16); font-size: var(--text-sm); line-height: var(--text-sm--line-height); margin: 0; }
   .site-top .end > a:not(.button), footer.site nav a { display: inline-flex; align-items: center; min-height: 44px; }
   button.button { cursor: pointer; }
   .card {
-    margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--line);
+    margin: 0 0 var(--space-24); padding: var(--space-20) var(--space-24); border: 1px solid var(--line);
     border-radius: 0.75rem; background: var(--card);
   }
   .claim { border-left: 3px solid var(--acc); }
   .claim p { margin: 0; }
-  .plan { margin: 0 0 0.25rem; font-weight: 600; }
-  dl.usage { display: grid; gap: 0.75rem; margin: 1rem 0 0; }
+  .plan { margin: 0 0 var(--space-4); font-weight: 600; }
+  dl.usage { display: grid; gap: var(--space-12); margin: var(--space-16) 0 0; }
   dl.usage div {
-    display: flex; justify-content: space-between; gap: 1rem;
-    border-top: 1px solid var(--line); padding-top: 0.75rem;
+    display: flex; justify-content: space-between; gap: var(--space-16);
+    border-top: 1px solid var(--line); padding-top: var(--space-12);
   }
-  dt { color: var(--mut); font-size: 0.95rem; }
+  dt { color: var(--mut); font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
   dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
-  .note { color: var(--mut); font-size: 0.95rem; }
+  .note { color: var(--mut); font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
   a { color: var(--acct); }
   a:focus-visible, summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   form.signout { margin: 0; }
-  footer.site { margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--mut); }
-  footer.site nav { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 0.5rem; font-size: 0.95rem; }
+  footer.site { margin-top: var(--space-56); padding-top: var(--space-20); border-top: 1px solid var(--line); color: var(--mut); }
+  footer.site nav { display: flex; flex-wrap: wrap; gap: var(--space-20); margin-bottom: var(--space-8); font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
   footer.site .note { margin: 0; }
 
-  /* Ember type tokens (DESIGN.md §3). Serif is what a person said or a display title; sans is the interface. */
-  .text-hero { font-family: var(--serif); font-weight: 400; font-size: clamp(44px, 6vw, 88px); line-height: 1.06; letter-spacing: -0.02em; margin: 0 0 1.25rem; }
-  .text-section { font-family: var(--serif); font-weight: 400; font-size: clamp(32px, 4.2vw, 56px); line-height: 1.08; letter-spacing: -0.015em; margin: 0 0 1rem; }
-  .text-page-title { font-family: var(--serif); font-weight: 400; font-size: clamp(32px, 3vw, 42px); line-height: 1.08; letter-spacing: -0.01em; margin: 0 0 1rem; }
-  .text-card-title { font-family: var(--serif); font-weight: 400; font-size: clamp(22px, 1.8vw, 26px); line-height: 1.2; margin: 0 0 0.5rem; }
-  .text-base { font-size: 16px; line-height: 1.5; }
-  .text-sm { font-size: 14px; line-height: 1.43; }
-  .text-xs { font-size: 12px; line-height: 1.33; }
-  .eyebrow { font-size: 11px; line-height: 1.2; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); font-weight: 600; margin: 0 0 0.75rem; }
+  /* Ember type tokens (DESIGN.md §3), read from the custom properties server/src/design-tokens.ts emits. Serif is
+     what a person said or a display title; sans is the interface. */
+  .text-hero { font-family: var(--serif); font-weight: 400; text-wrap: balance; font-size: var(--text-hero); line-height: var(--text-hero--line-height); letter-spacing: var(--text-hero--letter-spacing); margin: 0 0 var(--space-20); }
+  .text-section { font-family: var(--serif); font-weight: 400; text-wrap: balance; font-size: var(--text-section); line-height: var(--text-section--line-height); letter-spacing: var(--text-section--letter-spacing); margin: 0 0 var(--space-16); }
+  .text-page-title { font-family: var(--serif); font-weight: 400; text-wrap: balance; font-size: var(--text-page-title); line-height: var(--text-page-title--line-height); letter-spacing: var(--text-page-title--letter-spacing); margin: 0 0 var(--space-16); }
+  .text-card-title { font-family: var(--serif); font-weight: 400; text-wrap: balance; font-size: var(--text-card-title); line-height: var(--text-card-title--line-height); margin: 0 0 var(--space-8); }
+  .text-base { font-size: var(--text-base); line-height: var(--text-base--line-height); }
+  .text-sm { font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
+  .text-xs { font-size: var(--text-xs); line-height: var(--text-xs--line-height); }
+  .eyebrow { font-size: var(--text-eyebrow); line-height: var(--text-eyebrow--line-height); letter-spacing: var(--text-eyebrow--letter-spacing); text-transform: uppercase; color: var(--mut); font-weight: 600; margin: 0 0 var(--space-12); }
   em { font-style: italic; color: var(--acc); }
-  .pill { display: inline-block; font-size: 12px; line-height: 1.33; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--acc-soft); color: var(--acct); font-weight: 600; }
+  .pill { display: inline-block; font-size: var(--text-xs); line-height: var(--text-xs--line-height); padding: var(--space-2) var(--space-8); border-radius: 999px; background: var(--acc-soft); color: var(--acct); font-weight: 600; }
 
   /* Landing layout. */
-  .landing { width: min(72rem, 100%); margin: 0 auto; padding: 1.5rem 1.5rem 0; }
-  .site-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1rem; }
-  .site-top .end { display: flex; align-items: center; gap: 1rem; }
-  .nav-links { display: none; gap: 1.5rem; font-size: 0.95rem; }
+  .landing { width: min(72rem, 100%); margin: 0 auto; padding: var(--space-24) var(--space-24) 0; }
+  .site-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-16) var(--space-32); margin-bottom: var(--space-16); }
+  .site-top .end { display: flex; align-items: center; gap: var(--space-16); }
+  .nav-links { display: none; gap: var(--space-24); font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
   .nav-links a { color: var(--ink); text-decoration: none; }
-  .hero { display: grid; gap: 2.5rem; padding: 2.5rem 0 3rem; }
-  .hero .lead { color: var(--mut); max-width: 36rem; margin-bottom: 2rem; }
+  .hero { display: grid; gap: var(--space-40); padding: var(--space-40) 0 var(--space-48); }
+  .hero .lead { color: var(--mut); max-width: 36rem; margin-bottom: var(--space-32); }
   .preview { margin: 0; max-width: 32rem; }
-  .block { padding: 3.5rem 0; border-top: 1px solid var(--line); }
-  .step-grid { display: grid; gap: 1rem; }
+  .block { padding: var(--space-56) 0; border-top: 1px solid var(--line); }
+  .step-grid { display: grid; gap: var(--space-16); }
   .step-grid .card { margin: 0; }
-  .sites { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .sites li { border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.85rem; font-size: 14px; }
-  details.faq { border-top: 1px solid var(--line); padding: 1rem 0; }
+  .sites { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-8); }
+  .sites li { border: 1px solid var(--line); border-radius: 999px; padding: var(--space-6) var(--space-12); font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
+  details.faq { border-top: 1px solid var(--line); padding: var(--space-16) 0; }
   details.faq:last-child { border-bottom: 1px solid var(--line); }
   details.faq summary { cursor: pointer; font-weight: 600; list-style-position: inside; }
-  details.faq p { margin: 0.5rem 0 0; color: var(--mut); }
+  details.faq p { margin: var(--space-8) 0 0; color: var(--mut); }
   .closing .actions { margin-bottom: 0; }
   .landing footer.site { margin-top: 0; }
 
@@ -136,7 +134,7 @@ const STYLE = `
     .download-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (min-width: 880px) {
-    .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); align-items: center; padding-top: 4rem; }
+    .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); align-items: center; padding-top: var(--space-64); }
   }
 `;
 
@@ -374,20 +372,20 @@ export function downloadPage(): string {
 <p class="lede">Overture runs on Windows and macOS. Each desktop release is published on GitHub Releases, and the latest one is always the first link.</p>
 <div class="step-grid download-grid">
 <div class="card">
-<h2>Windows</h2>
+<h2 class="text-card-title">Windows</h2>
 <p class="text-sm">Installer: .exe</p>
 <div class="actions"><a class="button primary" href="${LATEST_RELEASE_URL}">Download the .exe installer</a></div>
 <p class="note">Windows: More info → Run anyway</p>
 </div>
 <div class="card">
-<h2>macOS</h2>
+<h2 class="text-card-title">macOS</h2>
 <p class="text-sm">Disk image: .dmg</p>
 <div class="actions"><a class="button primary" href="${LATEST_RELEASE_URL}">Download the .dmg disk image</a></div>
 <p class="note">macOS: right-click the app → Open</p>
 </div>
 </div>
 <div class="card">
-<h2>Unsigned installers</h2>
+<h2 class="text-card-title">Unsigned installers</h2>
 <p class="note">The installers are not signed yet. Windows: More info → Run anyway. macOS: right-click the app → Open.</p>
 </div>
 <div class="card claim"><p>${escapeHtml(WEBSITE_CLAIM)}</p></div>
@@ -555,7 +553,7 @@ function billingCard(input: AccountPageInput, plan: PlanKind): string {
     portal === "" ? "" : `<div class="actions">${portal}</div>`;
 
   return `<div class="card">
-<h2>Plan &amp; billing</h2>
+<h2 class="text-card-title">Plan &amp; billing</h2>
 <p class="plan">${escapeHtml(planSummaryText(plan))}</p>
 ${currentLine}
 ${noticeLine}
@@ -596,7 +594,7 @@ export function accountPage(input: AccountPageInput): string {
 
   return htmlPage(
     "Your account",
-    `<h1>Your account</h1>
+    `<h1 class="text-page-title">Your account</h1>
 <p class="lede">Signed in as ${who}</p>
 <div class="card">
 <p class="plan">${escapeHtml(planSummaryText(input.plan))}</p>
@@ -621,7 +619,7 @@ ${billingCard(input, input.plan)}
 export function appPlaceholderPage(): string {
   return htmlPage(
     "Phone app",
-    `<h1>The phone app arrives later</h1>
+    `<h1 class="text-page-title">The phone app arrives later</h1>
 <p>The read-only phone view is part of a later package. Your desktop keeps working meanwhile.</p>
 <p class="note"><a href="/">Back to the home page</a> · <a href="/download">Download the desktop app</a></p>`,
   );
@@ -634,7 +632,7 @@ export function appPlaceholderPage(): string {
 export function waitlistPage(): string {
   return htmlPage(
     "You're on the waitlist",
-    `<h1>You're on the waitlist</h1>
+    `<h1 class="text-page-title">You're on the waitlist</h1>
 <p>Overture is invite-only right now. Your Google account is not on the list yet, so this sign-in has ended and nothing changed on your computer.</p>
 <p class="note">If you were expecting access, ask the person who invited you to send it to this address.</p>
 <p class="note"><a href="/">Back to the home page</a></p>`,
@@ -648,7 +646,7 @@ export function waitlistPage(): string {
 export function revokedPage(): string {
   return htmlPage(
     "Access revoked",
-    `<h1>Access revoked</h1>
+    `<h1 class="text-page-title">Access revoked</h1>
 <p>This account's access was revoked. Sign-in has ended without changing anything on your computer.</p>
 <p class="note"><a href="/">Back to the home page</a></p>`,
   );
@@ -669,7 +667,7 @@ export function errorPage(
   return new Response(
     htmlPage(
       title,
-      `<h1>${escapeHtml(title)}</h1>
+      `<h1 class="text-page-title">${escapeHtml(title)}</h1>
 <p>${escapeHtml(message)}</p>
 <p class="note"><a href="/sign-in">Try signing in again</a> · <a href="/">Back to the home page</a></p>`,
     ),

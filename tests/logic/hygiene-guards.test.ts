@@ -19,7 +19,10 @@ import {
   readCancelInProgress,
   SPEND_ALLOWLIST,
 } from "../../scripts/workflow-config-guard.ts";
-import { findOffScaleDesignToken } from "../../scripts/design-scale-guard.ts";
+import {
+  findOffScaleDesignToken,
+  findRawSizeDeclarations,
+} from "../../scripts/design-scale-guard.ts";
 import {
   findBundleAnnotationProblems,
   findCanvasAnnotations,
@@ -440,6 +443,61 @@ describe("design-scale-guard", () => {
     const verify = readFileSync(join(root, "scripts", "verify.ts"), "utf8");
 
     expect(verify).toContain('"scripts/design-scale-guard.ts"');
+  });
+});
+
+describe("design-scale-guard on the server-rendered pages", () => {
+  test("raw CSS type and spacing declarations are findings, with their line", () => {
+    const findings = findRawSizeDeclarations(
+      "server/example.css",
+      `h1 { font-size: 1.15rem; }
+.card { padding: 1.25rem 1.5rem; }
+p { line-height: 1.6; }
+.actions { gap: 0.75rem; }
+body { font: 16px/1.6 system-ui; }
+.note { margin: 0 0 2rem; }`,
+    );
+
+    expect(findings).toEqual([
+      "server/example.css:1: font-size: 1.15rem",
+      "server/example.css:2: padding: 1.25rem 1.5rem",
+      "server/example.css:3: line-height: 1.6",
+      "server/example.css:4: gap: 0.75rem",
+      "server/example.css:5: font: 16px/1.6 system-ui",
+      "server/example.css:6: margin: 0 0 2rem",
+    ]);
+  });
+
+  test("token custom properties, var() references and non-scale properties are allowed", () => {
+    for (const css of [
+      "--text-page-title: clamp(32px, 3vw, 42px);",
+      "--text-page-title--line-height: 1.08;",
+      "--space-16: 16px;",
+      ".a { font-size: var(--text-sm); }",
+      ".a { padding: var(--space-4) var(--space-6); }",
+      ".a { margin: 0 auto; }",
+      ".a { border-radius: 12px; border-left: 3px solid; }",
+      ".a { max-width: 36rem; }",
+      ".a { min-height: 44px; }",
+    ]) {
+      expect(findRawSizeDeclarations("server/example.css", css)).toEqual([]);
+    }
+  });
+
+  test("every server source file is free of raw type and spacing sizes", () => {
+    const source = join(root, "server", "src");
+
+    const findings = readdirSync(source, { encoding: "utf8", recursive: true })
+      .filter((entry) => entry.endsWith(".ts"))
+      .toSorted()
+      .flatMap((entry) =>
+        findRawSizeDeclarations(
+          join("server", "src", entry),
+          readFileSync(join(source, entry), "utf8"),
+        ),
+      );
+
+    expect(findings).toEqual([]);
   });
 });
 
