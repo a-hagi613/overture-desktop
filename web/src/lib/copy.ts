@@ -226,6 +226,40 @@ export const copy = {
     exporting: "Exporting",
     exportFailed: "The bundle was not exported.",
     prefsLoadFailed: "Preferences did not load.",
+    mailHeading: "Verification mail",
+    mailBody:
+      "A Workday or SuccessFactors tenant sometimes mails a verification code while an application goes in. Connect your mailbox and Overture reads only that code.",
+    mailHostLabel: "Mail server",
+    mailHostHelp:
+      "For example imap.gmail.com. Add :port only when your provider needs one.",
+    mailUserLabel: "Mailbox address",
+    mailUserHelp: "The address you sign in with.",
+    mailPasswordLabel: "App password",
+    mailPasswordHelp:
+      "Not your normal password. Create an app password in your mail provider's security settings, then paste it here.",
+    mailGuideHeading: "How to create an app password",
+    mailGuideGmail:
+      "Gmail: turn on 2-step verification, then Google Account, Security, App passwords and create one for Mail.",
+    mailGuideOutlook:
+      "Outlook: account security, Advanced security options, then App passwords.",
+    mailGuideIcloud:
+      "iCloud: appleid.apple.com, Sign-in and security, then App-specific passwords.",
+    mailSave: "Connect mailbox",
+    mailSaving: "Connecting",
+    mailSaved: "Mailbox connected.",
+    mailSaveFailed:
+      "The mailbox was not saved. Check the server, the address and the app password.",
+    mailTest: "Check connection",
+    mailTesting: "Checking",
+    mailDelete: "Disconnect mailbox",
+    mailDeleteConfirm: "Yes, disconnect it",
+    mailDeleteCancel: "Keep it connected",
+    mailNotConnected: "No mailbox connected yet.",
+    mailConnected: (host: string, user: string) =>
+      `Connected to ${host} as ${user}.`,
+    mailLoadFailed: "The mailbox setting did not load.",
+    mailTestFailed: "The connection check did not run. Try again.",
+    mailPasswordStored: "Saved encrypted. Overture never shows it again.",
   },
 } as const;
 
