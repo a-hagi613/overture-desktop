@@ -65,6 +65,7 @@ const eventSchema = z.object({
   data: z.object({
     object: z.object({
       id: z.string().optional(),
+      cancel_at: z.number().nullable().optional(),
       cancel_at_period_end: z.boolean().optional(),
       client_reference_id: z.string().nullable().optional(),
       current_period_end: z.number().optional(),
@@ -161,6 +162,24 @@ async function hmacHex(secret: string, message: string): Promise<string> {
 
 function priceIdOf(line: z.infer<typeof lineSchema>): string | null {
   return line.pricing?.price_details?.price ?? line.price?.id ?? null;
+}
+
+/**
+ * Whether a subscription is set to end at its period end.
+ * @param object The subscription event's object.
+ * @returns True when the boolean or the newer `cancel_at` timestamp says so.
+ */
+function cancelsAtPeriodEnd(
+  object: z.infer<typeof eventSchema>["data"]["object"],
+): boolean {
+  // Stripe's 2026 API version reports a Customer Portal cancellation as `cancel_at = <period end>`
+  // with `cancel_at_period_end: false`, so both shapes have to be read (`§11.2`).
+  return (
+    object.cancel_at_period_end === true ||
+    (object.cancel_at !== null &&
+      object.cancel_at !== undefined &&
+      object.cancel_at > 0)
+  );
 }
 
 function lineEnd(line: z.infer<typeof lineSchema>): number {
@@ -270,9 +289,7 @@ function eventFrom(
   const isSession = parsed.type.startsWith("checkout.session.");
 
   return {
-    cancelAtPeriodEnd: subscriptionEvent
-      ? (object.cancel_at_period_end ?? false)
-      : null,
+    cancelAtPeriodEnd: subscriptionEvent ? cancelsAtPeriodEnd(object) : null,
     customerId: customerId ?? null,
     eventCreatedAtMs:
       parsed.created === undefined ? null : parsed.created * 1000,

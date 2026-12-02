@@ -212,6 +212,45 @@ describe("§11.2 signed Stripe webhooks", () => {
     );
   });
 
+  test("reads a cancellation scheduled for the period end from `cancel_at`", async () => {
+    // Stripe's 2026 API version reports a Customer Portal cancellation as `cancel_at = <period end>`
+    // with `cancel_at_period_end: false`, so reading only the old boolean loses the cancellation.
+    const periodEnd = Math.trunc(NOW / 1000) + 7 * 86_400;
+
+    const payload = JSON.stringify({
+      created: Math.trunc(NOW / 1000),
+      data: {
+        object: {
+          cancel_at: periodEnd,
+          cancel_at_period_end: false,
+          customer: "cus_1",
+          current_period_end: periodEnd,
+          current_period_start: Math.trunc(NOW / 1000),
+          id: "sub_1",
+          items: {
+            data: [
+              {
+                current_period_end: periodEnd,
+                price: { id: "price_week_test" },
+              },
+            ],
+          },
+          metadata: { plan: "week", user_id: "usr_1" },
+          status: "active",
+        },
+      },
+      id: "evt_cancel_at",
+      type: "customer.subscription.updated",
+    });
+
+    const event = await payments().verifyWebhook(
+      payload,
+      await signed(payload),
+    );
+
+    expect(event.cancelAtPeriodEnd).toBe(true);
+  });
+
   test("reads the plan price line and ignores a proration credit", async () => {
     const payload = JSON.stringify({
       created: Math.trunc(NOW / 1000),
