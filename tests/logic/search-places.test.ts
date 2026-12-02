@@ -139,14 +139,36 @@ describe("place labels need no geography in the source", () => {
 });
 
 describe("the FreeHire search facets a saved place set produces", () => {
-  test("a city pulls its country and its own name", () => {
+  test("a city sends its own name, not its whole country", () => {
     expect(placeSearchFacets(["city:ca:toronto"])).toEqual({
       cities: ["Toronto"],
-      countries: ["ca"],
+      countries: [],
       metros: [],
       placeIds: ["city:ca:toronto"],
       regions: [],
     });
+  });
+
+  test("a separately picked country still narrows the request", () => {
+    expect(placeSearchFacets(["city:ca:toronto", "country:us"])).toEqual({
+      cities: ["Toronto"],
+      countries: ["us"],
+      metros: [],
+      placeIds: ["city:ca:toronto", "country:us"],
+      regions: [],
+    });
+  });
+
+  test("a remote country still sends its country", () => {
+    expect(placeSearchFacets(["city:ca:toronto", "remote:country:ca"])).toEqual(
+      {
+        cities: ["Toronto"],
+        countries: ["ca"],
+        metros: [],
+        placeIds: ["city:ca:toronto", "remote:country:ca"],
+        regions: [],
+      },
+    );
   });
 
   test("a region sends its FreeHire slug", () => {

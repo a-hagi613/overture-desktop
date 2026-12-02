@@ -37,7 +37,7 @@ export interface SearchPreferences {
   categories: readonly string[];
   titleWords: readonly string[];
   geography: PlaceSearchFacets;
-  /** The profile's canonical place ids; the widened pull is narrowed to these after the fetch. */
+  /** The profile's canonical place ids; the pull is narrowed to these after the fetch. */
   placeIds: readonly string[];
   excludedEmployers: readonly string[];
   backfillDays: number;
@@ -194,7 +194,7 @@ export const MATCH_PREVIEW_LIMIT = 10;
 export const MATCH_PREVIEW_MAX_PAGES = 5;
 
 /**
- * The first matches, in FreeHire's order, with the widened pull narrowed to the saved places (ADR 0048).
+ * The first matches, in FreeHire's order, with the pull narrowed to the saved places (ADR 0048).
  *
  * The preview walks past postings outside the saved places, so a city preference still fills ten cards where the
  * first page happens to hold few of them. Closed postings are left out here as they are in the poll.
