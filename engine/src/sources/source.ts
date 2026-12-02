@@ -29,6 +29,8 @@ export interface JobSearchQuery {
   keywords?: readonly string[];
   /** The `source` facet, one family at a time; defaults to every family this app can fill. */
   families?: readonly Ats[];
+  /** The work modes to ask for, used only when the saved places are themselves a remote scope. */
+  workModes?: readonly ("remote" | "hybrid" | "onsite")[];
   /** 1–100. */
   limit?: number;
   offset?: number;

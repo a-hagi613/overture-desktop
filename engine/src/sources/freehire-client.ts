@@ -148,6 +148,7 @@ export function searchRequestFor(query: JobSearchQuery) {
 
   const facets = [
     ["category", commaList(query.categories)],
+    ["work_mode", commaList(query.workModes)],
     ["countries", commaList(query.countries)],
     ["regions", commaList(query.regions)],
     ["metros", commaList(query.metros)],

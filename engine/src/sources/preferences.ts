@@ -10,7 +10,7 @@
 import type { FreehireJobRecord } from "@overture/shared/freehire";
 import { roleTargetsOf } from "@overture/shared/freehire-roles";
 import type { PlaceSearchFacets } from "@overture/shared/places";
-import { placeSearchFacets } from "@overture/shared/places";
+import { parsePlaceId, placeSearchFacets } from "@overture/shared/places";
 
 import { jobMatchesPlaces } from "./job-places.ts";
 import type { JobSearchQuery, JobSource } from "./source.ts";
@@ -141,10 +141,29 @@ export function isExcludedEmployer(
 }
 
 /**
+ * Whether every saved place is an explicit remote scope.
+ *
+ * A remote place is a filter of its own: a person who saved only `Remote · US` is not asking for onsite US jobs. A
+ * mixed list (a city plus a remote scope) keeps both, so the work-mode facet stays out.
+ * @param placeIds The profile's canonical place ids.
+ * @returns True when there is at least one saved place and all of them are remote scopes.
+ */
+export function isRemoteOnly(placeIds: readonly string[]): boolean {
+  return (
+    placeIds.length > 0 &&
+    placeIds.every(
+      (id) => parsePlaceId(id)?.kind.startsWith("remote_") === true,
+    )
+  );
+}
+
+/**
  * The live count onboarding shows for one profile (`SPEC` §7.0 step 4).
  *
  * It is the same query the poll sends, read as FreeHire's `meta.total`, so the number a person sees is the number of
- * postings the first search will actually walk.
+ * postings the first search will actually walk. A remote-only profile also asks for `work_mode=remote`: the exact
+ * place match would drop onsite postings anyway, and counting them would overstate the queue by an order of
+ * magnitude (`Remote · US` was 20,755 with onsite included and 244 remote).
  * @param source The job source.
  * @param preferences The profile's search.
  * @returns The total, and any facet FreeHire ignored so the UI can say the count is broader than asked.
@@ -153,11 +172,17 @@ export async function liveMatchCount(
   source: JobSource,
   preferences: SearchPreferences,
 ): Promise<{ total: number; ignored: readonly string[] }> {
-  const page = await source.search({
+  const query = {
     ...searchQueryFor(preferences),
     limit: 1,
     offset: 0,
-  });
+  };
+
+  if (isRemoteOnly(preferences.placeIds)) {
+    query.workModes = ["remote"];
+  }
+
+  const page = await source.search(query);
 
   return { ignored: page.ignored.params, total: page.total };
 }
