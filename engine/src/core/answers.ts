@@ -75,6 +75,7 @@ export function readAnswers(
     value: dependencies.vault.open(ANSWER_TABLE, row.id, row.value),
     source: sourceOrUser(row.source),
     flagged: row.flagged,
+    required: row.required,
   }));
 }
 
@@ -138,6 +139,7 @@ export function replaceAnswers(
           value: dependencies.vault.seal(ANSWER_TABLE, id, answer.value),
           source: answer.source,
           flagged: answer.flagged,
+          required: answer.required ?? false,
         })
         .run();
     }
@@ -224,6 +226,7 @@ export function patchAnswers(
             value: dependencies.vault.seal(ANSWER_TABLE, id, edit.value),
             source: "user",
             flagged: false,
+            required: false,
           })
           .run();
       } else {

@@ -37,7 +37,7 @@ function tableNamed(table: string): SQLiteTable {
 }
 
 describe("§14.1 desktop database", () => {
-  test("has the 16 tables the spec lists", () => {
+  test("has the 17 tables the spec lists", () => {
     expect(DESKTOP_TABLES.map((table) => getTableConfig(table).name)).toEqual([
       "settings",
       "search_profiles",
@@ -55,6 +55,7 @@ describe("§14.1 desktop database", () => {
       "artifacts",
       "pacing",
       "plan_cache",
+      "user_resumes",
     ]);
   });
 
@@ -79,6 +80,14 @@ describe("§14.1 desktop database", () => {
     ]);
   });
 
+  test("application answers carry the required flag, defaulting to false", () => {
+    const { columns } = getTableConfig(tableNamed("application_answers"));
+    const required = columns.find((column) => column.name === "required");
+
+    expect(required).toBeDefined();
+    expect(required?.notNull).toBe(true);
+  });
+
   test("every encrypted column exists in its table", () => {
     expect(
       ENCRYPTED_COLUMNS.map((column) => `${column.table}.${column.column}`),
@@ -88,6 +97,8 @@ describe("§14.1 desktop database", () => {
       "documents.body",
       "ats_accounts.password",
       "mail_account.app_password",
+      "user_resumes.extracted_text",
+      "user_resumes.lines_json",
     ]);
 
     for (const encrypted of ENCRYPTED_COLUMNS) {

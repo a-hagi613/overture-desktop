@@ -9,7 +9,12 @@ import { z } from "zod";
 
 import { ATS_VALUES } from "./ats.ts";
 import { PointerOrKeyEventSchema } from "./browser-driver.ts";
+import { FACT_KEYS, FACT_SOURCE_VALUES } from "./facts.ts";
 import { APPLICATION_STATES, NEEDS_YOU_REASONS } from "./state-machine.ts";
+
+export { hashAnswers, sha256Hex } from "./answers-hash.ts";
+
+export type { AnswerHashInput } from "./answers-hash.ts";
 
 export const IdSchema = z.string().min(1).max(128);
 
@@ -38,6 +43,8 @@ export const ApplicationAnswerSchema = z.object({
   value: z.string(),
   source: AnswerSourceSchema,
   flagged: z.boolean(),
+  /** Whether the form marks the field mandatory; absent means not required. */
+  required: z.boolean().optional(),
 });
 
 export type ApplicationAnswer = z.infer<typeof ApplicationAnswerSchema>;
@@ -139,6 +146,7 @@ export function redactApplicationForPhone(
       label: answer.label,
       source: answer.source,
       flagged: answer.flagged,
+      required: answer.required ?? false,
     })),
     documents: application.documents.map((document) => ({
       kind: document.kind,
@@ -160,7 +168,43 @@ export const TodaySummarySchema = z.object({
 
 export type TodaySummary = z.infer<typeof TodaySummarySchema>;
 
-/** `GET /api/v1/health`. */
+/** Why a posting was dropped (`§7.2`), the keys of `dropsByReason`. */
+export const DropReasonSchema = z.enum([
+  "unsupported_ats",
+  "identity_failed",
+  "duplicate",
+  "other",
+]);
+
+/** One ATS's submission, confirmation and captcha counts on the Health screen (`§17`). */
+export const AtsRateSchema = z.object({
+  submitted: z.number().int().nonnegative(),
+  confirmed: z.number().int().nonnegative(),
+  captchas: z.number().int().nonnegative(),
+});
+
+/** The §17 metrics behind the Health screen; `HealthResponse.detail` carries them when the engine has them. */
+export const HealthDetailSchema = z.object({
+  jobsFound: z.number().int().nonnegative(),
+  jobsDropped: z.number().int().nonnegative(),
+  dropsByReason: z.partialRecord(
+    DropReasonSchema,
+    z.number().int().nonnegative(),
+  ),
+  queuesByState: z.partialRecord(
+    ApplicationStateSchema,
+    z.number().int().nonnegative(),
+  ),
+  atsRates: z.partialRecord(z.string(), AtsRateSchema),
+  aiSpendMicros: z.number().int().nonnegative(),
+  engineMemoryMb: z.number().nonnegative(),
+  browserMemoryMb: z.number().nonnegative(),
+  serverReachable: z.boolean(),
+});
+
+export type HealthDetail = z.infer<typeof HealthDetailSchema>;
+
+/** `GET /api/v1/health`; `detail` is optional so an older engine body still parses. */
 export const HealthResponseSchema = z.object({
   ok: z.boolean(),
   version: z.string().min(1),
@@ -168,6 +212,7 @@ export const HealthResponseSchema = z.object({
   database: z.enum(["ok", "locked", "error"]),
   browser: z.enum(["ready", "closed", "error"]),
   lastFreehirePollAt: IsoDateTimeSchema.nullable(),
+  detail: HealthDetailSchema.optional(),
 });
 
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
@@ -275,6 +320,192 @@ export const DiagnosticsRequestSchema = z.object({
 
 export type DiagnosticsRequest = z.infer<typeof DiagnosticsRequestSchema>;
 
+/** One application inside the diagnostics bundle: ids, states and pseudonyms, never an answer value. */
+export const DiagnosticsApplicationSchema = z.object({
+  id: IdSchema,
+  state: z.string().min(1),
+  ats: z.string().min(1),
+  company: z.string().min(1),
+  title: z.string().min(1),
+  place: z.string().min(1).nullable(),
+  score: z.number().nullable(),
+  answers: z.array(
+    z.object({
+      fieldId: IdSchema,
+      label: z.string().min(1),
+      source: z.string().min(1),
+      flagged: z.boolean(),
+    }),
+  ),
+  documents: z.array(z.object({ kind: z.string().min(1) })),
+  timeline: z.array(
+    z.object({
+      at: z.string().min(1),
+      kind: z.string().min(1),
+      summary: z.string().nullable(),
+    }),
+  ),
+});
+
+/** The health counters as the diagnostics bundle embeds them. */
+export const DiagnosticsHealthSchema = z.object({
+  jobsFound: z.number().int().nonnegative(),
+  jobsDropped: z.number().int().nonnegative(),
+  dropsByReason: z.partialRecord(
+    DropReasonSchema,
+    z.number().int().nonnegative(),
+  ),
+  captchasByAts: z.partialRecord(z.string(), z.number().int().nonnegative()),
+  startedAt: z.string().min(1),
+  lastFreehirePollAt: z.string().min(1).nullable(),
+});
+
+/** `POST /api/v1/diagnostics`: the redacted bundle the engine returns (`§16`, `§17`). */
+export const DiagnosticsResponseSchema = z.object({
+  bundleId: z.string().min(1),
+  createdAt: z.string().min(1),
+  engine: z.object({
+    version: z.string().min(1),
+    timeZone: z.string().min(1),
+    health: DiagnosticsHealthSchema,
+    browser: z.string().min(1),
+  }),
+  settings: z.object({
+    dailyLimitEnabled: z.boolean(),
+    dailyLimit: z.number().int().positive(),
+    keepAwake: z.boolean(),
+    timeZone: z.string().min(1),
+  }),
+  applications: z.array(DiagnosticsApplicationSchema),
+  removed: z.array(z.string().min(1)),
+  pseudonyms: z.array(
+    z.object({ value: z.string(), pseudonym: z.string().min(1) }),
+  ),
+  attachments: z.array(
+    z.object({
+      kind: z.string().min(1),
+      bytes: z.number().int().nonnegative(),
+      included: z.boolean(),
+    }),
+  ),
+  logSample: z.array(
+    z.object({
+      at: z.string().min(1),
+      level: z.string().min(1),
+      event: z.string().min(1),
+    }),
+  ),
+});
+
+export type DiagnosticsResponse = z.infer<typeof DiagnosticsResponseSchema>;
+
+/** Where a confirmed fact came from (`§8`); absent on an update means the user typed it. */
+export const FactSourceSchema = z.enum(FACT_SOURCE_VALUES);
+
+/** The facts the user has confirmed, by fact key; an absent key is unknown, never empty. */
+export const FactsMapSchema = z.partialRecord(z.enum(FACT_KEYS), z.string());
+
+export type FactsMap = z.infer<typeof FactsMapSchema>;
+
+/** `GET /api/v1/onboarding`: which of the five steps the engine has recorded (`§7.0`). */
+export const OnboardingProgressSchema = z.object({
+  signedIn: z.boolean(),
+  resumeUploaded: z.boolean(),
+  gapsDone: z.boolean(),
+  preferencesSaved: z.boolean(),
+  started: z.boolean(),
+});
+
+export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>;
+
+/** `GET /api/v1/facts` and the response to `PUT /api/v1/facts`. */
+export const FactsResponseSchema = z.object({ facts: FactsMapSchema });
+
+/** `POST /api/v1/onboarding/start`: the engine accepted Start. */
+export const OnboardingStartResponseSchema = z.object({ ok: z.literal(true) });
+
+/** `PUT /api/v1/facts`: the confirmed facts, and where they came from when not typed. */
+export const FactsUpdateRequestSchema = z.object({
+  facts: FactsMapSchema,
+  source: FactSourceSchema.optional(),
+});
+
+export type FactsUpdateRequest = z.infer<typeof FactsUpdateRequestSchema>;
+
+/** `POST /api/v1/resume`: what the resume reader found and the numbered lines cover letters cite. */
+export const ResumeReviewSchema = z.object({
+  facts: FactsMapSchema,
+  lines: z.array(z.string().min(1)),
+  filename: z.string().min(1).optional(),
+});
+
+export type ResumeReview = z.infer<typeof ResumeReviewSchema>;
+
+/** One FreeHire place: a country, region or city chosen in onboarding (`§7.0`). */
+export const PlaceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(["country", "region", "city"]),
+});
+
+export type Place = z.infer<typeof PlaceSchema>;
+
+/** `GET /api/v1/places?q=`: the places matching the user's query. */
+export const PlacesResponseSchema = z.object({ places: z.array(PlaceSchema) });
+
+/** One role-taxonomy category (`§7.0`). */
+export const RoleCategorySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+
+/** `GET /api/v1/roles`: the role taxonomy the picker shows. */
+export const RolesResponseSchema = z.object({
+  categories: z.array(RoleCategorySchema),
+});
+
+/** `POST /api/v1/matches/count`: how many open jobs a draft search profile matches right now. */
+export const MatchCountRequestSchema = z.object({
+  profile: SearchProfileSchema,
+});
+
+export const MatchCountResponseSchema = z.object({
+  count: z.number().int().nonnegative(),
+});
+
+/** One job in the onboarding preview (`§7.0`). */
+export const MatchPreviewItemSchema = z.object({
+  id: IdSchema,
+  title: z.string().min(1),
+  company: z.string().min(1),
+  place: z.string().nullable(),
+  score: z.number().nullable(),
+});
+
+/** `GET /api/v1/matches/preview`: the first matching jobs, in order. */
+export const MatchPreviewResponseSchema = z.object({
+  matches: z.array(MatchPreviewItemSchema),
+});
+
+/** `GET /api/v1/recovery/status`: whether the database key is readable (`§14.1`). */
+export const RecoveryStatusSchema = z.object({ keyPresent: z.boolean() });
+
+/** `POST /api/v1/recovery/export`: the passphrase that encrypts the exported key. */
+export const RecoveryExportRequestSchema = z.object({
+  passphrase: z.string().min(12).max(1024),
+});
+
+/** Where the engine wrote the recovery file. */
+export const RecoveryExportResponseSchema = z.object({
+  path: z.string().min(1),
+});
+
+/** `POST /api/v1/recovery/import`: the recovery file (base64) and its passphrase. */
+export const RecoveryImportRequestSchema = z.object({
+  file: z.string().min(1).max(1_000_000),
+  passphrase: z.string().min(12).max(1024),
+});
+
 /** The route catalogue of the engine, exactly `§15`. Tests assert this list, not a copy of it. */
 export const ENGINE_ROUTES = [
   { method: "GET", path: "/api/v1/health" },
@@ -294,6 +525,25 @@ export const ENGINE_ROUTES = [
   { method: "POST", path: "/api/v1/diagnostics" },
   { method: "WS", path: "/api/v1/live" },
   { method: "WS", path: "/api/v1/events" },
+] as const;
+
+/**
+ * The onboarding and recovery routes (`§7.0`, `§14.1`), kept separate so `ENGINE_ROUTES` stays exactly the 17
+ * routes of `§15`. The web onboarding screens and the engine register these alongside it.
+ */
+export const ONBOARDING_ENGINE_ROUTES = [
+  { method: "GET", path: "/api/v1/onboarding" },
+  { method: "POST", path: "/api/v1/onboarding/start" },
+  { method: "GET", path: "/api/v1/facts" },
+  { method: "PUT", path: "/api/v1/facts" },
+  { method: "POST", path: "/api/v1/resume" },
+  { method: "GET", path: "/api/v1/places" },
+  { method: "GET", path: "/api/v1/roles" },
+  { method: "POST", path: "/api/v1/matches/count" },
+  { method: "GET", path: "/api/v1/matches/preview" },
+  { method: "GET", path: "/api/v1/recovery/status" },
+  { method: "POST", path: "/api/v1/recovery/export" },
+  { method: "POST", path: "/api/v1/recovery/import" },
 ] as const;
 
 /** The messages the Live view socket accepts from the shell (`§10.6`). */
