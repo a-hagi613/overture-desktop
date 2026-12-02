@@ -15,7 +15,8 @@ import { mockShell } from "./shell-fixtures.ts";
  *
  * The shell is Overture's copied frame: one collapsible sidebar (which becomes the icon rail), a sheet on the tablet
  * width, the phone tab bar below `md`, and the workspace search dialog behind Ctrl+K. Health and Live view are
- * desktop-only routes (`/health`, `/live`) and are opened by their address, not by a menu entry.
+ * desktop-only routes (`/health`, `/live`) and are opened by their address; the account menu links to Health, Mailbox,
+ * Pair phone and Recovery.
  */
 
 const iso = "2026-12-01T10:00:00.000Z";
@@ -266,6 +267,30 @@ test.describe("app shell (#182)", () => {
     await sidebar.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveClass(/dark/u);
+  });
+
+  test("The account menu links to each desktop-only screen", async ({
+    page,
+  }) => {
+    await mockEngine(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/tracker");
+
+    const sidebar = expandedSidebar(page);
+
+    await sidebar.getByRole("button", { name: "Account menu" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Health" }),
+    ).toHaveAttribute("href", "/health");
+    await expect(
+      page.getByRole("menuitem", { name: "Mailbox" }),
+    ).toHaveAttribute("href", "/desktop/mail");
+    await expect(
+      page.getByRole("menuitem", { name: "Pair phone" }),
+    ).toHaveAttribute("href", "/desktop/pair");
+    await expect(
+      page.getByRole("menuitem", { name: "Recovery" }),
+    ).toHaveAttribute("href", "/desktop/recovery");
   });
 
   test("Ctrl+K opens search, a company finds its card, and Enter opens it", async ({

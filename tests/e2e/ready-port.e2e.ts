@@ -284,10 +284,15 @@ test("Inspect opens the prepared answers and the reasons the engine flagged", as
   // flagged on this posting. Approve stays inside it, so the person reads before they approve (`docs/SPEC.md` §2, §8).
   await expect(drawer).toContainText("Prepared answers");
   await expect(drawer).toContainText("jordan.avery@example.test");
+  // With a written cover letter on the card, the saved answers list shows four at first; open the rest.
+  await drawer.getByRole("button", { name: /Show more/u }).click();
   await expect(drawer).toContainText(
     "Are you legally authorized to work in Canada?",
   );
   await expect(drawer).toContainText("What changed");
+  await expect(drawer).toContainText(
+    (withLetter.coverLetter ?? "").slice(0, 40),
+  );
   await expect(
     drawer.getByRole("button", { name: "Approve", exact: true }),
   ).toBeVisible();
