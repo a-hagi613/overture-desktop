@@ -22,6 +22,7 @@ function toForm(settings: Settings): SettingsForm {
     guessPreferredName: settings.guessWhitelist.preferredName,
     guessAge18Plus: settings.guessWhitelist.age18Plus,
     keepAwake: settings.keepAwake,
+    scoreDailyLimit: settings.scoreDailyLimit,
     timeZone: settings.timeZone,
   };
 }

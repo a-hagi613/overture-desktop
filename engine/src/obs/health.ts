@@ -66,6 +66,8 @@ export function createHealthService(options: {
   clock: Clock;
   version: string;
   browserStatus?: () => HealthResponse["browser"];
+  /** Why AI work is paused, for the one Health line that says so (`§11.3`, issue #65). */
+  aiStatus?: () => NonNullable<HealthResponse["aiStatus"]>;
 }): HealthService {
   const dropsByReason: Record<DropReason, number> = {
     unsupported_ats: 0,
@@ -114,6 +116,7 @@ export function createHealthService(options: {
         ),
         database: status,
         browser: options.browserStatus?.() ?? "closed",
+        aiStatus: options.aiStatus?.() ?? "ok",
         lastFreehirePollAt,
       };
     },

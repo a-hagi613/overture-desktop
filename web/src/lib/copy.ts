@@ -188,6 +188,9 @@ export const copy = {
     dailyLimitToggle: "Turn on the daily limit",
     perDay: "Applications a day",
     planAllows: (max: number) => `Your plan allows up to ${String(max)}.`,
+    scoreLimit: "AI scores a day",
+    scoreLimitHelp:
+      "Only this many new cards are scored each day. The rest stay in the queue, newest postings first. Scores only order the queue.",
     guessHeading: "Answers we may guess",
     guessBody:
       "Only these three may be guessed, and each guess is flagged on the card. Everything else is left for you.",

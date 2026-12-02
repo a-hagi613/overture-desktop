@@ -84,6 +84,27 @@ export function SettingsEditor({
         </span>
       </div>
 
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-sm font-semibold" htmlFor="score-limit-number">
+            {copy.settings.scoreLimit}
+          </label>
+          <Input
+            className="h-11 w-24"
+            id="score-limit-number"
+            inputMode="numeric"
+            onChange={(value) =>
+              setForm({ ...form, scoreDailyLimit: Number(value) })
+            }
+            type="number"
+            value={String(form.scoreDailyLimit)}
+          />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {copy.settings.scoreLimitHelp}
+        </p>
+      </div>
+
       <fieldset className="space-y-4">
         <legend className="font-semibold">{copy.settings.guessHeading}</legend>
         <p className="text-sm text-muted-foreground">

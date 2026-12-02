@@ -1,5 +1,6 @@
 import {
   DAILY_APPLICATION_CAP,
+  MAX_SCORE_DAILY_LIMIT,
   maxEditableDailyLimit,
   SettingsSchema,
 } from "@overture/shared";
@@ -13,6 +14,7 @@ export interface SettingsForm {
   guessPreferredName: boolean;
   guessAge18Plus: boolean;
   keepAwake: boolean;
+  scoreDailyLimit: number;
   timeZone: string;
 }
 
@@ -71,6 +73,10 @@ export function settingsFromForm(form: SettingsForm): Settings {
       age18Plus: form.guessAge18Plus,
     },
     keepAwake: form.keepAwake,
+    scoreDailyLimit: Math.min(
+      Math.max(Math.round(form.scoreDailyLimit), MIN_DAILY_LIMIT),
+      MAX_SCORE_DAILY_LIMIT,
+    ),
     timeZone: form.timeZone,
   });
 }

@@ -7,14 +7,18 @@
  * the build is not production (`./config.ts`).
  *
  * A `429` means the month's budget is spent: the client pauses and every later call fails with
- * `AiBudgetExhaustedError` until `resume()`. Nothing here ever falls back to a guess; the caller leaves the
- * question blank instead.
+ * `AiBudgetExhaustedError` until `resume()`. The engine also enforces its own local testing cap before every call
+ * (issue #65), with the same pause and error, so a near-empty Anthropic account cannot be drained by a run.
+ * Nothing here ever falls back to a guess; the caller leaves the question blank instead.
  */
 
 import { z } from "zod";
 
 import { AI_MODEL } from "@overture/shared/server-api";
 import type { AiMessagesRequest } from "@overture/shared/server-api";
+
+import { estimateBatchMicros, estimateCallMicros } from "./cost.ts";
+import type { AiCallBudget } from "./ledger.ts";
 
 /** How the engine sends HTTP: the global `fetch` in production, a recorder in tests. */
 export type AiSend = (input: string, init: RequestInit) => Promise<Response>;
@@ -31,6 +35,8 @@ export interface AiClientOptions {
   /** Reads the device token from `§11.1`; null before sign-in. Read per call, so a sign-in takes effect at once. */
   deviceToken: () => string | null;
   direct: DirectAnthropic | null;
+  /** The local testing cap; when absent, calls are only limited by the server's monthly budget. */
+  budget?: AiCallBudget;
 }
 
 /** What one AI call is for, as the shared contract names it (`§11.3`). */
@@ -70,7 +76,7 @@ export interface AiBatchResult {
   text: string | null;
 }
 
-export type AiPauseReason = "budget";
+export type AiPauseReason = "budget" | "testing_cap";
 
 /** Whether AI work is paused, and why. */
 export interface AiPauseState {
@@ -281,7 +287,7 @@ function serverBody(request: AiCallRequest): AiMessagesRequest {
  * @returns The client the prep pipeline uses.
  */
 export function createAiClient(options: AiClientOptions): AiClient {
-  const { send, serverUrl, deviceToken, direct } = options;
+  const { send, serverUrl, deviceToken, direct, budget } = options;
 
   let pause: AiPauseReason | null = null;
 
@@ -289,6 +295,16 @@ export function createAiClient(options: AiClientOptions): AiClient {
     if (pause !== null) {
       throw new AiBudgetExhaustedError();
     }
+  }
+
+  function takeBudget(calls: number, estimateMicros: number): void {
+    if (budget === undefined || budget.take(calls, estimateMicros)) {
+      return;
+    }
+
+    pause = "testing_cap";
+
+    throw new AiBudgetExhaustedError("the local AI testing cap is reached");
   }
 
   function authInit(): RequestInit {
@@ -357,12 +373,16 @@ export function createAiClient(options: AiClientOptions): AiClient {
     async message(request) {
       refuseIfPaused();
 
+      const init = authInit();
+
+      takeBudget(1, estimateCallMicros(request));
+
       const response = await post(
         messageUrl(),
         JSON.stringify(
           direct === null ? serverBody(request) : anthropicBody(request),
         ),
-        authInit(),
+        init,
       );
 
       guard(response);
@@ -399,11 +419,11 @@ export function createAiClient(options: AiClientOptions): AiClient {
         })),
       };
 
-      const response = await post(
-        batchesUrl(),
-        JSON.stringify(batch),
-        authInit(),
-      );
+      const init = authInit();
+
+      takeBudget(requests.length, estimateBatchMicros(requests));
+
+      const response = await post(batchesUrl(), JSON.stringify(batch), init);
 
       guard(response);
 

@@ -31,6 +31,7 @@ const FORM: SettingsForm = {
   guessPreferredName: false,
   guessAge18Plus: true,
   keepAwake: true,
+  scoreDailyLimit: 7,
   timeZone: "Europe/Dublin",
 };
 
@@ -61,6 +62,22 @@ describe("settings form (SPEC §7.0, §8, §10.1)", () => {
     expect(
       SettingsSchema.shape.dailyLimit.safeParse(DAILY_APPLICATION_CAP + 1)
         .success,
+    ).toBe(false);
+  });
+
+  test("keeps the daily AI scoring cap as a whole number of cards, defaulting to ten", () => {
+    expect(
+      SettingsSchema.parse({
+        ...settingsFromForm(FORM),
+        scoreDailyLimit: undefined,
+      }).scoreDailyLimit,
+    ).toBe(10);
+    expect(settingsFromForm(FORM).scoreDailyLimit).toBe(7);
+    expect(
+      SettingsSchema.safeParse({
+        ...settingsFromForm(FORM),
+        scoreDailyLimit: 0,
+      }).success,
     ).toBe(false);
   });
 

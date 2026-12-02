@@ -132,6 +132,10 @@ describe("§4.2 the overture-next Worker configuration", () => {
   test("PUBLIC_ORIGIN is a variable, not a hard-coded production domain", () => {
     expect(config.vars?.PUBLIC_ORIGIN).toBe("http://127.0.0.1:8787");
   });
+
+  test("caps the pass-through AI budget for testing at three US dollars", () => {
+    expect(config.vars?.AI_MONTHLY_BUDGET_MICROS).toBe("3000000");
+  });
 });
 
 describe("§14.2 the AccountDO stores exactly the eight tables", () => {

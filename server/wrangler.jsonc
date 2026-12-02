@@ -19,6 +19,9 @@
   },
   "vars": {
     "PUBLIC_ORIGIN": "http://127.0.0.1:8787",
+    // The owner's pass-through budget while testing (issue #65): $3.00 a month, so the Worker refuses a call
+    // before the Anthropic account runs dry. The deploy workflow publishes this variable with the Worker.
+    "AI_MONTHLY_BUDGET_MICROS": "3000000",
   },
   "durable_objects": {
     "bindings": [

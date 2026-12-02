@@ -33,8 +33,10 @@ import { createPrepService } from "./prep/prep-service.ts";
 import {
   aiClientFromConfig,
   aiConfigFromEnvironment,
+  aiLimitsFromEnvironment,
   bunEnvironment,
 } from "./ai/config.ts";
+import { createAiCallBudget, databaseAiUsageStore } from "./ai/ledger.ts";
 import {
   freehireBaseUrlFromEnvironment,
   parseStartupConfig,
@@ -121,7 +123,6 @@ async function startFromStdin(): Promise<void> {
     store: sourceStore,
   });
 
-  const health = createHealthService({ clock, version: config.version });
   const allowedOrigins = [...config.shellOrigins];
 
   const security: ApiSecurityConfig = {
@@ -179,10 +180,31 @@ async function startFromStdin(): Promise<void> {
   });
 
   const ai = aiClientFromConfig({
+    budget: createAiCallBudget({
+      limits: aiLimitsFromEnvironment(bunEnvironment()),
+      now: () => clock.now(),
+      store: databaseAiUsageStore({ clock, database }),
+    }),
     config: aiEnvironment,
     deviceToken: () => tokenStore.get(),
     send: async (input, init) => await fetch(input, init),
     serverUrl: config.serverOrigin,
+  });
+
+  const health = createHealthService({
+    aiStatus: () => {
+      const pause = ai.pauseState();
+
+      if (!pause.paused) {
+        return "ok";
+      }
+
+      return pause.reason === "testing_cap"
+        ? "paused_testing_cap"
+        : "paused_budget";
+    },
+    clock,
+    version: config.version,
   });
 
   const prep = createPrepService({

@@ -108,6 +108,10 @@ export const reviewCopy = {
     notOk: "Not OK",
     version: "Version",
     uptime: "Uptime (seconds)",
+    ai: "AI",
+    aiOk: "AI working",
+    aiPausedBudget: "AI paused: budget spent",
+    aiPausedTestingCap: "AI paused: testing cap reached",
     moreMetrics:
       "Queue sizes, job counts, success and captcha rates, AI spend and memory appear here once the engine reports them.",
     loadFailed: "Health did not load. Check the engine.",
