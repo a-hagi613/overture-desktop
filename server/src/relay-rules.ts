@@ -89,3 +89,41 @@ export function credentialRole(credential: {
 }): RelayRole {
   return credential.hasDeviceToken ? "desktop" : "phone";
 }
+
+/** How many frames one socket may send in one window. A paired phone must not be able to flood the desktop. */
+export const RELAY_FRAME_BUDGET = { maxFrames: 60, windowMs: 10_000 } as const;
+
+/** A fixed-window budget: at most `maxFrames` takes per `windowMs`, counted from the first take in the window. */
+export interface FrameBudget {
+  take: (nowMs: number) => boolean;
+}
+
+/**
+ * Makes a fixed-window frame budget for one socket.
+ * @param limits The frames allowed per window and the window length in milliseconds.
+ * @returns A budget whose `take` says whether a frame may pass at the given instant.
+ */
+export function createFrameBudget(limits: {
+  maxFrames: number;
+  windowMs: number;
+}): FrameBudget {
+  let windowStart = Number.NEGATIVE_INFINITY;
+  let taken = 0;
+
+  return {
+    take(nowMs: number): boolean {
+      if (nowMs - windowStart >= limits.windowMs) {
+        windowStart = nowMs;
+        taken = 0;
+      }
+
+      if (taken >= limits.maxFrames) {
+        return false;
+      }
+
+      taken += 1;
+
+      return true;
+    },
+  };
+}

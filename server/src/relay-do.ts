@@ -13,8 +13,12 @@ import { z } from "zod";
 import { RelayEnvelopeSchema } from "@overture/shared/relay";
 import type { RelayEnvelope } from "@overture/shared/relay";
 
-import { routeFrame } from "./relay-rules.ts";
-import type { RelayRole } from "./relay-rules.ts";
+import {
+  RELAY_FRAME_BUDGET,
+  createFrameBudget,
+  routeFrame,
+} from "./relay-rules.ts";
+import type { FrameBudget, RelayRole } from "./relay-rules.ts";
 import { createWebSocketPair, upgradeResponse } from "./types.ts";
 import type { DurableObjectState, HibernatingSocket } from "./types.ts";
 
@@ -88,8 +92,30 @@ function envelopeOf(message: string): RelayEnvelope | null {
 export class RelayDO {
   private readonly state: DurableObjectState;
 
+  /** One budget per live socket; a WeakMap lets a closed socket's budget be collected with it. */
+  private readonly budgets = new WeakMap<HibernatingSocket, FrameBudget>();
+
   constructor(state: DurableObjectState) {
     this.state = state;
+  }
+
+  /**
+   * The frame budget of one socket, created on its first frame.
+   * @param socket The socket.
+   * @returns Its budget.
+   */
+  private budgetFor(socket: HibernatingSocket): FrameBudget {
+    const existing = this.budgets.get(socket);
+
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    const created = createFrameBudget(RELAY_FRAME_BUDGET);
+
+    this.budgets.set(socket, created);
+
+    return created;
   }
 
   /**
@@ -139,6 +165,12 @@ export class RelayDO {
 
     if (attachment === null) {
       socket.close(1008, "not_admitted");
+
+      return;
+    }
+
+    if (!this.budgetFor(socket).take(Date.now())) {
+      socket.close(1013, "rate_limited");
 
       return;
     }

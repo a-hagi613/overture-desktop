@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   admitRelay,
+  createFrameBudget,
   credentialRole,
   routeFrame,
 } from "@overture/server/relay-rules";
@@ -109,5 +110,29 @@ describe("§13 relay frame routing", () => {
     const huge = { ...frame("request"), ciphertext: "A".repeat(100_000) };
 
     expect(routeFrame("phone", huge).ok).toBe(false);
+  });
+});
+
+describe("§13 per-socket frame budget", () => {
+  test("a socket may send up to its budget in a window, then is refused until the window ends", () => {
+    const budget = createFrameBudget({ maxFrames: 3, windowMs: 1000 });
+
+    expect([budget.take(0), budget.take(10), budget.take(20)]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(budget.take(30)).toBe(false);
+    expect(budget.take(999)).toBe(false);
+    expect(budget.take(1000)).toBe(true);
+  });
+
+  test("the budget is per socket: a second budget is unaffected by the first", () => {
+    const first = createFrameBudget({ maxFrames: 1, windowMs: 1000 });
+    const second = createFrameBudget({ maxFrames: 1, windowMs: 1000 });
+
+    expect(first.take(0)).toBe(true);
+    expect(first.take(1)).toBe(false);
+    expect(second.take(1)).toBe(true);
   });
 });
