@@ -689,25 +689,18 @@ export async function resolveJobIdentity(
     userAgent: options.userAgent ?? overtureUserAgent(),
   });
 
-  if (!walk.ok) {
+  if (
+    !walk.ok &&
+    walk.reason !== "too_many_hops" &&
+    walk.reason !== "missing_location" &&
+    walk.reason !== "no_location_target"
+  ) {
     if (walk.reason === "unparseable") {
       return { kind: "identity_failed", reason: "unparseable_url" };
     }
 
     if (walk.reason === "network") {
       return { kind: "identity_failed", reason: "network" };
-    }
-
-    if (walk.reason === "missing_location") {
-      return { kind: "identity_failed", reason: "missing_location" };
-    }
-
-    if (walk.reason === "too_many_hops") {
-      return { kind: "identity_failed", reason: "too_many_hops" };
-    }
-
-    if (walk.reason === "no_location_target") {
-      return { kind: "identity_failed", reason: "no_location_target" };
     }
 
     return { kind: "identity_failed", reason: "unsafe_url" };
@@ -719,25 +712,66 @@ export async function resolveJobIdentity(
     family: recordFamily,
   };
 
-  let finalHost: string;
+  // A board can send HEAD to an account wall and never reach the posting. Zoho Recruit answers HEAD with a
+  // sign-in loop while GET serves the posting, and its first employer hop still names it. Only a walk that never
+  // settled (too many hops, a missing target) falls back to those hops; a settled board page still decides, so a
+  // board's own error page is never revived into a posting.
+  let identity: PostingIdentity | null = null;
+  let finalUrl = "";
 
-  try {
-    finalHost = new URL(walk.finalUrl).hostname;
-  } catch {
-    return { kind: "identity_failed", reason: "unparseable_url" };
+  if (walk.ok) {
+    let finalHost: string;
+
+    try {
+      finalHost = new URL(walk.finalUrl).hostname;
+    } catch {
+      return { kind: "identity_failed", reason: "unparseable_url" };
+    }
+
+    const unsupported = unsupportedFamilyForHost(finalHost);
+
+    if (unsupported !== null) {
+      return { kind: "unsupported_ats", family: unsupported };
+    }
+
+    const settledUrl = walk.finalUrl;
+
+    identity = identifyPostingUrl(settledUrl, hint);
+    finalUrl = settledUrl;
+  } else {
+    for (const hop of walk.hops.toReversed()) {
+      const { url: candidate } = hop;
+      let candidateHost: string;
+
+      try {
+        ({ hostname: candidateHost } = new URL(candidate));
+      } catch {
+        continue;
+      }
+
+      const unsupported = unsupportedFamilyForHost(candidateHost);
+
+      if (unsupported !== null) {
+        return { kind: "unsupported_ats", family: unsupported };
+      }
+
+      const candidateIdentity = identifyPostingUrl(candidate, hint);
+
+      if (candidateIdentity !== null) {
+        identity = candidateIdentity;
+        finalUrl = candidate;
+        break;
+      }
+    }
   }
-
-  const unsupported = unsupportedFamilyForHost(finalHost);
-
-  if (unsupported !== null) {
-    return { kind: "unsupported_ats", family: unsupported };
-  }
-
-  const identity = identifyPostingUrl(walk.finalUrl, hint);
 
   if (identity === null) {
     if (recordFamily === null) {
       return { kind: "unsupported_ats", family: job.source };
+    }
+
+    if (!walk.ok) {
+      return { kind: "identity_failed", reason: walk.reason };
     }
 
     return { kind: "identity_failed", reason: "unparseable_url" };
@@ -752,7 +786,7 @@ export async function resolveJobIdentity(
   }
 
   return {
-    applyUrl: stripTrackingParams(walk.finalUrl),
+    applyUrl: stripTrackingParams(finalUrl),
     companyDomain: employerDomainOf(walk.hops, identity, sourceHost),
     familyMismatch: recordFamily !== null && recordFamily !== identity.ats,
     hops: walk.hops,
