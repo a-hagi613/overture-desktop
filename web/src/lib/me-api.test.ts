@@ -102,6 +102,24 @@ describe("me-api: the engine's /api/v1/me mapped to the copied session shape", (
     expect(me.plan).toBe("trial");
   });
 
+  test("the desktop build offers no Admin Portal link, even to an owner", () => {
+    const session = meFromEngine(meBody);
+
+    const owner = {
+      ...session,
+      adminOrigin: "https://admin.example.test",
+      user: {
+        email: "jamie@example.test",
+        emailVerified: false,
+        id: "usr_1",
+        name: "Jamie Doe",
+        role: "owner",
+      },
+    };
+
+    expect(adminPortalHref(owner)).toBeNull();
+  });
+
   test("no role means no admin portal, while the URL helpers still behave", () => {
     const me = meFromEngine(meBody);
 
