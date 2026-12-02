@@ -184,6 +184,62 @@ describe("§13 engine answers only the phone allow-list", () => {
   });
 });
 
+describe("§13 engine relay frames are answered one at a time", () => {
+  test("overlapping frames cannot both pass the replay check: a replay of an earlier counter gets no reply", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+    const sent: string[] = [];
+    const captured = new Map<string, (text: string) => void>();
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => "tok_one" },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: () => ({
+        ...fakeSocket(),
+        send: (text: string) => {
+          sent.push(text);
+        },
+        onMessage: (handler: (text: string) => void) => {
+          captured.set("message", handler);
+        },
+      }),
+    });
+
+    expect(client.connect()).toBe("connected");
+
+    const deliver = captured.get("message");
+
+    if (deliver === undefined) {
+      throw new Error("the client did not register a message handler");
+    }
+
+    const five = await phoneFrame(phoneKey, "req_5", 5, {
+      method: "GET",
+      path: "/api/v1/health",
+    });
+
+    const six = await phoneFrame(phoneKey, "req_6", 6, {
+      method: "GET",
+      path: "/api/v1/health",
+    });
+
+    const replayOfFive = await phoneFrame(phoneKey, "req_5b", 5, {
+      method: "GET",
+      path: "/api/v1/health",
+    });
+
+    deliver(five);
+    deliver(six);
+    deliver(replayOfFive);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+
+    expect(sent.length).toBe(2);
+  });
+});
+
 describe("§13 engine relay connection", () => {
   test("with no device token the relay stays disconnected and never connects", () => {
     let connects = 0;

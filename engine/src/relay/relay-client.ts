@@ -198,6 +198,25 @@ export interface RelayClientDependencies {
 /** What a connect attempt reports. */
 export type ConnectResult = "connected" | "signed_out" | "unpaired";
 
+/**
+ * Runs one task after the previous one has settled. A task that throws does not stop the queue behind it.
+ * @param previous The queue's current tail.
+ * @param task The frame to answer.
+ * @returns The new tail.
+ */
+async function afterPrevious(
+  previous: Promise<void>,
+  task: () => Promise<void>,
+): Promise<void> {
+  await previous;
+
+  try {
+    await task();
+  } catch {
+    // A faulted frame is dropped; the next frame is still answered in order.
+  }
+}
+
 /** The relay client: `connect` opens the socket if a token and a pairing exist. */
 export interface RelayClient {
   connect: () => ConnectResult;
@@ -262,8 +281,12 @@ export function createRelayClient(
         }
       }
 
+      // Frames are answered strictly in arrival order. The replay check reads the counter when a frame starts, so two
+      // frames answered at once could both pass it; queuing them keeps the counter moving forward only.
+      let queue: Promise<void> = Promise.resolve();
+
       socket.onMessage((text) => {
-        void deliver(text);
+        queue = afterPrevious(queue, async () => deliver(text));
       });
 
       return "connected";
