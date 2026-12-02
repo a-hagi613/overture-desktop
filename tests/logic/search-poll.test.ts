@@ -988,6 +988,57 @@ describe("the live count onboarding shows (§7.0 step 4)", () => {
     expect(count).toEqual({ ignored: ["cities"], total: 1234 });
     expect(fake.queries[0]).toMatchObject({ limit: 1, offset: 0 });
   });
+
+  test("a remote-only profile counts remote jobs, not onsite ones", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(
+      profile({ places: ["remote:country:us"] }),
+    );
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]).toMatchObject({
+      countries: ["us"],
+      limit: 1,
+      offset: 0,
+      workModes: ["remote"],
+    });
+  });
+
+  test("a mixed city and remote profile keeps both and sends no work mode", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(
+      profile({ places: ["city:ca:toronto", "remote:country:ca"] }),
+    );
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]?.workModes).toBeUndefined();
+  });
+
+  test("a physical country is not a remote scope", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(profile({ places: ["country:us"] }));
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]?.workModes).toBeUndefined();
+  });
+
+  test("a worldwide remote scope counts remote jobs", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(
+      profile({ places: ["remote:worldwide"] }),
+    );
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]).toMatchObject({ workModes: ["remote"] });
+  });
 });
 
 describe("the queue and Health keep their shape", () => {

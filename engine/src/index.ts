@@ -24,9 +24,9 @@ import { createEngineSourceService } from "./sources/engine-source-service.ts";
 import { createFreehireJobSource } from "./sources/freehire-client.ts";
 import { createCityLookup } from "./sources/place-catalog.ts";
 import {
+  liveMatchCount,
   preferencesFor,
   previewMatches,
-  searchQueryFor,
 } from "./sources/preferences.ts";
 import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
@@ -175,13 +175,12 @@ async function startFromStdin(): Promise<void> {
   const cityLookup = createCityLookup({ baseUrl: freehireBaseUrl });
 
   const matchCount = async (profile: SearchProfile): Promise<number> => {
-    const page = await freehire.search({
-      ...searchQueryFor(preferencesFor(withBackfill(profile))),
-      limit: 100,
-      offset: 0,
-    });
+    const count = await liveMatchCount(
+      freehire,
+      preferencesFor(withBackfill(profile)),
+    );
 
-    return page.exhausted ? 0 : page.total;
+    return count.total;
   };
 
   const matchPreview = async () => {

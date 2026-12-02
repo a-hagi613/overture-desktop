@@ -85,7 +85,7 @@ describe("the FreeHire search query (§7.1)", () => {
     expect(FREEHIRE_SOURCE_TYPES).toBe("ats,company");
   });
 
-  test("orders by creation and pages by offset, never by a work mode", () => {
+  test("orders by creation and pages by offset, with no work mode by default", () => {
     const built = params({ limit: 100, offset: 300 });
 
     expect(built.get("sort")).toBe("created_at");
@@ -93,6 +93,12 @@ describe("the FreeHire search query (§7.1)", () => {
     expect(built.get("limit")).toBe("100");
     expect(built.get("offset")).toBe("300");
     expect(built.get("work_mode")).toBeNull();
+  });
+
+  test("sends a work mode only when the query asks for one", () => {
+    const built = params({ workModes: ["remote"] });
+
+    expect(built.get("work_mode")).toBe("remote");
   });
 
   test("joins every facet with commas, so one request carries them all", () => {
