@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Job Application for Sample Platform Engineer at Sample Company</title>
+  </head>
+  <body>
+    <main class="main job-post">
+      <form
+        method="post"
+        action="/sampleco/jobs/7006005002/application"
+        id="application-form"
+        class="application--form"
+      >
+        <div class="application--questions">
+          <div class="field-wrapper">
+            <label for="first_name" class="label"
+              >First Name<span aria-hidden="true">*</span></label
+            >
+            <input id="first_name" name="first_name" type="text" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <label for="email" class="label">Email<span aria-hidden="true">*</span></label>
+            <input id="email" name="email" type="email" aria-required="true" />
+          </div>
+          <div
+            class="field-wrapper"
+            role="group"
+            aria-labelledby="work_auth-label"
+            aria-required="true"
+          >
+            <div id="work_auth-label" class="label">
+              Are you legally authorized to work in Canada?<span aria-hidden="true">*</span>
+            </div>
+            <label for="work_auth_yes"
+              ><input id="work_auth_yes" name="work_auth" type="radio" value="yes" /> Yes</label
+            >
+            <label for="work_auth_no"
+              ><input id="work_auth_no" name="work_auth" type="radio" value="no" /> No</label
+            >
+          </div>
+          <div class="field-wrapper">
+            <label for="question_country" class="label"
+              >Country<span aria-hidden="true">*</span></label
+            >
+            <select id="question_country" name="question_country" aria-required="true">
+              <option value="">Select...</option>
+              <option value="Canada">Canada</option>
+              <option value="United Kingdom">United Kingdom</option>
+              <option value="United States">United States</option>
+            </select>
+          </div>
+          <div
+            class="field-wrapper"
+            role="group"
+            aria-labelledby="sponsorship-label"
+            aria-required="true"
+          >
+            <div id="sponsorship-label" class="label">
+              Will you now or in the future require sponsorship?<span aria-hidden="true">*</span>
+            </div>
+            <label for="sponsorship_yes"
+              ><input
+                id="sponsorship_yes"
+                name="sponsorship"
+                type="radio"
+                value="yes"
+              /> Yes</label
+            >
+            <label for="sponsorship_no"
+              ><input id="sponsorship_no" name="sponsorship" type="radio" value="no" /> No</label
+            >
+          </div>
+          <div
+            class="field-wrapper"
+            id="visa_type_wrapper"
+            data-show-when="sponsorship:yes"
+            hidden
+          >
+            <label for="visa_type" class="label">Which visa type do you require?</label>
+            <input id="visa_type" name="visa_type" type="text" />
+          </div>
+          <div class="field-wrapper" role="group" aria-labelledby="skills-label">
+            <div id="skills-label" class="label">Which tools do you use?</div>
+            <label for="skills_ts"
+              ><input
+                id="skills_ts"
+                name="skills[]"
+                type="checkbox"
+                value="TypeScript"
+              /> TypeScript</label
+            >
+            <label for="skills_sql"
+              ><input id="skills_sql" name="skills[]" type="checkbox" value="SQL" /> SQL</label
+            >
+            <label for="skills_figma"
+              ><input id="skills_figma" name="skills[]" type="checkbox" value="Figma" /> Figma</label
+            >
+          </div>
+          <div class="field-wrapper">
+            <label for="question_hear" class="label">How did you hear about us?</label>
+            <div class="select__container">
+              <input
+                id="question_hear"
+                name="question_hear"
+                type="text"
+                role="combobox"
+                aria-expanded="false"
+                aria-controls="question_hear-listbox"
+                autocomplete="off"
+                data-options="Job board,LinkedIn,Referral"
+              />
+              <ul id="question_hear-listbox" role="listbox" hidden></ul>
+            </div>
+          </div>
+        </div>
+        <div class="application--submit">
+          <button type="submit" class="btn">Submit application</button>
+        </div>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

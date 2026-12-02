@@ -1,0 +1,26 @@
+{
+  "jobs": [
+    {
+      "id": 7006005001,
+      "title": "Sample Feature Analyst",
+      "absolute_url": "https://job-boards.greenhouse.io/sampleco/jobs/7006005001",
+      "location": { "name": "Toronto, Ontario, Canada" },
+      "updated_at": "2026-11-01T10:00:00-04:00",
+      "first_published": "2026-10-01T09:00:00-04:00",
+      "language": "en",
+      "company_name": "Sample Company",
+      "internal_job_id": 1001
+    },
+    {
+      "id": 7006005002,
+      "title": "Sample Platform Engineer",
+      "absolute_url": "https://job-boards.greenhouse.io/sampleco/jobs/7006005002",
+      "location": { "name": "Remote, Canada" },
+      "updated_at": "2026-11-02T10:00:00-04:00",
+      "first_published": "2026-10-02T09:00:00-04:00",
+      "language": "en",
+      "company_name": "Sample Company",
+      "internal_job_id": 1002
+    }
+  ]
+}
