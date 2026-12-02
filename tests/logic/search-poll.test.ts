@@ -22,7 +22,10 @@ import {
   droppedCount,
   createEngineSourceService,
 } from "@overture/engine/sources/engine-source-service";
-import { createSearchService } from "@overture/engine/sources/search-service";
+import {
+  createSearchService,
+  SEARCH_IDENTITY_CONCURRENCY,
+} from "@overture/engine/sources/search-service";
 import {
   emptySearchHealth,
   readSearchHealth,
@@ -474,6 +477,35 @@ describe("the change feed asks for re-checks, never closes (§6, §7.1)", () => 
     expect(report.changes).toBe(4);
     expect(jobId === null ? null : store.jobById(jobId)?.closedAt).toBeNull();
     expect(search.health().pendingRechecks).toBe(1);
+  });
+
+  test("resolves a page's postings a few at a time instead of one by one", async () => {
+    const postings = Array.from(
+      { length: SEARCH_IDENTITY_CONCURRENCY * 3 },
+      (_, index) => job(`posting-${String(index)}`, DAY),
+    );
+
+    const fake = fakeSource([page(postings)]);
+    let inFlight = 0;
+    let peak = 0;
+
+    const { service: search } = service(fake.source, {
+      identity: async (record) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await Bun.sleep(5);
+        inFlight -= 1;
+
+        return identified(record.public_slug);
+      },
+      pageSize: 100,
+    });
+
+    const report = await search.poll();
+
+    expect(report.found).toBe(postings.length);
+    expect(report.kept).toBe(postings.length);
+    expect(peak).toBe(SEARCH_IDENTITY_CONCURRENCY);
   });
 
   test("an opened event alone asks for no re-check", async () => {
