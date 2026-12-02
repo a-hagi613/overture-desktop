@@ -477,6 +477,10 @@ test.describe("review and board (P7)", () => {
     await expect(page.getByTestId("review-card")).toContainText("Sample Works");
     await page.keyboard.press("r");
 
+    // Reject asks for an optional reason first (`docs/SPEC.md` §9); a person confirms it, empty is fine.
+    await expect(page.getByTestId("reject-form")).toBeVisible();
+    await page.getByTestId("confirm-reject").click();
+
     await expect
       .poll(
         () => state.rows.find((r) => r.summary.id === "app-two")?.summary.state,
