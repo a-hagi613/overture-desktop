@@ -12,6 +12,28 @@ Nothing is ever submitted. The rehearsal
 
 Resume uploads go to the board's own S3 bucket, not to a Greenhouse host, so the upload still works.
 
+## Every family: `bun run ats:verify`
+
+M3's checkpoint is every supported family, not only Greenhouse. The same fill-only rehearsal is available as
+`bun run ats:verify`, which reads the form through the engine's own reader, fills it from the same profile and
+stops at the pre-submit diff:
+
+```sh
+bun run ats:verify --virtual \
+  --profile ~/.overture/s1-profile.json \
+  --job "https://jobs.lever.co/<board>/<posting-id>" \
+  --job "https://jobs.ashbyhq.com/<board>/<posting-id>" \
+  --job "https://<board>.personio.com/job/<id>"
+```
+
+Options are the same as `s1:fill-only`, plus `--family <id>` for a board on the employer's own domain. The report
+is `ats-report.json` (and `ats-report.md`) in the output folder, with the field inventory, filled/correct/wrong,
+unknown required fields, captcha, submit clicks (must be 0), blocked requests (must be 0) and seconds per posting.
+`s1:fill-only` hands any non-Greenhouse URL to this command, so one command covers every family.
+
+Workday and SuccessFactors need a tenant account (§12, P13), so the rehearsal stops at the read: their readers say
+the form needs sign-in and never create an account.
+
 ## What the owner runs on the laptop
 
 1. **One-time setup.** From the repository root:

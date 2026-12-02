@@ -32,7 +32,8 @@
     "perf": "bun run scripts/perf-benchmark.ts",
     "perf:web": "bun run scripts/perf-web.ts",
     "prepare": "git config core.hooksPath .githooks || true",
-    "s1:fill-only": "bun run scripts/s1-fill-only.ts"
+    "s1:fill-only": "bun run scripts/s1-fill-only.ts",
+    "ats:verify": "bun run scripts/ats-verify.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.0",
