@@ -175,7 +175,7 @@ describe("§8 prep from a bundle B posting URL", () => {
 describe("§7.3 a family the reader cannot read", () => {
   test("is skipped even when an application row already exists", async () => {
     const engine = createHarness();
-    const seeded = engine.seed({ ats: "lever", state: "discovered" });
+    const seeded = engine.seed({ ats: "workday", state: "discovered" });
 
     harnesses.push(engine);
 
@@ -198,7 +198,7 @@ describe("§7.3 a family the reader cannot read", () => {
 
   test("the discovery queue never claims it", async () => {
     const engine = createHarness();
-    engine.seedJob({ ats: "lever" });
+    engine.seedJob({ ats: "workday" });
 
     harnesses.push(engine);
 
