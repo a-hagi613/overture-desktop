@@ -120,13 +120,13 @@ function lineId(text: string, prefix: string): string {
 
 interface FakeAi extends AiClient {
   mappingCalls: (readonly AiBatchRequest[])[];
-  scoreCalls: (readonly AiBatchRequest[])[];
+  scoreCalls: AiCallRequest[];
   writingCalls: AiCallRequest[];
 }
 
 function fakeAi(resumeText: string): FakeAi {
   const mappingCalls: (readonly AiBatchRequest[])[] = [];
-  const scoreCalls: (readonly AiBatchRequest[])[] = [];
+  const scoreCalls: AiCallRequest[] = [];
   const writingCalls: AiCallRequest[] = [];
 
   const payments = lineId(resumeText, "Built a payments API");
@@ -164,6 +164,18 @@ function fakeAi(resumeText: string): FakeAi {
     message: async (request) => {
       const recorded = await Promise.resolve(request);
 
+      // Scoring is the immediate path (§8 step 6): one call per card, answered in the same preparation.
+      if (recorded.purpose === "prep_score") {
+        scoreCalls.push(recorded);
+
+        return {
+          text: scoreReply,
+          tokensIn: 10,
+          tokensOut: 10,
+          model: "claude-haiku-5-5",
+        };
+      }
+
       writingCalls.push(recorded);
 
       return {
@@ -182,12 +194,6 @@ function fakeAi(resumeText: string): FakeAi {
         return { id: "batch-map", status: "ended" };
       }
 
-      if (accepted.every((request) => request.purpose === "prep_score")) {
-        scoreCalls.push(accepted);
-
-        return { id: "batch-score", status: "ended" };
-      }
-
       return { id: null, status: "ended" };
     },
     batchResults: async (batchId) => {
@@ -203,13 +209,7 @@ function fakeAi(resumeText: string): FakeAi {
         );
       }
 
-      return (
-        scoreCalls.at(-1)?.map((request) => ({
-          customId: request.customId,
-          ok: true,
-          text: scoreReply,
-        })) ?? []
-      );
+      return [];
     },
     pauseState: () => ({ paused: false, reason: null }),
     resume: () => undefined,
@@ -381,7 +381,7 @@ describe("§21 P4: a fixture Greenhouse job becomes a ready card", () => {
     expect(why?.source).toBe("writing");
   });
 
-  test("one mapping batch for the new questions and one score batch", async () => {
+  test("one mapping batch for the new questions and one score call", async () => {
     const resumeText = await fixtureResumeText();
     const ai = fakeAi(resumeText);
     const prepared = await input({ ai });

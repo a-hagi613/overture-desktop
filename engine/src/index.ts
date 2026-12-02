@@ -182,6 +182,19 @@ async function startFromStdin(): Promise<void> {
 
   applications.recoverInterrupted();
 
+  const scheduler = createScheduler({
+    services: createServices({
+      prep,
+      sources: createEngineSourceService(search),
+    }),
+    clock,
+    onError: (error) => {
+      logger.error("scheduler.prep_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+
   const server = startEngineServer({
     database,
     applications,
@@ -221,17 +234,13 @@ async function startFromStdin(): Promise<void> {
     },
     webDistDir: resolveWebDistDir(),
     port: config.port,
+    // §7.0 step 5: Start asks for the first search and prep now, instead of waiting for the next 30-minute poll.
+    beginSearch: () => {
+      void scheduler.tick({ forcePoll: true });
+    },
   });
 
   allowedOrigins.push(server.url, server.url.replace("127.0.0.1", "localhost"));
-
-  const scheduler = createScheduler({
-    services: createServices({
-      prep,
-      sources: createEngineSourceService(search),
-    }),
-    clock,
-  });
 
   const watchdog = startParentWatchdog({
     parentPid: config.parentPid ?? process.ppid,

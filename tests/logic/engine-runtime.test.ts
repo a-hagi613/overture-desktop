@@ -107,6 +107,8 @@ describe("§4.1 scheduler skeleton", () => {
       polled: true,
       found: 3,
       dropped: 1,
+      prepared: 0,
+      rescored: 0,
       submit: "none",
     });
     expect(polls).toBe(1);
@@ -147,6 +149,34 @@ describe("§4.1 scheduler skeleton", () => {
     scheduler.stop();
 
     expect(scheduler.running()).toBe(false);
+  });
+
+  test("runs the first search at engine start, not one interval later", async () => {
+    const clock = mutableClock("2026-12-01T10:00:00.000Z");
+    let polls = 0;
+
+    const scheduler = createScheduler({
+      clock,
+      intervalMilliseconds: 60 * 60 * 1000,
+      services: createServices({
+        sources: {
+          poll: async () => {
+            polls += 1;
+
+            return await Promise.resolve({ dropped: 0, found: 0 });
+          },
+          recheck: async () => await Promise.resolve("alive"),
+        },
+      }),
+    });
+
+    stops.push(scheduler.stop);
+
+    scheduler.start();
+    await Bun.sleep(10);
+
+    expect(polls).toBe(1);
+    expect(scheduler.lastPoll()).toEqual({ dropped: 0, found: 0 });
   });
 
   test("the default stubs report that nothing is implemented yet", async () => {

@@ -29,6 +29,16 @@ export type PrepareResult = "ready" | "needs_you" | "skipped";
 /** Preparation, answering and scoring (package P4). */
 export interface PrepService {
   prepare: (applicationId: string) => Promise<PrepareResult>;
+  /**
+   * Takes the newest stored job that has no application yet, claims it and prepares it (`§7.3`, `§8`). The scheduler
+   * calls it after each poll, so a search turns into cards without anything else having to create the application.
+   */
+  prepareNext: () => Promise<PrepareResult>;
+  /**
+   * Grades ready cards that still have no score, because their scoring call failed in an earlier pass (`§8` step 6).
+   * @returns How many cards received a score.
+   */
+  scoreUnscored: () => Promise<number>;
 }
 
 /** What the executor did with the queue (packages P8, P9). */
@@ -70,6 +80,8 @@ export function createStubServices(): EngineServices {
     },
     prep: {
       prepare: async () => await Promise.resolve("skipped"),
+      prepareNext: async () => await Promise.resolve("skipped"),
+      scoreUnscored: async () => await Promise.resolve(0),
     },
     submit: {
       runNext: async () => await Promise.resolve("none"),

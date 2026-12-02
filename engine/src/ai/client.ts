@@ -115,7 +115,15 @@ export class AiReplyRejectedError extends AiError {
   }
 }
 
-/** What the engine's AI client offers the rest of the engine. */
+/**
+ * What the engine's AI client offers the rest of the engine.
+ *
+ * Two paths, for two kinds of work. `message` is the **immediate** path: a person is waiting for the result, so it
+ * answers in the same run (scoring a card they are about to review, mapping a question while prep holds the card).
+ * `batch`/`batchResults` are the **deferred** path: background work nobody is waiting for, such as rescoring the
+ * queue after a preference change or prepping a family that has not shipped yet. A batch answers hours later, so it
+ * is never used for anything the review screen shows now.
+ */
 export interface AiClient {
   message: (request: AiCallRequest) => Promise<AiCallResult>;
   batch: (requests: readonly AiBatchRequest[]) => Promise<AiBatchSubmission>;

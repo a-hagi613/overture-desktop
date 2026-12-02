@@ -108,6 +108,11 @@ export interface EngineApiDependencies {
   matchCount?: (profile: SearchProfile) => Promise<number>;
   /** The first matching jobs for the last onboarding step. */
   matchPreview?: () => Promise<readonly MatchPreviewItem[]>;
+  /**
+   * Starts the first search and prep run when the person presses Start (`§7.0` step 5). The engine passes the
+   * scheduler's forced poll; a test may omit it.
+   */
+  beginSearch?: (() => void) | undefined;
   /** The master key and where its recovery file lives (`§14.1`). */
   recovery?: RecoveryDependencies;
 }
@@ -509,6 +514,10 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       { clock: dependencies.clock, database: dependencies.database },
       { started: true },
     );
+
+    // §7.0 step 5: Start saves the preferences and begins the first search + prep. The search runs in the
+    // background, so the screen can move to Review while the first cards are prepared.
+    dependencies.beginSearch?.();
 
     return context.json(OnboardingStartResponseSchema.parse({ ok: true }));
   });

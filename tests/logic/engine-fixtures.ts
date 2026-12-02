@@ -78,6 +78,8 @@ export interface EngineHarness {
   logger: Logger;
   timeZone: string;
   seed: (options: SeedOptions) => SeededApplication;
+  /** A stored job with no application yet, exactly what a search leaves behind. */
+  seedJob: (options?: SeedJobOptions) => SeededJob;
   close: () => void;
 }
 
@@ -101,6 +103,23 @@ export interface SeededApplication {
   applicationId: string;
   jobId: string;
   companyId: string;
+}
+
+/** What a seeded job without an application looks like: what a search stores and prep then has to pick up. */
+export interface SeedJobOptions {
+  ats?: Ats;
+  company?: string;
+  title?: string;
+  place?: string | null;
+  /** When the search first stored it; the discovery queue takes the newest first. */
+  firstSeenAt?: string;
+  closedAt?: string | null;
+}
+
+/** The ids of a seeded job. */
+export interface SeededJob {
+  companyId: string;
+  jobId: string;
 }
 
 /** The options a harness accepts. */
@@ -139,21 +158,19 @@ export function createHarness(options: HarnessOptions = {}): EngineHarness {
 
   let sequence = 0;
 
-  const seed = (seedOptions: SeedOptions): SeededApplication => {
+  const seedJob = (jobOptions: SeedJobOptions = {}): SeededJob => {
     sequence += 1;
     const idPart = String(sequence);
     const companyId = `company_${idPart}`;
     const jobId = `job_${idPart}`;
-    const applicationId = `app_${idPart}`;
-    const ats = seedOptions.ats ?? "greenhouse";
-    const at = seedOptions.stateChangedAt ?? clock.now().toISOString();
+    const ats = jobOptions.ats ?? "greenhouse";
 
     database.db
       .insert(companies)
       .values({
         id: companyId,
         domain: `company-${idPart}.example.test`,
-        name: seedOptions.company ?? `Example Company ${idPart}`,
+        name: jobOptions.company ?? `Example Company ${idPart}`,
       })
       .run();
 
@@ -166,11 +183,45 @@ export function createHarness(options: HarnessOptions = {}): EngineHarness {
         postingId: `posting-${idPart}`,
         applyUrl: `https://${ats}.example.test/jobs/${idPart}`,
         companyId,
-        title: seedOptions.title ?? "Platform Engineer",
-        place: seedOptions.place ?? "Remote",
-        firstSeenAt: at,
+        title: jobOptions.title ?? "Platform Engineer",
+        place: jobOptions.place ?? "Remote",
+        firstSeenAt: jobOptions.firstSeenAt ?? clock.now().toISOString(),
+        closedAt: jobOptions.closedAt ?? null,
       })
       .run();
+
+    return { companyId, jobId };
+  };
+
+  const seed = (seedOptions: SeedOptions): SeededApplication => {
+    const jobOptions: SeedJobOptions = {};
+
+    if (seedOptions.ats !== undefined) {
+      jobOptions.ats = seedOptions.ats;
+    }
+
+    if (seedOptions.company !== undefined) {
+      jobOptions.company = seedOptions.company;
+    }
+
+    if (seedOptions.stateChangedAt !== undefined) {
+      jobOptions.firstSeenAt = seedOptions.stateChangedAt;
+    }
+
+    if (seedOptions.place !== undefined) {
+      jobOptions.place = seedOptions.place;
+    }
+
+    if (seedOptions.title !== undefined) {
+      jobOptions.title = seedOptions.title;
+    }
+
+    const { companyId, jobId } = seedJob(jobOptions);
+
+    sequence += 1;
+    const idPart = String(sequence);
+    const applicationId = `app_${idPart}`;
+    const at = seedOptions.stateChangedAt ?? clock.now().toISOString();
 
     database.db
       .insert(applications)
@@ -228,6 +279,7 @@ export function createHarness(options: HarnessOptions = {}): EngineHarness {
     logger,
     timeZone,
     seed,
+    seedJob,
     close: () => {
       database.close();
       rmSync(directory, { recursive: true, force: true });
