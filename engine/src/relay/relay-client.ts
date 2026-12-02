@@ -265,6 +265,7 @@ export function createRelayClient(
 
   const wait = dependencies.wait ?? sleep;
   const supervision = { running: false };
+  let activeSocket: RelaySocket | null = null;
   let servedSinceOpen = false;
 
   /**
@@ -298,6 +299,7 @@ export function createRelayClient(
     );
 
     servedSinceOpen = false;
+    activeSocket = socket;
 
     /**
      * Answers one frame and sends the reply, if there is one.
@@ -387,6 +389,8 @@ export function createRelayClient(
     },
     stop(): void {
       supervision.running = false;
+      activeSocket?.close();
+      activeSocket = null;
     },
   };
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   answerFrame,
+  backoffFor,
   createRelayClient,
 } from "@overture/engine/relay/relay-client";
 import type {
@@ -386,5 +387,48 @@ describe("§13 engine relay reconnects with backoff", () => {
 
     expect(connects).toBe(1);
     expect(waits.length).toBe(3);
+  });
+});
+
+describe("§13 engine relay stops cleanly", () => {
+  test("stop() closes the socket that is open, so a stopped relay serves no more phone requests", async () => {
+    const { desktopKey } = await pairing();
+    const closeHandlers: (() => void)[] = [];
+    let closed = 0;
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => "tok_one" },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: () => ({
+        ...fakeSocket(),
+        onClose: (handler: () => void) => {
+          closeHandlers.push(handler);
+        },
+        close: () => {
+          closed += 1;
+
+          for (const handler of closeHandlers) {
+            handler();
+          }
+        },
+      }),
+      wait: async () =>
+        new Promise<void>((resolve) => {
+          resolve();
+        }),
+    });
+
+    const supervising = client.start();
+    client.stop();
+    await supervising;
+
+    expect(closed).toBe(1);
+  });
+
+  test("the retry delay is capped at one minute however many attempts have failed", () => {
+    expect(backoffFor(7)).toBe(60_000);
+    expect(backoffFor(40)).toBe(60_000);
   });
 });
