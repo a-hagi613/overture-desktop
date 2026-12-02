@@ -79,6 +79,12 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build the phone app into server/phone-dist
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          bun run phone:build
+
       - name: Deploy overture-next
         if: steps.config.outputs.configured == 'true'
         working-directory: server
@@ -112,7 +118,6 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
@@ -125,7 +130,9 @@ jobs:
           put BETTER_AUTH_SECRET "$BETTER_AUTH_SECRET"
           put ADMIN_TOKEN "$ADMIN_TOKEN"
           # Stripe is optional: an unset secret keeps billing off and the routes answer 503.
-          for name in STRIPE_SECRET_KEY STRIPE_PUBLISHABLE_KEY STRIPE_WEBHOOK_SECRET; do
+          # The publishable key is a plain Worker variable (set in the deploy step); a secret with the same
+          # name is rejected by Cloudflare (code 10053).
+          for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
             if [ -n "${!name:-}" ]; then
               put "$name" "${!name}"
             fi

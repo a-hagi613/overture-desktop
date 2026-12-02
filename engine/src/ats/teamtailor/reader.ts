@@ -1,10 +1,10 @@
 import type { Page } from "playwright-core";
 
-import type { FormFetcher } from "../shared/questions.ts";
+import type { FormFetcher } from "../portal/questions.ts";
 
-import { readDomFormQuestions } from "../shared/dom-form.ts";
-import { readHtmlForm } from "../shared/html-form.ts";
-import { readFormOverHttp } from "../shared/questions.ts";
+import { readPortalFormQuestions } from "../portal/dom-form.ts";
+import { readPortalFormHtml } from "../portal/html-form.ts";
+import { readFormOverHttp } from "../portal/questions.ts";
 
 /**
  * Teamtailor's form reader (`docs/SPEC.md` §7.3, §8 step 2).
@@ -67,7 +67,7 @@ export function teamtailorApplyUrl(url: string) {
  * @returns The form read, or null when the page has no application form.
  */
 export async function readTeamtailorFormHtml(rawHtml: string) {
-  const read = await readHtmlForm(rawHtml, {
+  const read = await readPortalFormHtml(rawHtml, {
     labels: TEAMTAILOR_LABELS,
     path: "teamtailor_html",
     skipNames: TEAMTAILOR_SKIPPED_NAMES,
@@ -103,5 +103,5 @@ export async function fetchTeamtailorForm(
  * @returns The questions, with their labels, kinds, options and required flags.
  */
 export async function readTeamtailorQuestions(page: Page) {
-  return await readDomFormQuestions(page, TEAMTAILOR_FORM_SELECTOR);
+  return await readPortalFormQuestions(page, TEAMTAILOR_FORM_SELECTOR);
 }

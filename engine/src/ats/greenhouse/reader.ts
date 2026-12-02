@@ -54,6 +54,7 @@ const questionSchema = z.object({
 
 const questionsResponseSchema = z.object({
   id: z.union([z.number(), z.string()]).transform(String),
+  absolute_url: z.string().nullish(),
   questions: z.array(questionSchema).nullish(),
 });
 
@@ -99,7 +100,17 @@ export interface GreenhouseQuestion {
 /** The questions a posting's hosted form will render. */
 export interface GreenhouseQuestionSet {
   jobId: string;
+  /** The posting's public page, whose host names the board the form is served from. */
+  absoluteUrl: string | null;
   questions: GreenhouseQuestion[];
+}
+
+/** One standard control the hosted page shows that the questions API does not describe. */
+export interface GreenhouseHostedField {
+  fieldName: string;
+  label: string;
+  fieldType: QuestionFieldType;
+  required: boolean;
 }
 
 /** One control a plan can fill, flattened from the question set for Prep and the filler. */
@@ -276,6 +287,7 @@ export function parseGreenhouseQuestions(
 
   return {
     jobId: parsed.id,
+    absoluteUrl: parsed.absolute_url ?? null,
     questions: (parsed.questions ?? [])
       .map((question) => ({
         fields: (question.fields ?? [])
@@ -297,11 +309,72 @@ export function parseGreenhouseQuestions(
   };
 }
 
+const plainText = (raw: string) =>
+  raw
+    .replaceAll(/<[^>]*>/gu, " ")
+    .replaceAll(/\s+/gu, " ")
+    .replaceAll("*", "")
+    .trim();
+
+/**
+ * Reads the standard controls the hosted page adds outside the question list.
+ *
+ * The questions API describes the employer's own questions, not the candidate fields every board renders.
+ * Live Greenhouse pages always show a required location picker (`Location (City)` on the current job-boards
+ * page, a single `Location` box on older boards), and no question in the API names it. Reading it from the
+ * page keeps the plan complete, so a real form is neither submitted with it blank nor blocked as a new
+ * required field (§10.4).
+ *
+ * @param html The hosted application page, as served.
+ * @returns The location control when the page renders one; empty otherwise.
+ */
+export function greenhouseHostedFields(html: string): GreenhouseHostedField[] {
+  const fields: GreenhouseHostedField[] = [];
+
+  const controls = [
+    { fallbackLabel: "Location (City)", id: "candidate-location" },
+    { fallbackLabel: "Location", id: "location" },
+  ] as const;
+
+  for (const { fallbackLabel, id } of controls) {
+    const tag = new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`, "iu").exec(
+      html,
+    );
+
+    if (tag === null) {
+      continue;
+    }
+
+    const labelText =
+      new RegExp(`<label[^>]*for="${id}"[^>]*>([\\s\\S]*?)</label>`, "iu").exec(
+        html,
+      ) ?? new RegExp(`id="${id}-label"[^>]*>([\\s\\S]*?)<`, "iu").exec(html);
+
+    const label = plainText(labelText?.[1] ?? "") || fallbackLabel;
+
+    const isSelect =
+      /role="combobox"/iu.test(tag[0]) || tag[0].startsWith("<select");
+
+    fields.push({
+      fieldName: id,
+      fieldType: isSelect ? "select" : "text",
+      label,
+      required: /aria-required="true"|\srequired(?:\s|>|=)/iu.test(tag[0]),
+    });
+  }
+
+  return fields;
+}
+
 /**
  * Flattens a question set into one entry per fillable control, which is what Prep and the filler consume.
  *
  * Fields Overture cannot fill (an unknown control type) are dropped rather than guessed at, and a label shared
  * by an upload and a text box stays shared, so the verifier can still pair them.
+ *
+ * A question with several controls offers one answer in more than one shape: live Greenhouse renders
+ * "Resume/CV" as an upload and, behind "Enter manually", a text box. Only the first control carries the
+ * question's required flag, so the text-box alternative never blocks a form the upload already answers.
  *
  * @param set A parsed question set.
  * @returns The form questions, in board order.
@@ -312,17 +385,23 @@ export function flattenGreenhouseQuestions(
   const flattened: GreenhouseFormQuestion[] = [];
 
   for (const question of set.questions) {
+    let fillablePosition = 0;
+
     for (const field of question.fields) {
       if (field.fieldType === null) {
         continue;
       }
+
+      const required = question.required && fillablePosition === 0;
+
+      fillablePosition += 1;
 
       flattened.push({
         fieldName: field.name,
         fieldType: field.fieldType,
         label: question.label,
         options: field.values.map((value) => value.label),
-        required: question.required,
+        required,
       });
     }
   }

@@ -1,10 +1,10 @@
 import type { Page } from "playwright-core";
 
-import type { FormFetcher } from "../shared/questions.ts";
+import type { FormFetcher } from "../portal/questions.ts";
 
-import { readDomFormQuestions } from "../shared/dom-form.ts";
-import { readHtmlForm } from "../shared/html-form.ts";
-import { readFormOverHttp } from "../shared/questions.ts";
+import { readPortalFormQuestions } from "../portal/dom-form.ts";
+import { readPortalFormHtml } from "../portal/html-form.ts";
+import { readFormOverHttp } from "../portal/questions.ts";
 
 /**
  * SmartRecruiters' form reader (`docs/SPEC.md` §7.3, §8 step 2).
@@ -24,7 +24,9 @@ export const SMART_RECRUITERS_FORM_SELECTOR =
  * @returns The form read, or null when the page has no application form.
  */
 export async function readSmartRecruitersFormHtml(rawHtml: string) {
-  const read = await readHtmlForm(rawHtml, { path: "smartrecruiters_html" });
+  const read = await readPortalFormHtml(rawHtml, {
+    path: "smartrecruiters_html",
+  });
 
   return read.formLoaded ? read : null;
 }
@@ -54,5 +56,5 @@ export async function fetchSmartRecruitersForm(
  * @returns The questions, with their labels, kinds, options and required flags.
  */
 export async function readSmartRecruitersQuestions(page: Page) {
-  return await readDomFormQuestions(page, SMART_RECRUITERS_FORM_SELECTOR);
+  return await readPortalFormQuestions(page, SMART_RECRUITERS_FORM_SELECTOR);
 }

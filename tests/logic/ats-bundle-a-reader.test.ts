@@ -34,7 +34,7 @@ import {
   readWorkableFormResponse,
 } from "@overture/engine/ats/workable/reader";
 
-import type { FormFetcher } from "@overture/engine/ats/shared/questions.ts";
+import type { FormFetcher } from "@overture/engine/ats/portal/questions.ts";
 
 const FIXTURES = join(import.meta.dir, "..", "..", "fixtures");
 

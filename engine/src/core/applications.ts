@@ -160,53 +160,60 @@ function selectRow(dependencies: ApplicationDependencies, id: string) {
   return row;
 }
 
-function selectJob(dependencies: ApplicationDependencies, jobId: string) {
-  const row = dependencies.database.db
-    .select()
-    .from(jobs)
-    .where(eq(jobs.id, jobId))
-    .get();
+/**
+ * The columns a summary needs, read in one join.
+ *
+ * The old `summaryOf` fetched the job and then the company for every row, so a 100-card board cost 200 extra
+ * queries. One join keeps the payload and the order identical and makes the list route's cost flat.
+ */
+const summarySelection = {
+  id: applications.id,
+  jobId: applications.jobId,
+  state: applications.state,
+  score: applications.score,
+  needsYouReason: applications.needsYouReason,
+  stateChangedAt: applications.stateChangedAt,
+  submittedAt: applications.submittedAt,
+  approvedHash: applications.approvedHash,
+  title: jobs.title,
+  place: jobs.place,
+  ats: jobs.ats,
+  tenant: jobs.tenant,
+  applyUrl: jobs.applyUrl,
+  company: companies.name,
+};
 
-  if (row === undefined) {
-    throw new ApplicationError(
-      500,
-      "missing_job",
-      `application job ${jobId} is missing`,
-    );
-  }
-
-  return row;
+interface SummaryRow {
+  id: string;
+  jobId: string;
+  state: string;
+  score: number | null;
+  needsYouReason: string | null;
+  stateChangedAt: string;
+  submittedAt: string | null;
+  approvedHash: string | null;
+  title: string;
+  place: string | null;
+  ats: string;
+  tenant: string;
+  applyUrl: string;
+  company: string | null;
 }
 
-function companyName(
-  dependencies: ApplicationDependencies,
-  companyId: string | null,
-  fallback: string,
-): string {
-  if (companyId === null) {
-    return fallback;
-  }
-
-  const row = dependencies.database.db
-    .select()
-    .from(companies)
-    .where(eq(companies.id, companyId))
-    .get();
-
-  return row?.name ?? fallback;
+function summaryQuery(dependencies: ApplicationDependencies) {
+  return dependencies.database.db
+    .select(summarySelection)
+    .from(applications)
+    .innerJoin(jobs, eq(jobs.id, applications.jobId))
+    .leftJoin(companies, eq(companies.id, jobs.companyId));
 }
 
-function summaryOf(
-  dependencies: ApplicationDependencies,
-  row: typeof applications.$inferSelect,
-): ApplicationSummary {
-  const job = selectJob(dependencies, row.jobId);
-
-  if (!isAts(job.ats)) {
+function summaryOf(row: SummaryRow): ApplicationSummary {
+  if (!isAts(row.ats)) {
     throw new ApplicationError(
       500,
       "unsupported_ats",
-      `job ${job.id} has an unsupported ATS ${job.ats}`,
+      `job ${row.jobId} has an unsupported ATS ${row.ats}`,
     );
   }
 
@@ -218,16 +225,29 @@ function summaryOf(
   return {
     id: row.id,
     jobId: row.jobId,
-    company: companyName(dependencies, job.companyId, job.tenant),
-    title: job.title,
-    place: job.place,
-    ats: job.ats,
+    company: row.company ?? row.tenant,
+    title: row.title,
+    place: row.place,
+    ats: row.ats,
     state,
     score: row.score,
     needsYouReason: reason,
     stateChangedAt: row.stateChangedAt,
     submittedAt: row.submittedAt,
   };
+}
+
+function summaryRowById(
+  dependencies: ApplicationDependencies,
+  id: string,
+): SummaryRow {
+  const row = summaryQuery(dependencies).where(eq(applications.id, id)).get();
+
+  if (row === undefined) {
+    throw new ApplicationError(404, "not_found", `no application ${id}`);
+  }
+
+  return row;
 }
 
 function needsYouReason(value: string): ApplicationSummary["needsYouReason"] {
@@ -248,10 +268,25 @@ function needsYouReason(value: string): ApplicationSummary["needsYouReason"] {
   return parsed.success ? parsed.data : null;
 }
 
-function timeline(
+interface TimelineAndFlags {
+  timeline: TimelineEvent[];
+  flags: ApplicationFlag[];
+}
+
+/**
+ * Reads one application's timeline and prep flags in a single scan.
+ *
+ * The timeline used to read every event and the flags read the latest `prep.card` in a second query; both come
+ * from the same ordered rows, so the detail route does one query instead of two. `prep.card` carries the card's
+ * knockout flags for this application; it is not a step the user took.
+ * @param dependencies The database.
+ * @param applicationId The application.
+ * @returns The timeline without `prep.card` rows, and the latest prep flags.
+ */
+function timelineAndFlags(
   dependencies: ApplicationDependencies,
   applicationId: string,
-): TimelineEvent[] {
+): TimelineAndFlags {
   const rows = dependencies.database.db
     .select()
     .from(events)
@@ -259,32 +294,45 @@ function timeline(
     .orderBy(asc(events.id))
     .all();
 
-  // `prep.card` carries the card's knockout flags for this application; it is not a step the user took.
-  return rows
-    .filter((row) => row.kind !== "prep.card")
-    .map((row) => ({
+  const timeline: TimelineEvent[] = [];
+  let flags: ApplicationFlag[] = [];
+
+  for (const row of rows) {
+    if (row.kind === "prep.card") {
+      flags = parsePrepFlags(row.data);
+      continue;
+    }
+
+    timeline.push({
       id: String(row.id),
       at: row.at,
       kind: row.kind,
       summary: parseEventData(row.data)?.summary ?? null,
-    }));
+    });
+  }
+
+  return { timeline, flags };
 }
 
 function detailOf(
   dependencies: ApplicationDependencies,
-  row: typeof applications.$inferSelect,
+  row: SummaryRow,
 ): ApplicationDetail {
-  const job = selectJob(dependencies, row.jobId);
-  const summary = summaryOf(dependencies, row);
+  const summary = summaryOf(row);
+
+  const { timeline: timelineRows, flags } = timelineAndFlags(
+    dependencies,
+    row.id,
+  );
 
   return {
     ...summary,
-    applyUrl: job.applyUrl,
+    applyUrl: row.applyUrl,
     approvedHash: row.approvedHash,
     answers: readAnswers(dependencies, row.id),
     documents: readDocuments(dependencies, row.id),
-    timeline: timeline(dependencies, row.id),
-    flags: prepFlags(dependencies, row.id),
+    timeline: timelineRows,
+    flags,
   };
 }
 
@@ -293,33 +341,13 @@ const PrepCardEventSchema = z.object({
 });
 
 /**
- * Reads the knockout flags the prep seam recorded for one application.
- * @param dependencies The database.
- * @param applicationId The application.
+ * Reads the knockout flags a `prep.card` event recorded.
+ * @param data The event's JSON data.
  * @returns The flags, or an empty list when prep recorded none.
  */
-function prepFlags(
-  dependencies: ApplicationDependencies,
-  applicationId: string,
-): ApplicationFlag[] {
-  const row = dependencies.database.db
-    .select()
-    .from(events)
-    .where(
-      and(
-        eq(events.applicationId, applicationId),
-        eq(events.kind, "prep.card"),
-      ),
-    )
-    .orderBy(desc(events.id))
-    .get();
-
-  if (row === undefined) {
-    return [];
-  }
-
+function parsePrepFlags(data: string): ApplicationFlag[] {
   try {
-    return PrepCardEventSchema.parse(JSON.parse(row.data)).flags ?? [];
+    return PrepCardEventSchema.parse(JSON.parse(data)).flags ?? [];
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof z.ZodError) {
       return [];
@@ -476,7 +504,7 @@ function transitionWith(
     notifyNeedsYou(dependencies, id, context.needsYouReason, at);
   }
 
-  return detailOf(dependencies, selectRow(dependencies, id));
+  return detailOf(dependencies, summaryRowById(dependencies, id));
 }
 
 /**
@@ -489,30 +517,23 @@ export function createApplicationService(
 ): ApplicationService {
   const service: ApplicationService = {
     list: (state) => {
-      const rows =
+      const filtered =
         state === undefined
-          ? dependencies.database.db.select().from(applications).all()
-          : dependencies.database.db
-              .select()
-              .from(applications)
-              .where(eq(applications.state, state))
-              .all();
+          ? summaryQuery(dependencies)
+          : summaryQuery(dependencies).where(eq(applications.state, state));
 
-      const sorted =
+      const ordered =
         state === "ready"
-          ? rows.toSorted(
-              (left, right) =>
-                (right.score ?? -1) - (left.score ?? -1) ||
-                right.stateChangedAt.localeCompare(left.stateChangedAt),
+          ? filtered.orderBy(
+              desc(applications.score),
+              desc(applications.stateChangedAt),
             )
-          : rows.toSorted((left, right) =>
-              right.stateChangedAt.localeCompare(left.stateChangedAt),
-            );
+          : filtered.orderBy(desc(applications.stateChangedAt));
 
-      return sorted.map((row) => summaryOf(dependencies, row));
+      return ordered.all().map((row) => summaryOf(row));
     },
 
-    detail: (id) => detailOf(dependencies, selectRow(dependencies, id)),
+    detail: (id) => detailOf(dependencies, summaryRowById(dependencies, id)),
 
     hashAnswers: (id) => hashAnswers(readAnswers(dependencies, id)),
 
@@ -574,7 +595,7 @@ export function createApplicationService(
       selectRow(dependencies, id);
       patchAnswers(dependencies, id, edits);
 
-      return detailOf(dependencies, selectRow(dependencies, id));
+      return detailOf(dependencies, summaryRowById(dependencies, id));
     },
 
     resolveNeedsYou: (id, resolution) => {

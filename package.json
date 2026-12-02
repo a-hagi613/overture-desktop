@@ -16,6 +16,8 @@
     "dev": "bun run scripts/dev.ts",
     "tauri": "tauri",
     "server:dev": "wrangler dev --config server/wrangler.jsonc",
+    "phone:dev": "vite --config web/vite.phone.config.ts",
+    "phone:build": "find server/phone-dist -mindepth 1 -maxdepth 1 ! -name .gitkeep -exec rm -rf {} + && vite build --config web/vite.phone.config.ts",
     "admin": "bun run server/src/admin.ts",
     "fmt": "bun fmt",
     "fmt:check": "bun fmt --check",
@@ -26,7 +28,11 @@
     "test": "bun test",
     "e2e": "bun run scripts/e2e-smoke.ts",
     "verify": "bun run scripts/verify.ts",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "bundle": "bun run scripts/check-bundle-size.ts",
+    "perf": "bun run scripts/perf-benchmark.ts",
+    "perf:web": "bun run scripts/perf-web.ts",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "s1:fill-only": "bun run scripts/s1-fill-only.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.0",

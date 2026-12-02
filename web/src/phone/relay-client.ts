@@ -12,6 +12,7 @@ import {
   deriveRelayKey,
   generatePhoneKeyPair,
   openRelayEnvelope,
+  pairingCode,
   parseRelayEnvelope,
   sealRelayEnvelope,
 } from "@overture/shared/phone-crypto";
@@ -25,12 +26,24 @@ export interface PhonePairing {
   key: CryptoKey;
   phoneCounter: number;
   desktopCounter: number;
+  /**
+   * False until the user confirms the 6-digit match on the phone (`docs/SPEC.md` §13). A pairing that is not
+   * confirmed is never read from. Absent on a pairing written before the field existed, which counts as confirmed.
+   */
+  confirmed?: boolean | undefined;
+  /** The 6-digit match both screens show. Derived from public keys only, so it is safe to keep. */
+  matchCode?: string | undefined;
 }
 
 /** Where the pairing lives on the phone (IndexedDB in the app, memory in tests). */
 export interface PhoneStore {
+  /** The working pairing: the one reads go to. Only a confirmed match ever lands here. */
   read: () => Promise<PhonePairing | null>;
   write: (pairing: PhonePairing) => Promise<void>;
+  /** A new pairing awaiting the 6-digit match. It never replaces the working pairing on its own. */
+  readPending: () => Promise<PhonePairing | null>;
+  writePending: (pairing: PhonePairing) => Promise<void>;
+  clearPending: () => Promise<void>;
 }
 
 /** One socket to the server's relay, opened for a pairing. */
@@ -53,26 +66,30 @@ export type RequestOutcome =
 
 const JsonTextSchema = z.json();
 
+/** The result of pairing: the outcome, and the 6-digit match both screens show when it succeeded. */
+export type PairingResult =
+  { outcome: "paired"; code: string } | { outcome: "refused" };
+
 /**
- * Pairs the phone with the desktop from the QR text. The pairing secret is used only to derive the key and to make
- * the auth key; it is not sent.
+ * Pairs the phone with the desktop from the QR text and keeps the pairing unconfirmed until the user confirms the
+ * match. The pairing secret is used only to derive the key and to make the auth key; it is not sent.
  * @param qrText The text the QR code carries.
  * @param store Where the pairing is kept.
  * @param fetchImpl The HTTP client for the server.
- * @returns `paired`, or `refused` when the QR or the server refuses.
+ * @returns `paired` with the 6-digit match, or `refused` when the QR or the server refuses.
  */
-export async function pairFromQr(
+export async function pairFromQrWithCode(
   qrText: string,
   store: PhoneStore,
   fetchImpl: (
     url: string,
     init: { method: string; headers: Record<string, string>; body: string },
   ) => Promise<Response>,
-): Promise<"paired" | "refused"> {
+): Promise<PairingResult> {
   const parsed = parsePairingQr(qrText);
 
   if (!parsed.ok) {
-    return "refused";
+    return { outcome: "refused" };
   }
 
   const { relayId, desktopPublicKey, pairingSecret } = parsed.payload;
@@ -96,12 +113,68 @@ export async function pairFromQr(
   });
 
   if (!response.ok) {
-    return "refused";
+    return { outcome: "refused" };
   }
 
-  await store.write({ relayId, key, phoneCounter: 0, desktopCounter: 0 });
+  const code = await pairingCode(phone.publicKey, desktopPublicKey);
 
-  return "paired";
+  // The new pairing waits in its own slot: the working pairing and its reads are untouched until the match is confirmed.
+  await store.writePending({
+    relayId,
+    key,
+    phoneCounter: 0,
+    desktopCounter: 0,
+    confirmed: false,
+    matchCode: code,
+  });
+
+  return { outcome: "paired", code };
+}
+
+/**
+ * Pairs the phone and reports only the outcome; see `pairFromQrWithCode` for the match.
+ * @param qrText The text the QR code carries.
+ * @param store Where the pairing is kept.
+ * @param fetchImpl The HTTP client for the server.
+ * @returns `paired`, or `refused`.
+ */
+export async function pairFromQr(
+  qrText: string,
+  store: PhoneStore,
+  fetchImpl: (
+    url: string,
+    init: { method: string; headers: Record<string, string>; body: string },
+  ) => Promise<Response>,
+): Promise<"paired" | "refused"> {
+  const result = await pairFromQrWithCode(qrText, store, fetchImpl);
+
+  return result.outcome;
+}
+
+/**
+ * The user confirmed the 6-digit match on the phone: the pending pairing becomes the working one.
+ * @param store Where the pairings are kept.
+ * @returns True when a pending pairing was confirmed, false when there was none.
+ */
+export async function confirmPairing(store: PhoneStore): Promise<boolean> {
+  const pending = await store.readPending();
+
+  if (pending === null) {
+    return false;
+  }
+
+  await store.write({ ...pending, confirmed: true });
+  await store.clearPending();
+
+  return true;
+}
+
+/**
+ * The user said the codes differ, or changed their mind: forget the pending pairing. The working pairing stays.
+ * @param store Where the pairings are kept.
+ */
+export async function cancelPendingPairing(store: PhoneStore): Promise<void> {
+  await store.clearPending();
 }
 
 /**
@@ -150,7 +223,7 @@ async function readOnce(
 ): Promise<RequestOutcome> {
   const pairing = await deps.store.read();
 
-  if (pairing === null) {
+  if (pairing === null || pairing.confirmed === false) {
     return { kind: "unpaired" };
   }
 

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Job Application for Sample Support Engineer at Sample Company</title>
+  </head>
+  <body>
+    <main class="main job-post">
+      <form method="get" action="/embed/job_app" id="application-form" class="application--form">
+        <div class="application--questions">
+          <div class="field-wrapper">
+            <div class="text-input-wrapper">
+              <label id="first_name-label" for="first_name" class="label">First Name<span>*</span></label>
+              <input id="first_name" class="input" aria-required="true" type="text" />
+            </div>
+          </div>
+          <div class="field-wrapper">
+            <div class="text-input-wrapper">
+              <label id="email-label" for="email" class="label">Email<span>*</span></label>
+              <input id="email" class="input" aria-required="true" type="text" />
+            </div>
+          </div>
+          <div>
+            <fieldset class="phone-input">
+              <legend class="visually-hidden">Phone</legend>
+              <div class="phone-input__country">
+                <div class="select">
+                  <div class="select__container">
+                    <label id="country-label" for="country" class="label select__label"
+                      >Country<span>*</span></label
+                    >
+                    <input
+                      class="select__input"
+                      id="country"
+                      type="text"
+                      aria-labelledby="country-label"
+                      aria-required="true"
+                      role="combobox"
+                      aria-expanded="false"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div class="phone-input__number">
+                <label id="phone-label" for="phone" class="label">Phone<span>*</span></label>
+                <input id="phone" class="input" aria-required="true" type="tel" />
+              </div>
+            </fieldset>
+          </div>
+          <div class="field-wrapper">
+            <div class="select">
+              <div class="select__container">
+                <label
+                  id="candidate-location-label"
+                  for="candidate-location"
+                  class="label select__label"
+                  >Location (City)<span>*</span></label
+                >
+                <input
+                  class="select__input"
+                  id="candidate-location"
+                  type="text"
+                  aria-labelledby="candidate-location-label"
+                  aria-required="true"
+                  role="combobox"
+                  aria-expanded="false"
+                />
+              </div>
+            </div>
+          </div>
+          <div class="field-wrapper">
+            <div class="file-upload" role="group" aria-labelledby="upload-label-resume" aria-required="true">
+              <div id="upload-label-resume" class="label upload-label">Resume/CV<span>*</span></div>
+              <input id="resume" class="visually-hidden" type="file" />
+            </div>
+          </div>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

@@ -1,11 +1,11 @@
 import type { SignedPortalFormRead } from "../portal/html-form.ts";
-import type { FormFetcher } from "../shared/questions.ts";
+import type { FormFetcher } from "../portal/questions.ts";
 
 import {
   readPortalFormHtml,
   signedPortalFormRead,
 } from "../portal/html-form.ts";
-import { fetchFormPage, readFormOverHttp } from "../shared/questions.ts";
+import { fetchFormPage, readFormOverHttp } from "../portal/questions.ts";
 
 /**
  * The JazzHR HTTP reader (`docs/SPEC.md` §7.3, §8 step 2).

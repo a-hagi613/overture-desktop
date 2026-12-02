@@ -4,11 +4,11 @@ import type {
   PortalQuestion,
   SignedPortalFormRead,
 } from "../portal/html-form.ts";
-import type { FormFetcher } from "../shared/questions.ts";
+import type { FormFetcher } from "../portal/questions.ts";
 
 import { parseJsonValue } from "../greenhouse/reader.ts";
 import { signedPortalFormRead } from "../portal/html-form.ts";
-import { fetchFormPage, readFormOverHttp } from "../shared/questions.ts";
+import { fetchFormPage, readFormOverHttp } from "../portal/questions.ts";
 
 /**
  * The Jobvite HTTP reader (`docs/SPEC.md` §7.3, §8 step 2).

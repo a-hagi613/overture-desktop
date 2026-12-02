@@ -9,7 +9,10 @@ use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 use crate::SHELL_WINDOW_LABEL;
 
 /// Builds the main window. `url` and `token` are the engine origin and its bearer token; omit both for the local
-/// fallback page. Must run on the main thread.
+/// fallback page.
+///
+/// Safe to call from any thread: Tauri dispatches the build to the main thread. Call it directly rather than from a
+/// `run_on_main_thread` closure, where WebView2 creation inside the event loop deadlocks on Windows (wry issue #583).
 pub fn build_main(
     app: &AppHandle,
     url: Option<&str>,
@@ -71,14 +74,9 @@ pub fn show_fallback(app: &AppHandle, title: &str) {
         return;
     }
 
-    let handle = app.clone();
-    let title = title.to_string();
-
-    let _ = app.run_on_main_thread(move || {
-        if let Err(error) = build_main(&handle, None, None, None, true, Some(&title)) {
-            eprintln!("overture: could not show the fallback window: {error}");
-        }
-    });
+    if let Err(error) = build_main(app, None, None, None, true, Some(title)) {
+        eprintln!("overture: could not show the fallback window: {error}");
+    }
 }
 
 fn injection_script(url: &str, token: &str, server_origin: &str) -> Result<String, String> {

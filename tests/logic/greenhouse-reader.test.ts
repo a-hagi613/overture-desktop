@@ -132,6 +132,21 @@ describe("§10.4 Greenhouse hosted form metadata", () => {
     ).toEqual(["first_name"]);
   });
 
+  test("requires only the first control of a question with several fields", () => {
+    const fields = flattenGreenhouseQuestions(
+      parseGreenhouseQuestions(fixture("questions.json")),
+    );
+
+    const resume = fields
+      .filter((field) => field.label === "Resume/CV")
+      .map((field) => [field.fieldName, field.required]);
+
+    expect(resume).toEqual([
+      ["resume", true],
+      ["resume_text", false],
+    ]);
+  });
+
   test("flattens the question set into fillable form fields", () => {
     const set = parseGreenhouseQuestions(fixture("questions.json"));
     const fields = flattenGreenhouseQuestions(set);
