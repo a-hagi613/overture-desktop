@@ -479,6 +479,28 @@ async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
 }
 
 test.describe("onboarding and settings", () => {
+  test("paints the Settings heading before its heavy sections load", async ({
+    page,
+  }) => {
+    // A cold route chunk used to hold the whole screen blank. The heading is the shell; the sections that need
+    // the account, preferences, bank, mail and diagnostics may arrive after it.
+    await page.route(
+      "**/src/components/settings/preferences-section.tsx*",
+      async (route) => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 4000);
+        });
+        await route.continue();
+      },
+    );
+
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("heading", { name: "Settings", level: 1 }),
+    ).toBeVisible({ timeout: 2500 });
+  });
+
   test("a fresh user completes onboarding Steps 1–6, then changes Settings", async ({
     page,
   }) => {
@@ -599,11 +621,11 @@ test.describe("onboarding and settings", () => {
       page.getByRole("heading", { name: "Settings", level: 1 }),
     ).toBeVisible();
 
-    await page
-      .getByRole("switch", {
-        name: "Keep this computer awake while it is plugged in",
-      })
-      .click();
+    const keepAwake = page.getByRole("switch", {
+      name: "Keep this computer awake while it is plugged in",
+    });
+
+    await keepAwake.click();
     await page.getByLabel("Applications a day").fill("50");
     await page.getByTestId("settings-save").click();
 
