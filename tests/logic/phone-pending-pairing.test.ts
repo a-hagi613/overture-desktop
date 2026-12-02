@@ -74,6 +74,7 @@ function twoSlotStore(): PhoneStore & {
 async function workingPairing(relayId: string): Promise<PhonePairing> {
   const desktop = await generatePhoneKeyPair();
   const phone = await generatePhoneKeyPair();
+
   const key = await deriveRelayKey(
     phone.privateKey,
     desktop.publicKey,
