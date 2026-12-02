@@ -1,8 +1,10 @@
 name: Release
 
-# A `v*` tag builds the Windows NSIS installer and the macOS DMG (`docs/SPEC.md` §20). When the updater signing
-# secrets exist, the same run also produces signed updater artifacts and `latest.json`; without them the build is
-# unsigned and installers only (Windows "More info → Run anyway", macOS right-click → Open).
+# A `v*` tag builds the Windows NSIS installer and the macOS DMG and app bundle (`docs/SPEC.md` §20). One job creates
+# the draft release for the tag; both platform jobs upload into that same release, one at a time, so `latest.json`
+# carries both platforms. When the updater signing secrets exist, the run also produces signed updater artifacts,
+# `latest.json`, and a final check that the feed lists windows-x86_64 and darwin-aarch64 with signatures. Without the
+# secrets the build is unsigned and installers only (Windows "More info → Run anyway", macOS right-click → Open).
 
 on:
   push:
@@ -17,18 +19,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Creates the tag's draft release exactly once. Before this, each platform job made its own draft, and the assets
+  # split across two drafts.
+  draft:
+    name: create the draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - name: Find or create the draft release for the tag
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          find_release() {
+            gh api --paginate "repos/${GH_REPO}/releases" \
+              --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | tail -n 1
+          }
+          release_id="$(find_release)"
+          if [ -z "${release_id}" ]; then
+            gh release create "${RELEASE_TAG}" --repo "${GH_REPO}" --draft --verify-tag \
+              --title "Overture ${RELEASE_TAG}" \
+              --notes "Installers for Windows and macOS. When the updater signing secrets are set, this release also carries signed updater artifacts and latest.json."
+            release_id="$(find_release)"
+          fi
+          if [ -z "${release_id}" ]; then
+            echo "::error::could not find or create the draft release for ${RELEASE_TAG}"
+            exit 1
+          fi
+          echo "release_id=${release_id}" >> "$GITHUB_OUTPUT"
+
   release:
     name: release (${{ matrix.os }})
+    needs: draft
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
+    # Both platform jobs add entries to one latest.json, so their uploads run one at a time. Two at once would each
+    # read the file before the other wrote it and drop a platform.
+    concurrency:
+      group: release-assets-${{ github.ref_name }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             bundles: nsis
+          # The app bundle gives the updater Overture.app.tar.gz and its signature; the dmg is the installer.
           - os: macos-latest
-            bundles: dmg
+            bundles: app,dmg
     steps:
       - uses: actions/checkout@v7
         with:
@@ -92,8 +135,43 @@ jobs:
           tauriScript: bun run tauri
           tagName: ${{ github.ref_name }}
           releaseName: Overture ${{ github.ref_name }}
+          releaseId: ${{ needs.draft.outputs.release_id }}
           releaseBody: "Installers for Windows and macOS. When the updater signing secrets are set, this release also carries signed updater artifacts and latest.json."
-          releaseDraft: true
           prerelease: false
           includeUpdaterJson: ${{ steps.signing.outputs.signed == 'true' }}
           args: --bundles ${{ matrix.bundles }} --config shell/src-tauri/updater.signing.json
+
+  # Runs only when updater signing is on: the feed a shipped app reads must list both platforms with signatures.
+  verify-latest-json:
+    name: check latest.json lists both platforms
+    needs: release
+    if: ${{ vars.TAURI_UPDATER_PUBKEY != '' }}
+    # Read-only: this job only downloads the feed, so it does not inherit the workflow's write token scope.
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download latest.json from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release download "${RELEASE_TAG}" --repo "${GH_REPO}" --pattern latest.json --dir "${RUNNER_TEMP}/feed"
+      - name: Require a signed windows-x86_64 and darwin-aarch64 entry
+        run: |
+          set -euo pipefail
+          python3 - "${RUNNER_TEMP}/feed/latest.json" <<'PY'
+          import json
+          import sys
+
+          feed = json.load(open(sys.argv[1], encoding="utf-8"))
+          platforms = feed.get("platforms", {})
+          for key in ("windows-x86_64", "darwin-aarch64"):
+              entry = platforms.get(key)
+              if not entry or not entry.get("signature") or not entry.get("url"):
+                  sys.exit(f"latest.json has no signed {key} entry; listed: {sorted(platforms)}")
+          print("latest.json lists", sorted(platforms))
+          PY
