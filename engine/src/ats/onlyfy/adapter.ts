@@ -8,12 +8,25 @@
 import type { AtsAdapter } from "../index.ts";
 import { createPortalAdapter } from "../portal/adapter.ts";
 
-import { ONLYFY_FORM_SELECTOR } from "./reader.ts";
+import { ONLYFY_FORM_SELECTOR, onlyfyApplyUrl } from "./reader.ts";
 
-export { ONLYFY_FORM_SELECTOR, readOnlyfyFormHtml } from "./reader.ts";
+export {
+  ONLYFY_FORM_SELECTOR,
+  onlyfyApplyUrl,
+  readOnlyfyFormHtml,
+} from "./reader.ts";
 
 /** The onlyfy adapter registered in `engine/src/ats/index.ts`. */
 export const onlyfyAdapter: AtsAdapter = createPortalAdapter({
+  applyUrl: onlyfyApplyUrl,
   ats: "onlyfy",
   formSelector: ONLYFY_FORM_SELECTOR,
+  resumeShown: async (page, filename) => {
+    const text = await page
+      .locator("body")
+      .textContent()
+      .catch(() => null);
+
+    return (text ?? "").includes(filename);
+  },
 });

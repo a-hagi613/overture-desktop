@@ -64,11 +64,11 @@ export const QUESTION_RULES: readonly QuestionRule[] = [
   },
   { pattern: /\b(?:legal|full)\s+name\b|^name$/u, mapping: fact("legal_name") },
   {
-    pattern: /\b(?:first name|given name|forename|voornaam)\b/u,
+    pattern: /\b(?:first name|given name|forename|voornaam|vorname)\b/u,
     mapping: fact("legal_name"),
   },
   {
-    pattern: /\b(?:last name|family name|surname|achternaam)\b/u,
+    pattern: /\b(?:last name|family name|surname|achternaam|nachname)\b/u,
     mapping: fact("legal_name"),
   },
   {
@@ -163,7 +163,20 @@ export const QUESTION_RULES: readonly QuestionRule[] = [
       /\b(?:authoriz|authoris)(?:ed|ation)? to work\b|\b(?:right|eligible|eligibility|legally) to work\b|\b(?:work authori[sz]ation|work permit|work visa)\b|\bauthorized to work\b/u,
     mapping: fact("work_auth"),
   },
-  { pattern: /\bgender\b/u, mapping: fact("eeo_gender") },
+  {
+    pattern: /\bgender\b/u,
+    mapping: fact("eeo_gender"),
+  },
+  {
+    pattern:
+      /\b(?:gehaltsvorstellung|gehaltswunsch|bruttojahresgehalt|salary expectation|expected salary)\b/u,
+    mapping: fact("salary_expectation"),
+  },
+  {
+    pattern:
+      /\b(?:kündigungsfrist|eintrittstermin|frühestmöglichen eintritt|notice period)\b/u,
+    mapping: fact("notice_period"),
+  },
   { pattern: /\b(?:race|ethnicity)\b/u, mapping: fact("eeo_race_ethnicity") },
   { pattern: /\b(?:hispanic|latino)\b/u, mapping: fact("eeo_hispanic_latino") },
   { pattern: /\bveteran\b/u, mapping: fact("eeo_veteran") },

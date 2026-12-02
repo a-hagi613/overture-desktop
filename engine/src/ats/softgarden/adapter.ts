@@ -23,4 +23,12 @@ export const softgardenAdapter: AtsAdapter = createPortalAdapter({
   applyUrl: softgardenApplyUrl,
   ats: "softgarden",
   formSelector: SOFTGARDEN_FORM_SELECTOR,
+  resumeShown: async (page, filename) => {
+    const text = await page
+      .locator("body")
+      .textContent()
+      .catch(() => null);
+
+    return (text ?? "").includes(filename);
+  },
 });

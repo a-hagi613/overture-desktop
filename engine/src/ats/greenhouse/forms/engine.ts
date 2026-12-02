@@ -595,7 +595,13 @@ interface LiveControl {
   file: { name: string; size: number } | null;
 }
 
-const normaliseLabel = (raw: string) => norm(raw.replaceAll("*", ""));
+const normaliseLabel = (raw: string) =>
+  norm(
+    raw
+      .replaceAll("*", "")
+      .replaceAll(/\(required\)/giu, "")
+      .replace(/:\s*$/u, ""),
+  );
 
 export const isPositiveAnswer = (answer: string | null) =>
   answer !== null &&
@@ -921,11 +927,10 @@ async function menuOpened(page: Page, field: Locator) {
 
 async function openClosedComboboxes(scope: FormScope) {
   const fields = scope.root.locator("input[role='combobox']");
-  const count = await fields.count();
   const options = new Map<string, ComboboxOption[]>();
 
   const openFrom = async (index: number) => {
-    if (index >= count) {
+    if (index >= (await fields.count())) {
       return;
     }
 
@@ -1454,7 +1459,8 @@ async function readLiveForm(scope: FormScope) {
       requiredOf: (element: Element) => {
         if (
           element.getAttribute("aria-required") === "true" ||
-          element.hasAttribute("required")
+          element.hasAttribute("required") ||
+          element.closest(".form-required") !== null
         ) {
           return true;
         }
@@ -1473,6 +1479,13 @@ async function readLiveForm(scope: FormScope) {
             : root.querySelector(`label[for="${CSS.escape(id)}"]`);
 
         if (dom.starredMarker(own)) {
+          return true;
+        }
+
+        if (
+          own !== null &&
+          /(?:\(required\)|\bpflichtfeld\b)/iu.test(own.textContent)
+        ) {
           return true;
         }
 
@@ -1642,7 +1655,13 @@ async function readLiveForm(scope: FormScope) {
 
         const selected = [...element.selectedOptions];
 
-        const blank = selected.every((option) => option.value === "");
+        const blank = selected.every(
+          (option) =>
+            option.value === "" ||
+            /^(?:-|–|none|no answer|prefer not to say|keine angabe|bitte wählen|please select|select|select an option|choose an option)$/iu.test(
+              dom.textOf(option).trim(),
+            ),
+        );
 
         controls.push({
           checked: null,
