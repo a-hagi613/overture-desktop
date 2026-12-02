@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import type { ApplicationDetail, ApplicationSummary } from "@overture/shared";
 
@@ -29,6 +29,7 @@ export interface ReadyRowCard {
  * @param props.card The application, with its detail once loaded.
  * @param props.onApprove Invoked when Approve is clicked on the row.
  * @param props.onInspect Invoked when the row or Inspect is clicked.
+ * @param props.onSkip Invoked when Skip is clicked.
  * @returns The row.
  */
 export function ReadyTableRow({
@@ -36,11 +37,13 @@ export function ReadyTableRow({
   card,
   onApprove,
   onInspect,
+  onSkip,
 }: {
   active: boolean;
   card: ReadyRowCard;
   onApprove: (card: ReadyRowCard) => void;
   onInspect: (card: ReadyRowCard) => void;
+  onSkip: (card: ReadyRowCard) => void;
 }) {
   const copy = reviewCopy.ready;
   const { summary, detail, sections } = card;
@@ -114,6 +117,16 @@ export function ReadyTableRow({
         >
           <Check aria-hidden="true" size={13} />
           <span>{copy.approve}</span>
+        </Button>
+        <Button
+          onClick={() => {
+            onSkip(card);
+          }}
+          size="xs"
+          variant="ghost"
+        >
+          <X aria-hidden="true" size={13} />
+          <span>{copy.skip}</span>
         </Button>
       </div>
     </article>

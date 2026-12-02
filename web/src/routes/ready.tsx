@@ -21,6 +21,7 @@ import {
   getApplication,
   getToday,
   listApplications,
+  rejectApplication,
 } from "../lib/p7-api.ts";
 import type { ReviewAnswer } from "../lib/review-card.ts";
 import { reviewCopy } from "../lib/review-copy.ts";
@@ -30,10 +31,17 @@ import {
   useApprove,
   useEditAnswers,
   useReadyQueue,
+  useReject,
 } from "../lib/review-queries.ts";
 import { readySections } from "../lib/ready-view.ts";
 
 const copy = reviewCopy.ready;
+
+/** How long a skip waits before it is sent, so Undo can take it back (Overture uses the same window). */
+const SKIP_DELAY_MS = 5000;
+
+/** The reason the engine records for a skip from Ready. */
+const SKIP_REASON = "Skipped from Ready";
 
 function drawerCardFor(row: ReadyRowCard): ReadyDrawerCard {
   return {
@@ -62,6 +70,7 @@ export function ReadyRoute() {
   const today = useQuery({ queryKey: ["today"], queryFn: getToday });
   const approve = useApprove();
   const editAnswers = useEditAnswers();
+  const reject = useReject();
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -78,6 +87,11 @@ export function ReadyRoute() {
 
   const [draft, setDraft] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [removedIds, setRemovedIds] = useState<readonly string[]>([]);
+
+  const skipTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
 
   const summaries = ready.data ?? [];
 
@@ -90,15 +104,17 @@ export function ReadyRoute() {
 
   const labels = { coverLetter: copy.coverLetterLabel, whyUs: copy.whyUsLabel };
 
-  const rows: ReadyRowCard[] = summaries.map((summary, index) => {
-    const detail = detailQueries[index]?.data ?? null;
+  const rows: ReadyRowCard[] = summaries
+    .map((summary, index) => {
+      const detail = detailQueries[index]?.data ?? null;
 
-    return {
-      detail,
-      sections: detail === null ? null : readySections(detail, labels),
-      summary,
-    };
-  });
+      return {
+        detail,
+        sections: detail === null ? null : readySections(detail, labels),
+        summary,
+      };
+    })
+    .filter((row) => !removedIds.includes(row.summary.id));
 
   const inspectedIndex =
     inspectedId === null
@@ -139,6 +155,81 @@ export function ReadyRoute() {
       inspectRow(next);
     }
   };
+
+  // Skip hides the row at once and sends the reject after SKIP_DELAY_MS; Undo cancels the send (Overture's withdraw window).
+  const restoreRow = (id: string) => {
+    setRemovedIds((current) => current.filter((removed) => removed !== id));
+  };
+
+  const skipRow = (row: ReadyRowCard) => {
+    const { company, id } = row.summary;
+
+    const existing = skipTimers.current.get(id);
+
+    if (existing !== undefined) {
+      globalThis.clearTimeout(existing);
+    }
+
+    if (inspectedId === id) {
+      setInspectedId(null);
+    }
+
+    setRemovedIds((current) =>
+      current.includes(id) ? current : [...current, id],
+    );
+
+    const timer = globalThis.setTimeout(() => {
+      skipTimers.current.delete(id);
+
+      reject.mutate(
+        { id, reason: SKIP_REASON },
+        {
+          onError: () => {
+            restoreRow(id);
+            toast.error(copy.toast.failed);
+          },
+        },
+      );
+    }, SKIP_DELAY_MS);
+
+    skipTimers.current.set(id, timer);
+
+    toast.success(copy.toast.skippedCompany(company), {
+      action: {
+        label: copy.undo,
+        onClick: () => {
+          const pending = skipTimers.current.get(id);
+
+          if (pending !== undefined) {
+            globalThis.clearTimeout(pending);
+            skipTimers.current.delete(id);
+          }
+
+          restoreRow(id);
+        },
+      },
+    });
+  };
+
+  // Leaving the screen sends the skips still inside their Undo window, as Overture does.
+  useEffect(() => {
+    const timers = skipTimers.current;
+
+    return () => {
+      for (const [id, timer] of timers) {
+        globalThis.clearTimeout(timer);
+        void (async () => {
+          try {
+            await rejectApplication(id, SKIP_REASON);
+          } catch {
+            // The screen is gone; there is nothing to show.
+          }
+        })();
+      }
+
+      timers.clear();
+    };
+  }, []);
 
   const requestApprove = (row: ReadyRowCard) => {
     if (
@@ -289,6 +380,9 @@ export function ReadyRoute() {
     } else if (key === "e") {
       event.preventDefault();
       requestEdit(activeRow);
+    } else if (key === "s") {
+      event.preventDefault();
+      skipRow(activeRow);
     }
   };
 
@@ -390,6 +484,7 @@ export function ReadyRoute() {
           cards={rows}
           onApprove={requestApprove}
           onInspect={inspectRow}
+          onSkip={skipRow}
         />
       )}
 
@@ -426,6 +521,11 @@ export function ReadyRoute() {
               fieldId: answer.fieldId,
             });
             setDraft(answer.value);
+          }
+        }}
+        onSkip={() => {
+          if (inspectedRow !== null) {
+            skipRow(inspectedRow);
           }
         }}
         onEditFirst={() => {

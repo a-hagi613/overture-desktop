@@ -23,8 +23,7 @@ export interface ReadyDrawerCard {
 
 /**
  * The slide-over inspection drawer: the prepared answers of one Ready application, Prev and Next across the list, and
- * Approve and Edit (Overture `ready-inspect-drawer.tsx`, `0f52307d`). Skip is not here: the engine has no skip
- * endpoint yet (see the PR notes).
+ * Approve, Edit and Skip (Overture `ready-inspect-drawer.tsx`, `0f52307d`). Skip is a reject with a reason; see the PR.
  * @param props The open card, its position and the callbacks.
  * @param props.card The card to show, or null when the drawer is closed.
  * @param props.count How many Ready applications there are.
@@ -41,6 +40,7 @@ export interface ReadyDrawerCard {
  * @param props.onNext Invoked for the next card.
  * @param props.onPrev Invoked for the previous card.
  * @param props.onSave Invoked to save an edited answer.
+ * @param props.onSkip Invoked when Skip is pressed.
  * @param props.onToggle Invoked by the saved-answers overflow toggle.
  * @param props.saving Whether a save is in flight.
  * @returns The drawer.
@@ -61,6 +61,7 @@ export function ReadyInspectDrawer(props: {
   onNext: () => void;
   onPrev: () => void;
   onSave: (answer: ReviewAnswer) => void;
+  onSkip: () => void;
   onToggle: () => void;
   saving: boolean;
 }) {
@@ -153,6 +154,10 @@ export function ReadyInspectDrawer(props: {
         <Button onClick={props.onEditFirst} size="sm" variant="secondary">
           <Pencil aria-hidden="true" size={14} />
           <span>{copy.edit}</span>
+        </Button>
+        <Button onClick={props.onSkip} size="sm" variant="outline">
+          <X aria-hidden="true" size={14} />
+          <span>{copy.skip}</span>
         </Button>
       </div>
     );

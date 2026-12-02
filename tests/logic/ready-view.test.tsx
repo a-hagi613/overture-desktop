@@ -187,7 +187,7 @@ function approveButton(markup: string) {
 }
 
 describe("ReadyTableRow", () => {
-  test("disables Approve until the detail has loaded, and never offers Skip", () => {
+  test("disables Approve until the detail has loaded, and still offers Skip", () => {
     const summary = detail();
 
     const loading = renderToStaticMarkup(
@@ -196,11 +196,12 @@ describe("ReadyTableRow", () => {
         card={{ detail: null, sections: null, summary }}
         onApprove={() => undefined}
         onInspect={() => undefined}
+        onSkip={() => undefined}
       />,
     );
 
     expect(approveButton(loading)).toContain(' disabled=""');
-    expect(loading).not.toContain("Skip");
+    expect(loading).toContain("Skip");
   });
 
   test("enables Approve once the detail is loaded with every required answer filled", () => {
@@ -221,6 +222,7 @@ describe("ReadyTableRow", () => {
         }}
         onApprove={() => undefined}
         onInspect={() => undefined}
+        onSkip={() => undefined}
       />,
     );
 

@@ -13,7 +13,7 @@ import type { EngineHandle } from "./m1-engine.ts";
 /**
  * The Ready screen in a real browser against a seeded engine (Overture's approval table, `docs/SPEC.md` §2, §9).
  * Every row shows a real card; Approve asks first and then goes through the engine's approve endpoint; nothing is
- * submitted to an application site. Skip is not offered: the engine has no skip endpoint yet.
+ * submitted to an application site. Skip sends the engine's reject after a short Undo window.
  */
 
 const REPO = join(import.meta.dirname, "..", "..");
@@ -175,7 +175,7 @@ async function approvableCard(
   return card;
 }
 
-test("every Ready row gates Approve on its own answers, and offers no Skip", async ({
+test("every Ready row gates Approve on its own answers and offers Skip", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -189,7 +189,9 @@ test("every Ready row gates Approve on its own answers, and offers no Skip", asy
   await openApp(page);
   await page.goto("/ready");
 
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Ready");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Approval Queue",
+  );
   await expect(page.locator("article")).toHaveCount(ready.length);
 
   const readySeeds = seed.cards.filter((candidate) =>
@@ -212,7 +214,9 @@ test("every Ready row gates Approve on its own answers, and offers no Skip", asy
     }),
   );
 
-  await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(
+    ready.length,
+  );
 });
 
 test("Inspect opens the real cover letter and prepared answers", async ({
@@ -301,4 +305,56 @@ test("Cancelling the confirmation sends nothing", async ({ page }) => {
   expect(
     states.find((entry) => entry.id === card.applicationId)?.state,
   ).not.toBe("approved");
+});
+
+test("Skip hides the card, Undo keeps it, and a skip that stands is rejected", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+
+  const seed = runningSeed();
+
+  const ready = (await readyStates()).filter(
+    (entry) => entry.state === "ready",
+  );
+
+  const card = seed.cards.find(
+    (candidate) =>
+      !usedCards.includes(candidate.applicationId) &&
+      ready.some((entry) => entry.id === candidate.applicationId),
+  );
+
+  if (card === undefined) {
+    throw new Error("no ready card is left to skip");
+  }
+
+  usedCards.push(card.applicationId);
+
+  await openApp(page);
+  await page.goto("/ready");
+
+  await expect(rowFor(page, card.title)).toHaveCount(1);
+  const countBefore = await page.locator("article").count();
+
+  await rowFor(page, card.title).getByRole("button", { name: "Skip" }).click();
+
+  await expect(page.locator("article")).toHaveCount(countBefore - 1);
+  await expect(page.getByText(`Skipped ${card.company}.`)).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  await expect(rowFor(page, card.title)).toHaveCount(1);
+
+  await rowFor(page, card.title).getByRole("button", { name: "Skip" }).click();
+
+  await expect
+    .poll(
+      async () =>
+        (await readyStates()).find((entry) => entry.id === card.applicationId)
+          ?.state,
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe("rejected");
 });

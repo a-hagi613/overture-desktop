@@ -103,8 +103,8 @@ export function RootLayout() {
   }, []);
 
   const wide = desktop && !railCollapsed;
-  // The board has six lanes (`docs/SPEC.md` §9); it takes the whole width, the reading screens stay a column.
-  const board = pathname.startsWith("/board");
+  // The board has six lanes and Ready is a table (`docs/SPEC.md` §9); both take the whole width, the reading screens stay a column.
+  const board = pathname.startsWith("/board") || pathname.startsWith("/ready");
 
   const handleExpand = () => {
     if (desktop) {

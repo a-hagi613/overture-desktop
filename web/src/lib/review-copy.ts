@@ -54,8 +54,8 @@ export const reviewCopy = {
     restCount: (count: number) => `(${String(count)})`,
   },
   ready: {
-    titlePlain: "Ready",
-    titleItalic: "to send",
+    titlePlain: "Approval",
+    titleItalic: "Queue",
     lead: "Overture filled these in. Nothing is sent until you approve it.",
     queueAria: "Applications ready to send",
     summaryAria: "Ready summary",
@@ -68,7 +68,7 @@ export const reviewCopy = {
     sentToday: (sent: number, cap: number) =>
       `${String(sent)} of ${String(cap)} sent today`,
     scheduledCount: (count: number) => `${String(count)} scheduled`,
-    shortcuts: "A approve · E edit · ← → step",
+    shortcuts: "A approve · E edit · S skip",
     matchPercent: (score: number) => `${String(score)}% match`,
     table: {
       applicationCol: "Application",
@@ -83,6 +83,8 @@ export const reviewCopy = {
     },
     showMore: (remaining: number) => `Show more (${String(remaining)} more)`,
     showLess: "Show less",
+    skip: "Skip",
+    undo: "Undo",
     newProseBadge: "Newly written",
     savedOnlyBadge: "Saved answers only",
     noPlan: "The plan is not ready to show yet.",
@@ -128,6 +130,7 @@ export const reviewCopy = {
       "Could not refresh Ready. The cards below may be out of date.",
     toast: {
       sentTo: (company: string) => `Approved ${company}. Queued to send.`,
+      skippedCompany: (company: string) => `Skipped ${company}.`,
       planChanged:
         "The answers changed. The card reloaded; review it and press Send again.",
       saved: "Answer saved.",

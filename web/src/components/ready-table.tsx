@@ -12,6 +12,7 @@ import { dsEyebrow, dsMono } from "./ui/ds.ts";
  * @param props.cards The Ready applications, in the engine's order.
  * @param props.onApprove Invoked when Approve is clicked on a row.
  * @param props.onInspect Invoked when a row is inspected.
+ * @param props.onSkip Invoked when Skip is clicked on a row.
  * @returns The table.
  */
 export function ReadyTable({
@@ -19,11 +20,13 @@ export function ReadyTable({
   cards,
   onApprove,
   onInspect,
+  onSkip,
 }: {
   activeId: string | null;
   cards: readonly ReadyRowCard[];
   onApprove: (card: ReadyRowCard) => void;
   onInspect: (card: ReadyRowCard) => void;
+  onSkip: (card: ReadyRowCard) => void;
 }) {
   const copy = reviewCopy.ready;
 
@@ -46,7 +49,7 @@ export function ReadyTable({
 
       <div className="relative min-h-0 flex-1">
         <div
-          className="divide-y divide-border lg:overflow-y-auto"
+          className="divide-y divide-border lg:absolute lg:inset-0 lg:overflow-y-auto"
           data-scroll-region
         >
           {cards.map((card) => (
@@ -56,6 +59,7 @@ export function ReadyTable({
               key={card.summary.id}
               onApprove={onApprove}
               onInspect={onInspect}
+              onSkip={onSkip}
             />
           ))}
         </div>
