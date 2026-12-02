@@ -4,13 +4,62 @@
  * never sees the device token except through its token source, and nothing here logs a token or a payload.
  */
 
-import type { LocalAnswer, RelayPairing } from "./relay-client.ts";
+import { createRequire } from "node:module";
+
+import { z } from "zod";
+
+import type { LocalAnswer, RelayPairing, RelaySocket } from "./relay-client.ts";
+
+/**
+ * The part of the `ws` client the relay uses. `ws` ships no types and the relay adds no type package, so this is the
+ * contract the relay relies on; the constructor is checked at load time, before any socket is made.
+ */
+interface WsSocket {
+  send: (data: string) => void;
+  close: () => void;
+  on: (
+    event: "message",
+    listener: (data: Buffer, isBinary: boolean) => void,
+  ) => void;
+}
+
+interface WsSocketEvents {
+  on: (event: "close" | "error", listener: () => void) => void;
+}
+
+type WsConstructor = new (
+  address: string,
+  options: { headers: Record<string, string> },
+) => WsSocket & WsSocketEvents;
+
+const WsConstructorSchema = z.custom<WsConstructor>(
+  (value) => Object.prototype.toString.call(value) === "[object Function]",
+);
+
+// createRequire is the only way to load the untyped CommonJS client from an ES module; the zod check above and below
+// it is what makes the value trustworthy before any socket is opened.
+const WsClient = WsConstructorSchema.parse(
+  createRequire(import.meta.url)("ws"),
+);
 
 /** The engine's own HTTP call, injectable for tests. */
 export type LocalFetch = (
   url: string,
   init: { method: string; headers: Record<string, string> },
 ) => Promise<Response>;
+
+/**
+ * The engine's own loopback call, the one the local answer makes.
+ * @param url The loopback URL.
+ * @param init The method and headers.
+ * @returns The response.
+ */
+export async function engineLoopbackFetch(
+  url: string,
+  init: { method: string; headers: Record<string, string> },
+): Promise<Response> {
+  return await fetch(url, init);
+}
 
 /**
  * Answers an allowed relay request by calling the engine's own loopback server with the shell's API token. The relay
@@ -32,6 +81,44 @@ export function localAnswerer(
     });
 
     return { status: response.status, body: await response.text() };
+  };
+}
+
+/**
+ * Wraps a `ws` client as the relay's socket. Binary frames are dropped; only text envelopes are passed on. A socket
+ * error counts as a close, so the supervisor reconnects instead of the process crashing on an unhandled error.
+ * @param url The relay URL, with the role and relay id. It never carries the token.
+ * @param headers The headers, including the device token as a bearer.
+ * @returns The socket the relay client drives.
+ */
+export function openDesktopSocket(
+  url: string,
+  headers: Record<string, string>,
+): RelaySocket {
+  const socket = new WsClient(url, { headers });
+
+  return {
+    send: (text: string) => {
+      socket.send(text);
+    },
+    close: () => {
+      socket.close();
+    },
+    onMessage: (handler: (text: string) => void) => {
+      socket.on("message", (data, isBinary) => {
+        if (!isBinary) {
+          handler(data.toString());
+        }
+      });
+    },
+    onClose: (handler: () => void) => {
+      socket.on("close", () => {
+        handler();
+      });
+      socket.on("error", () => {
+        handler();
+      });
+    },
   };
 }
 
