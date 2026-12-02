@@ -230,6 +230,26 @@ function fakeAi(scores: readonly number[]): FakeAi {
     message: async (request: AiCallRequest) => {
       await Promise.resolve(request);
 
+      if (request.purpose === "prep_score") {
+        const reply = SCORE_REPLIES[scoreIndex] ?? SCORE_REPLIES[0];
+
+        scoreIndex += 1;
+
+        return {
+          text: JSON.stringify({
+            blockers: [],
+            reasons: [
+              "The posting asks for Go and Postgres, which your last role used.",
+              "The team and mentoring scope matches your last two years.",
+            ],
+            ...reply,
+          }),
+          tokensIn: 10,
+          tokensOut: 10,
+          model: "claude-haiku-5-5",
+        };
+      }
+
       return {
         text: writingReply,
         tokensIn: 10,
