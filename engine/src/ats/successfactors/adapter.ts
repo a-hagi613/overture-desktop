@@ -9,6 +9,9 @@ import type {
 
 import { detectCaptcha } from "../greenhouse/captcha.ts";
 import { fillFamilyForm, verifyFamilyForm } from "../family-form.ts";
+import { SUCCESSFACTORS_FORM_SELECTOR } from "./reader.ts";
+
+export { SUCCESSFACTORS_FORM_SELECTOR } from "./reader.ts";
 
 /**
  * The SuccessFactors filler and verifier, on the driver-agnostic `Page` (`docs/SPEC.md` §10.2–§10.5).
@@ -19,15 +22,9 @@ import { fillFamilyForm, verifyFamilyForm } from "../family-form.ts";
  * adapter only writes the approved answers into the form the executor opened and never clicks Submit (§2.8).
  *
  * The fill and verify work is shared with Workday in `../family-form.ts`; this file owns what is
- * SuccessFactors' alone: the form selector and the confirmation signal.
+ * SuccessFactors' alone: the confirmation signal. The form selector lives in `./reader.ts`, which uses it for
+ * both the browser read and the session-wall check.
  */
-
-/**
- * The one application form a SuccessFactors career site renders. Career Site Builder marks the form it posts
- * with `data-careersite-form="application"`; a page with a second such form fails closed in `openForm`.
- */
-export const SUCCESSFACTORS_FORM_SELECTOR =
-  'form[data-careersite-form="application"]';
 
 const SUCCESSFACTORS_FORM = { formSelector: SUCCESSFACTORS_FORM_SELECTOR };
 

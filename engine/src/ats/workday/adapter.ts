@@ -16,6 +16,9 @@ import {
   formFieldIdFor,
   verifyFamilyForm,
 } from "../family-form.ts";
+import { WORKDAY_FORM_SELECTOR } from "./reader.ts";
+
+export { WORKDAY_FORM_SELECTOR } from "./reader.ts";
 
 /**
  * The Workday filler and verifier, on the driver-agnostic `Page` (`docs/SPEC.md` §10.2–§10.5).
@@ -27,15 +30,9 @@ import {
  * and never clicks Submit (§2.8).
  *
  * The fill and verify work is shared with SuccessFactors in `../family-form.ts`; this file owns what is
- * Workday's alone: the step selector, the automation-id field lookup and the confirmation signal.
+ * Workday's alone: the automation-id field lookup and the confirmation signal. The step selector lives in
+ * `./reader.ts`, which uses it for both the browser read and the session-wall check.
  */
-
-/**
- * The one container a filled Workday application step lives in. Every step page of a tenant's flow carries
- * this automation id, so a page with a second container fails closed in `openForm` instead of mixing two
- * steps' answers.
- */
-export const WORKDAY_FORM_SELECTOR = '[data-automation-id="applyFlowPage"]';
 
 /**
  * Escapes a value for use inside a quoted selector, the way the form engine does.

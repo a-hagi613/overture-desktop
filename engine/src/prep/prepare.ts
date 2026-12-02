@@ -93,7 +93,11 @@ export interface PrepareInput {
 /** What preparation produced for one job. */
 export interface PreparedCard {
   jobId: string;
-  outcome: "ready" | "needs_you" | "closed";
+  /**
+   * `skipped` when the family's form needs a tenant session that does not exist yet: prep stopped without a card
+   * and the application stays `discovered` (issue #156). Every other outcome builds a card.
+   */
+  outcome: "ready" | "needs_you" | "closed" | "skipped";
   needsYouReason: NeedsYouReason | null;
   /** Every field with its value, source, flags and the reason it is blank. */
   fields: PlannedField[];
@@ -319,6 +323,14 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
     tenant: job.tenant,
     url: job.applyUrl,
   });
+
+  // A tenant-session wall is not a prep error: nothing has been approved, so prep creates no account and leaves
+  // the job alone (§8 step 2; issue #156). The caller keeps the application `discovered` and records the reason.
+  if (read.kind === "sign_in_required") {
+    timeline.push(`sign-in required: ${read.detail}`);
+
+    return unansweredCard(job.id, "skipped", null, read.detail);
+  }
 
   const readProblem = readStep(read, timeline);
 

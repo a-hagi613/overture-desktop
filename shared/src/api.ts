@@ -395,6 +395,10 @@ export const DiagnosticsHealthSchema = z.object({
     z.number().int().nonnegative(),
   ),
   captchasByAts: z.partialRecord(z.string(), z.number().int().nonnegative()),
+  /** Families whose form asked for a tenant session, so prep stopped without a card (issue #156). */
+  signInRequiredByAts: z
+    .partialRecord(z.string(), z.number().int().nonnegative())
+    .optional(),
   startedAt: z.string().min(1),
   lastFreehirePollAt: z.string().min(1).nullable(),
 });

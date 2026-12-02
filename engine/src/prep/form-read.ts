@@ -312,6 +312,7 @@ export type CachedFormRead =
       signature: string;
       cached: boolean;
     }
+  | { kind: "sign_in_required"; detail: string }
   | { kind: "unavailable"; detail: string };
 
 /**

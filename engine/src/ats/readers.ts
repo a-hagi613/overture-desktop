@@ -3,10 +3,11 @@
  *
  * Greenhouse answers by board token and posting id, so its reader already ships. Every other family serves its
  * form either at the employer's posting URL or behind its own JSON API, so this module turns each family's read
- * into the `FormReader` prep calls. Rippling and Gem render the form with JavaScript, so their read needs the
- * apply browser; until a browser read is supplied they are not offered to prep and their jobs stay `discovered`
- * (§7.3). Workday and SuccessFactors build the form after an account step, so they stay out of this registry and
- * their jobs stay `discovered` until the submit flow that owns that session (P13) supplies a browser read.
+ * into the `FormReader` prep calls. Rippling and Gem render the form with JavaScript, and Workday and
+ * SuccessFactors serve it only inside the tenant's candidate session, so those four need the apply browser; until
+ * a browser read is supplied they are not offered to prep and their jobs stay `discovered` (§7.3). A supplied
+ * browser read that lands on a tenant session wall returns `sign_in_required`, so prep stops without a card and
+ * without creating an account (issue #156).
  *
  * The readers are read-only: they fetch and parse a form, never fill or submit one (§2 rule 8).
  */
@@ -59,9 +60,28 @@ import {
   fetchZohoRecruitForm,
   zohoRecruitApplyFormUrl,
 } from "./zoho-recruit/reader.ts";
+import {
+  readWorkdayBrowserForm,
+  WORKDAY_FORM_NEEDS_SIGN_IN,
+} from "./workday/reader.ts";
+import {
+  readSuccessFactorsBrowserForm,
+  SUCCESSFACTORS_FORM_NEEDS_SIGN_IN,
+} from "./successfactors/reader.ts";
 
-/** The two boards whose form exists only after JavaScript runs, so only a browser read can see it. */
-const BROWSER_FAMILIES: ReadonlySet<Ats> = new Set<Ats>(["rippling", "gem"]);
+/**
+ * The four families whose form only the apply browser can see (`§7.3`, §8 step 2).
+ *
+ * Rippling and Gem render it with JavaScript; Workday and SuccessFactors serve it only inside the tenant's
+ * candidate session. Until a browser read is supplied none of them is offered to prep, so their jobs stay
+ * `discovered` (§7.3).
+ */
+const BROWSER_FAMILIES: ReadonlySet<Ats> = new Set<Ats>([
+  "rippling",
+  "gem",
+  "workday",
+  "successfactors",
+]);
 
 /**
  * The apply browser's read for a board whose first response carries no form (`§8` step 2).
@@ -77,14 +97,14 @@ export interface BrowserFormReader {
  * Builds the browser read over one page opener.
  *
  * @param openPage Opens one page at the given URL (the apply browser's `open`).
- * @returns A read-only reader for the client-rendered boards.
+ * @returns A read-only reader for the client-rendered and session-gated boards.
  */
 export function createBrowserFormReader(
   openPage: (url: string) => Promise<Page>,
 ): BrowserFormReader {
   return {
     read: async ({ ats, url }) => {
-      if (ats !== "rippling" && ats !== "gem") {
+      if (!BROWSER_FAMILIES.has(ats)) {
         return {
           detail: `the browser read has no ${ats} form`,
           kind: "unavailable",
@@ -104,6 +124,16 @@ export function createBrowserFormReader(
           detail: `the ${ats} apply page could not be opened`,
           kind: "unavailable",
         };
+      }
+
+      // Workday and SuccessFactors own the session-wall check, because their read has to tell a form apart
+      // from the tenant asking for an account (§8 step 2; issue #156).
+      if (ats === "workday") {
+        return await readWorkdayBrowserForm(page);
+      }
+
+      if (ats === "successfactors") {
+        return await readSuccessFactorsBrowserForm(page);
       }
 
       const questions =
@@ -585,6 +615,20 @@ export function createEngineFormReaders(
 
       if (ats === "gem") {
         return GEM_HTTP_READ;
+      }
+
+      if (ats === "workday") {
+        return {
+          detail: WORKDAY_FORM_NEEDS_SIGN_IN,
+          kind: "unavailable",
+        };
+      }
+
+      if (ats === "successfactors") {
+        return {
+          detail: SUCCESSFACTORS_FORM_NEEDS_SIGN_IN,
+          kind: "unavailable",
+        };
       }
 
       return {

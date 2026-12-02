@@ -24,6 +24,8 @@ export interface HealthSnapshot {
   jobsDropped: number;
   dropsByReason: Readonly<Record<DropReason, number>>;
   captchasByAts: Readonly<Record<string, number>>;
+  /** Families whose form asked for a tenant session, so prep stopped without a card (issue #156). */
+  signInRequiredByAts: Readonly<Record<string, number>>;
   startedAt: string;
   lastFreehirePollAt: string | null;
 }
@@ -33,6 +35,8 @@ export interface HealthService {
   recordPoll: (result: SourcePollResult, at: Date) => void;
   recordDrop: (reason: DropReason) => void;
   recordCaptcha: (ats: Ats) => void;
+  /** One job a session-gated family left `discovered` because its form exists only inside a tenant session. */
+  recordSignInRequired: (ats: Ats) => void;
   snapshot: () => HealthSnapshot;
   /** Builds the exact `GET /api/v1/health` body. */
   response: (database: Database) => HealthResponse;
@@ -77,6 +81,7 @@ export function createHealthService(options: {
   };
 
   const captchasByAts: Record<string, number> = {};
+  const signInRequiredByAts: Record<string, number> = {};
   const startedAt = options.clock.now().toISOString();
   let jobsFound = 0;
   let jobsDropped = 0;
@@ -95,11 +100,15 @@ export function createHealthService(options: {
     recordCaptcha: (ats) => {
       captchasByAts[ats] = (captchasByAts[ats] ?? 0) + 1;
     },
+    recordSignInRequired: (ats) => {
+      signInRequiredByAts[ats] = (signInRequiredByAts[ats] ?? 0) + 1;
+    },
     snapshot: () => ({
       jobsFound,
       jobsDropped,
       dropsByReason: { ...dropsByReason },
       captchasByAts: { ...captchasByAts },
+      signInRequiredByAts: { ...signInRequiredByAts },
       startedAt,
       lastFreehirePollAt,
     }),

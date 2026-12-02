@@ -26,6 +26,9 @@ const FIELD_TYPES: readonly (readonly [string, QuestionFieldType])[] = [
   ["file", "file"],
 ];
 
+/** How long a client-rendered board may take to show its form before the read gives up (`§8` step 2). */
+export const RENDERED_FORM_APPEAR_MS = 15_000;
+
 /** How a board marks one field when its controls carry no name or id. */
 export interface PortalDomFieldBox {
   /** The wrapper around one field and its label. */

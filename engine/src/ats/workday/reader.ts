@@ -13,10 +13,18 @@
 
 import { z } from "zod";
 
+import type { Page } from "playwright-core";
+
 import type { FormRead, FormReader } from "../../prep/form.ts";
+
 import { parseJsonValue } from "../greenhouse/reader.ts";
 import type { JsonValue } from "../greenhouse/reader.ts";
 import { pinnedFetchText } from "../pinned-fetch.ts";
+import {
+  readPortalFormQuestions,
+  RENDERED_FORM_APPEAR_MS,
+} from "../portal/dom-form.ts";
+import { portalQuestionsRead } from "../portal/reader.ts";
 import { workdayCxsJobUrl, workdayCxsJobsUrl } from "./url.ts";
 import type { WorkdayBoard, WorkdayPostingRef } from "./url.ts";
 
@@ -227,6 +235,89 @@ export async function fetchWorkdayJob(
 /** The reason the CXS payload cannot stand in for the live form, in one line for Health. */
 export const WORKDAY_FORM_NEEDS_SIGN_IN =
   "the Workday CXS payload carries the posting, not the application form, which Workday renders after the candidate signs in";
+
+/**
+ * The one container a Workday application step lives in. Kept beside the read so a tenant's session wall and the
+ * filled step are recognised from the same selector.
+ */
+export const WORKDAY_FORM_SELECTOR = '[data-automation-id="applyFlowPage"]';
+
+/** The create-account step Workday's own account flow uses; its presence means the form is behind a session. */
+const WORKDAY_SESSION_MARKERS = '[data-automation-id="createAccountPage"]';
+
+/** URL paths a tenant's sign-in or create-account step uses. */
+const WORKDAY_SESSION_PATH = /\/(?:login|register|signin|createaccount)\/?$/iu;
+
+/**
+ * Whether the page is the tenant's sign-in or create-account step rather than an application step.
+ *
+ * @param page The page the driver opened.
+ * @returns True when Workday is asking the candidate for a session.
+ */
+async function isWorkdaySessionPage(page: Page): Promise<boolean> {
+  try {
+    if (WORKDAY_SESSION_PATH.test(new URL(page.url()).pathname)) {
+      return true;
+    }
+  } catch {
+    // about:blank or an opaque URL cannot be a tenant step; the markers still decide.
+  }
+
+  return (await page.locator(WORKDAY_SESSION_MARKERS).count()) > 0;
+}
+
+/** The reason prep stops at a tenant's session wall, in one line for the timeline. */
+export const WORKDAY_FORM_NEEDS_SESSION =
+  "the Workday tenant serves the application step only inside the candidate's session";
+
+/**
+ * Reads Workday's rendered application step in the apply browser (`§8` step 2), or stops at the session wall.
+ *
+ * Workday builds the form after the tenant's account step, so a page without the apply step is the tenant asking
+ * for a session. Prep never creates that account here: it reports `sign_in_required` and leaves the job alone
+ * (issue #156). A step that is present but carries no labelled control fails closed instead of becoming an empty
+ * form.
+ *
+ * @param page The page the driver opened at the posting's apply URL.
+ * @returns The step's questions, or the reason it cannot be read without a session.
+ */
+export async function readWorkdayBrowserForm(page: Page): Promise<FormRead> {
+  // A tenant renders each step client-side, so give it the same bounded wait as any rendered form before
+  // deciding that the page is the session wall rather than the step.
+  await page
+    .locator(WORKDAY_FORM_SELECTOR)
+    .first()
+    .waitFor({ state: "visible", timeout: RENDERED_FORM_APPEAR_MS })
+    .catch(() => undefined);
+
+  const forms = page.locator(WORKDAY_FORM_SELECTOR);
+  const count = await forms.count();
+
+  if (count > 1) {
+    return {
+      detail: "the Workday page carried more than one application step",
+      kind: "unavailable",
+    };
+  }
+
+  if (count === 0) {
+    return {
+      detail: (await isWorkdaySessionPage(page))
+        ? "the Workday tenant asks the candidate to sign in before it shows the application step"
+        : WORKDAY_FORM_NEEDS_SESSION,
+      kind: "sign_in_required",
+    };
+  }
+
+  const questions = await readPortalFormQuestions(page, WORKDAY_FORM_SELECTOR);
+
+  return questions.length === 0
+    ? {
+        detail: "the Workday application step carried no labelled control",
+        kind: "unavailable",
+      }
+    : portalQuestionsRead(questions, "browser");
+}
 
 /**
  * The Workday form reader.

@@ -12,8 +12,16 @@
 
 import { z } from "zod";
 
+import type { Page } from "playwright-core";
+
 import type { FormRead, FormReader } from "../../prep/form.ts";
+
 import { pinnedFetchText } from "../pinned-fetch.ts";
+import {
+  readPortalFormQuestions,
+  RENDERED_FORM_APPEAR_MS,
+} from "../portal/dom-form.ts";
+import { portalQuestionsRead } from "../portal/reader.ts";
 
 /** One posting, read from its JSON-LD block. */
 export interface SuccessFactorsJob {
@@ -218,6 +226,95 @@ export async function fetchSuccessFactorsJob(
 /** The reason the posting page cannot stand in for the live form, in one line for Health. */
 export const SUCCESSFACTORS_FORM_NEEDS_SIGN_IN =
   "the SuccessFactors posting page carries the job, not the application form, which the tenant renders after the candidate registers";
+
+/**
+ * The one application form a SuccessFactors career site renders. Career Site Builder marks the form it posts
+ * with `data-careersite-form="application"`; a page with a second such form fails closed.
+ */
+export const SUCCESSFACTORS_FORM_SELECTOR =
+  'form[data-careersite-form="application"]';
+
+/** The register form Career Site Builder renders before the application; its presence means a session is needed. */
+const SUCCESSFACTORS_SESSION_MARKERS = 'form[data-careersite-form="register"]';
+
+/** URL paths a career site's register or sign-in step uses. */
+const SUCCESSFACTORS_SESSION_PATH = /\/(?:login|register|signin)\/?$/iu;
+
+/**
+ * Whether the page is the tenant's register or sign-in step rather than the application form.
+ *
+ * @param page The page the driver opened.
+ * @returns True when the career site is asking the candidate for a session.
+ */
+async function isSuccessFactorsSessionPage(page: Page): Promise<boolean> {
+  try {
+    if (SUCCESSFACTORS_SESSION_PATH.test(new URL(page.url()).pathname)) {
+      return true;
+    }
+  } catch {
+    // about:blank or an opaque URL cannot be a tenant step; the markers still decide.
+  }
+
+  return (await page.locator(SUCCESSFACTORS_SESSION_MARKERS).count()) > 0;
+}
+
+/** The reason prep stops at a tenant's session wall, in one line for the timeline. */
+export const SUCCESSFACTORS_FORM_NEEDS_SESSION =
+  "the SuccessFactors tenant serves the application form only inside the candidate's session";
+
+/**
+ * Reads SuccessFactors' rendered application form in the apply browser (`§8` step 2), or stops at the session wall.
+ *
+ * The form exists only after the tenant's registration step, so a page without it is the tenant asking for a
+ * session. Prep never creates that account here: it reports `sign_in_required` and leaves the job alone (issue
+ * #156). A form that is present but carries no labelled control fails closed instead of becoming an empty form.
+ *
+ * @param page The page the driver opened at the posting's apply URL.
+ * @returns The form's questions, or the reason it cannot be read without a session.
+ */
+export async function readSuccessFactorsBrowserForm(
+  page: Page,
+): Promise<FormRead> {
+  // A career site renders the form client-side, so give it the same bounded wait as any rendered form before
+  // deciding that the page is the session wall rather than the form.
+  await page
+    .locator(SUCCESSFACTORS_FORM_SELECTOR)
+    .first()
+    .waitFor({ state: "visible", timeout: RENDERED_FORM_APPEAR_MS })
+    .catch(() => undefined);
+
+  const forms = page.locator(SUCCESSFACTORS_FORM_SELECTOR);
+  const count = await forms.count();
+
+  if (count > 1) {
+    return {
+      detail: "the SuccessFactors page carried more than one application form",
+      kind: "unavailable",
+    };
+  }
+
+  if (count === 0) {
+    return {
+      detail: (await isSuccessFactorsSessionPage(page))
+        ? "the SuccessFactors tenant asks the candidate to sign in before it shows the application form"
+        : SUCCESSFACTORS_FORM_NEEDS_SESSION,
+      kind: "sign_in_required",
+    };
+  }
+
+  const questions = await readPortalFormQuestions(
+    page,
+    SUCCESSFACTORS_FORM_SELECTOR,
+  );
+
+  return questions.length === 0
+    ? {
+        detail:
+          "the SuccessFactors application form carried no labelled control",
+        kind: "unavailable",
+      }
+    : portalQuestionsRead(questions, "browser");
+}
 
 /**
  * The SuccessFactors form reader.
