@@ -34,7 +34,8 @@ shell/
 
 ## Build and test
 
-Windows and macOS only. The devbox has no Rust toolchain; GitHub Actions builds and smoke-tests both installers.
+Windows and macOS ship. GitHub Actions builds and smoke-tests both installers; the devbox runs a Linux debug build
+under a virtual display for the same shell contract (`docs/SPEC.md` §20).
 
 ```sh
 bun install
@@ -45,6 +46,31 @@ bun run scripts/packaged-smoke.ts  # after a build: launches the app with --smok
 ```
 
 `bun run tauri` resolves the CLI from the repository root and finds `shell/src-tauri` automatically.
+
+### Devbox Linux check
+
+CI never builds Linux, but a Linux debug build boots the real shell, sidecar and UI, which is how an agent proves a
+change without a Windows or macOS machine (`docs/SPEC.md` §20, §22):
+
+```sh
+rustup toolchain install stable
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+  libsoup-3.0-dev xvfb openbox wmctrl xdotool imagemagick gnome-keyring dbus-x11
+
+bun run scripts/build-sidecar.ts
+cargo build --manifest-path shell/src-tauri/Cargo.toml --features dev-mcp
+dbus-run-session -- scripts/devbox-shell-check.sh /tmp/overture-check   # screenshots + logs land there
+bun run scripts/packaged-smoke.ts                                       # the same smoke report CI checks
+```
+
+`scripts/devbox-shell-check.sh` boots the app on a fresh profile under Xvfb with a window manager and a headless
+keyring, then asserts: the sidecar starts and the engine migrates its database, the window shows the **built UI**
+served by the engine origin (screenshot in the output directory), the tray icon exists, a second launch hands off to
+the first instance, and closing the window exits the app with no orphan sidecar. It ignores the `dev-mcp` bridge:
+that is for the agent, not the check.
+
+The Linux layout has the sidecar, `drizzle/` and `web/` beside the binary, exactly as an installer lays them out, so
+the same resource resolution runs here as on Windows and macOS.
 
 ## Shell ↔ engine contract
 
@@ -106,6 +132,16 @@ bun run tauri dev --features dev-mcp
 
 It binds `127.0.0.1:9223` for the local MCP server. `build.rs` panics and `lib.rs` fails to compile if a release
 build enables the feature; CI never passes it.
+
+What an agent can actually ask it, given the window loads the **engine origin** and not a Tauri asset page:
+
+- `manage_window` (`list`/`info`) is native: it reports the window label, title, size and URL, so it proves the UI the
+  app loaded is the engine origin (`http://127.0.0.1:<port>/...`) rather than a blank page or a 404.
+- `webview_execute_js`, `webview_find_element`, `webview_dom_snapshot`, `webview_interact` and `webview_screenshot`
+  wait on `window.__TAURI__` inside the page to send results back. The engine origin does not expose it — and must
+  not, because that would hand IPC to a remote page — so on Windows and Linux they time out; macOS evaluates through
+  native WKWebView and works. Use `manage_window` plus an OS screenshot (`import -window`, Xvfb) for proof on those
+  platforms; the engine origin serves the same bundle a browser can load for DOM-level checks.
 
 ## Updater signing (owner only)
 
