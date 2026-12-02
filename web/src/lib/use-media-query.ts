@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * Whether a CSS media query matches, and stays in step when the window resizes.
@@ -6,8 +6,8 @@ import { useSyncExternalStore } from "react";
  * @returns True while the query matches.
  */
 export function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
+  const subscribe = useCallback(
+    (notify: () => void) => {
       const list = globalThis.matchMedia(query);
 
       list.addEventListener("change", notify);
@@ -16,7 +16,13 @@ export function useMediaQuery(query: string): boolean {
         list.removeEventListener("change", notify);
       };
     },
-    () => globalThis.matchMedia(query).matches,
-    () => false,
+    [query],
   );
+
+  const getSnapshot = useCallback(
+    () => globalThis.matchMedia(query).matches,
+    [query],
+  );
+
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
