@@ -9,6 +9,7 @@ import {
   useMe,
 } from "../../lib/desktop-sign-in.ts";
 import { Button } from "../ui/button.tsx";
+import { GoogleMark } from "./google-mark.tsx";
 import { Card } from "../ui/card.tsx";
 
 /** The loopback port the shell listens on for the sign-in callback (`docs/SPEC.md` §11.1). */
@@ -83,6 +84,7 @@ export function SignInStep({ onSignedIn }: { onSignedIn: () => void }) {
         size="lg"
         testId="google-sign-in"
       >
+        <GoogleMark />
         {copy.signIn.button}
       </Button>
       {opened && !me.isSuccess ? (
