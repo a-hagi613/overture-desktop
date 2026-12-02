@@ -432,6 +432,13 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
     return;
   }
 
+  if (pathname === "/api/v1/pairing" && method === "GET") {
+    // A fresh account has not paired a phone; the card must show its normal unpaired state, not an error.
+    await answer(route, 200, { state: "none", paired: false });
+
+    return;
+  }
+
   if (pathname === "/api/v1/question-bank" && method === "GET") {
     await answer(route, 200, { entries: [] });
 
@@ -688,6 +695,26 @@ test.describe("onboarding and settings", () => {
     await expect(page.getByText("No mailbox connected yet.")).toBeVisible();
     await expect(
       page.getByText("The mailbox setting did not load."),
+    ).toHaveCount(0);
+  });
+
+  test("a fresh account sees the unpaired phone state, not an error", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await mockEngine(page, seed);
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("button", { name: "Pair a phone" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("The phone pairing is not available right now."),
     ).toHaveCount(0);
   });
 

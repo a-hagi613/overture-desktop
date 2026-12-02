@@ -535,6 +535,46 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
       );
 
     expect(numberDecoration).toBe("none");
+
+    // The link keeps the plain label's box and baseline; no inline-flex box or touch padding may shift the number.
+    const cells = page.getByRole("main").locator("dl > div");
+    const readyLabelBox = await cells.nth(0).locator("dt").boundingBox();
+    const needsLabelBox = await cells.nth(1).locator("dt").boundingBox();
+    const readyNumberBox = await cells.nth(0).locator("dd").boundingBox();
+    const needsNumberBox = await cells.nth(1).locator("dd").boundingBox();
+
+    if (
+      readyLabelBox === null ||
+      needsLabelBox === null ||
+      readyNumberBox === null ||
+      needsNumberBox === null
+    ) {
+      throw new Error("the Today cells are not laid out");
+    }
+
+    expect(Math.abs(needsLabelBox.y - readyLabelBox.y)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(needsLabelBox.height - readyLabelBox.height),
+    ).toBeLessThanOrEqual(1);
+    expect(Math.abs(needsNumberBox.y - readyNumberBox.y)).toBeLessThanOrEqual(
+      1,
+    );
+
+    const linkStyle = await needsYou.evaluate((element) => {
+      const style = globalThis.getComputedStyle(element);
+
+      return {
+        display: style.display,
+        marginTop: style.marginTop,
+        paddingTop: style.paddingTop,
+        textDecorationLine: style.textDecorationLine,
+      };
+    });
+
+    expect(linkStyle.display).toBe("inline");
+    expect(linkStyle.marginTop).toBe("0px");
+    expect(linkStyle.paddingTop).toBe("0px");
+    expect(linkStyle.textDecorationLine).toBe("underline");
   });
 
   test("the health screen shows the desktop's engine and browser", async ({
