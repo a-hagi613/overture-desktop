@@ -95,9 +95,13 @@ describe("§14.1 desktop database", () => {
       "facts.value",
       "application_answers.value",
       "documents.body",
+      "ats_accounts.email",
       "ats_accounts.password",
       "mail_account.app_password",
+      "mail_account.host",
+      "mail_account.user",
       "user_resumes.extracted_text",
+      "user_resumes.filename",
       "user_resumes.lines_json",
     ]);
 
