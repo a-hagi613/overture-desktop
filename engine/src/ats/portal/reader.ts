@@ -47,7 +47,9 @@ export function portalFields(
  * @param read The board's parsed form response.
  * @returns The plan, or `unavailable` when the response carried no form.
  */
-export function portalFormRead(read: PortalFormRead): FormRead {
+export function portalFormRead(
+  read: Pick<PortalFormRead, "formLoaded" | "path" | "questions">,
+): FormRead {
   if (!read.formLoaded) {
     return {
       kind: "unavailable",
