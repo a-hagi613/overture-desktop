@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { splitUnitTests } from "./test-unit.ts";
+import { bunTestCommand, splitUnitTests } from "./test-unit.ts";
 
 /**
  * The local unit check must mirror CI: one `bun test` process for the fast suite, and one process per Camoufox
@@ -70,4 +70,18 @@ describe("splitUnitTests", () => {
       "tests/logic/zoho-recruit-fixture.test.ts",
     ]);
   });
+});
+
+test("adds xvfb-run only when there is no display and it is installed", () => {
+  const bun = process.execPath;
+
+  expect(
+    bunTestCommand(["a.test.ts"], { display: ":0", xvfb: true }),
+  ).toStrictEqual([bun, "test", "a.test.ts"]);
+  expect(
+    bunTestCommand(["a.test.ts"], { display: undefined, xvfb: false }),
+  ).toStrictEqual([bun, "test", "a.test.ts"]);
+  expect(
+    bunTestCommand(["a.test.ts"], { display: undefined, xvfb: true }),
+  ).toStrictEqual(["xvfb-run", "-a", bun, "test", "a.test.ts"]);
 });

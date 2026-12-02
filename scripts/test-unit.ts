@@ -8,6 +8,7 @@
  */
 
 import { Glob } from "bun";
+import { existsSync } from "node:fs";
 
 import { buildReach } from "./e2e-ci.ts";
 
@@ -20,6 +21,26 @@ export interface UnitPlan {
 }
 
 const testGlobs = ["tests/**/*.test.ts", "scripts/**/*.test.ts"];
+
+/**
+ * The command that runs one or more test files. The fixture suites drive a real browser, so on a machine without a
+ * display they run under `xvfb-run`, the way the sharded `browser` job does.
+ * @param files The files to run.
+ * @param options The current display (undefined when there is none) and whether `xvfb-run` exists.
+ * @returns The argv to spawn.
+ */
+export function bunTestCommand(
+  files: readonly string[],
+  options: { display: string | undefined; xvfb: boolean },
+) {
+  const command = [process.execPath, "test", ...files];
+
+  if (options.display === undefined && options.xvfb) {
+    return ["xvfb-run", "-a", ...command];
+  }
+
+  return command;
+}
 
 /**
  * Splits the discovered test files into the in-process suite and the per-file browser fixtures.
@@ -59,7 +80,10 @@ function discoveredFiles() {
 
 async function runBunTest(files: readonly string[]) {
   const child = Bun.spawn({
-    cmd: [process.execPath, "test", ...files],
+    cmd: bunTestCommand(files, {
+      display: process.env["DISPLAY"],
+      xvfb: existsSync("/usr/bin/xvfb-run"),
+    }),
     stderr: "inherit",
     stdout: "inherit",
   });
