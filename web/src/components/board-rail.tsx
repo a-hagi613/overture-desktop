@@ -16,6 +16,8 @@ import {
   SlidersHorizontal,
   UserSearch,
 } from "lucide-react";
+// desktop
+import { desktopPathEnabled } from "../lib/desktop-features.ts";
 import { Link, NavLink, useLocation } from "react-router";
 
 import type { NavCounts } from "../lib/nav-api.ts";
@@ -138,6 +140,9 @@ export function BoardRail({
     },
   ];
 
+  // desktop: follow-ups entries whose surface the desktop build ships (desktop-features.ts).
+  const visibleFollowUps = followUpsItems.filter((item) => desktopPathEnabled(item.to));
+
   return (
     <aside
       className="hidden bg-sidebar px-2 py-4 md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-18 md:flex-none md:flex-col md:items-center md:border-r md:border-border"
@@ -222,21 +227,24 @@ export function BoardRail({
 
         <Separator className="my-1.5 w-8" />
 
-        <SidebarNavGroup
+        {visibleFollowUps.length > 0 ? (
+<SidebarNavGroup
           badgeClass={navBadgeClass("inbox")}
           badgeCount={inboxCount}
           icon={CalendarClock}
-          items={followUpsItems}
+          items={visibleFollowUps}
           label={copy.nav.followUpsGroup}
           menuLabel={copy.nav.followUpsMenuLabel}
           storageKey="overture.sidebar.followUpsOpen"
           wide={false}
         />
+) : null}
 
         <Separator className="my-1.5 w-8" />
 
         <TooltipHint label={notificationsLabel}>
-          <NavLink aria-label={notificationsLabel} to="/notifications">
+          {desktopPathEnabled("/notifications") ? (
+<NavLink aria-label={notificationsLabel} to="/notifications">
             {({ isActive }) => (
               <span className={`${RAIL_ITEM_CLASS} ${isActive ? RAIL_ACTIVE : RAIL_IDLE}`}>
                 {isActive ? (
@@ -257,6 +265,7 @@ export function BoardRail({
               </span>
             )}
           </NavLink>
+) : null}
         </TooltipHint>
         <TooltipHint label={copy.nav.support}>
           <NavLink aria-label={copy.nav.support} to="/support">

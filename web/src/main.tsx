@@ -3,10 +3,35 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
+import type { RouteObject } from "react-router";
 
 import { copy } from "../shared/copy.ts";
+// desktop
+import { desktopPathEnabled } from "./lib/desktop-features.ts";
 import { ThemeProvider } from "./lib/theme.tsx";
 import { appRoutes } from "./route-table.tsx";
+
+/**
+ * desktop: drops every route whose surface `DESKTOP_FEATURES` switches off, and any layout route left empty by that.
+ * The copied route table stays byte-identical; only this bootstrap decides what the desktop build mounts.
+ * @param routes The route objects to filter.
+ * @returns The routes the desktop build mounts.
+ */
+function desktopRoutes(routes: RouteObject[]): RouteObject[] {
+  return routes.flatMap((route) => {
+    if (route.path !== undefined && !desktopPathEnabled(route.path)) {
+      return [];
+    }
+
+    if (route.children === undefined) {
+      return [route];
+    }
+
+    const children = desktopRoutes(route.children);
+
+    return children.length === 0 && route.path === undefined ? [] : [{ ...route, children }];
+  });
+}
 
 const PRELOAD_RELOAD_KEY = "overture.preload-reloaded";
 
@@ -27,7 +52,8 @@ globalThis.addEventListener("vite:preloadError", (event) => {
   globalThis.location.reload();
 });
 
-const router = createBrowserRouter(appRoutes);
+// desktop: the desktop build mounts only the routes its feature map ships.
+const router = createBrowserRouter(desktopRoutes(appRoutes));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -56,6 +82,4 @@ createRoot(rootElement).render(
   </StrictMode>,
 );
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/sw", { type: "module" });
-}
+// desktop: the Overture service worker (sw.ts) is not part of the desktop build; the app runs in the Tauri shell.

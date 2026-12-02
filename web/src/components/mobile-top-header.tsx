@@ -1,4 +1,6 @@
 import { Bell, Search } from "lucide-react";
+// desktop
+import { desktopPathEnabled } from "../lib/desktop-features.ts";
 import { Link, useLocation } from "react-router";
 
 import { copy } from "../../shared/copy.ts";
@@ -36,7 +38,8 @@ export function MobileTopHeader({
         >
           <Search aria-hidden="true" size={20} />
         </button>
-        <Link
+        {desktopPathEnabled("/notifications") ? (
+<Link
           aria-label={
             unreadNotifications > 0
               ? copy.shell.notifications(unreadNotifications)
@@ -54,6 +57,7 @@ export function MobileTopHeader({
             />
           ) : null}
         </Link>
+) : null}
         <Link aria-label={copy.nav.profile} className={ACTION_CLASS} to="/profile">
           <UserAvatar email={session?.user.email ?? ""} name={session?.user.name ?? ""} size="sm" />
         </Link>

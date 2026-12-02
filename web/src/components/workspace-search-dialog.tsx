@@ -1,4 +1,6 @@
 import { Command } from "cmdk";
+// desktop
+import { desktopPathEnabled } from "../lib/desktop-features.ts";
 import {
   Bell,
   Briefcase,
@@ -39,6 +41,9 @@ const QUICK_LINKS = [
   { icon: MessageCircle, label: copy.nav.support, to: "/support" },
   { icon: Bell, label: copy.shell.notificationsEmpty, to: "/notifications" },
 ] as const;
+
+// desktop: the quick links whose surface the desktop build ships (desktop-features.ts).
+const visibleQuickLinks = QUICK_LINKS.filter((item) => desktopPathEnabled(item.to));
 
 const ITEM_CLASS =
   "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground outline-none aria-selected:bg-muted data-[selected=true]:bg-muted";
@@ -133,7 +138,7 @@ export function WorkspaceSearchDialog({
     >
       {trimmed === "" ? (
         <Command.Group className={GROUP_HEADING_CLASS} heading={copy.shell.searchQuickJump}>
-          {QUICK_LINKS.map((item) => {
+          {visibleQuickLinks.map((item) => {
             const Icon = item.icon;
 
             return (

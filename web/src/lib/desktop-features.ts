@@ -94,3 +94,46 @@ export class SurfaceUnavailableError
     this.surface = surface;
   }
 }
+
+/**
+ * The Overture route paths that belong to a switched-off surface. A path not listed here (or under `/admin` for
+ * `admin`) is always shipped. The route table and nav read this map through `desktopPathEnabled`.
+ */
+const ROUTE_FEATURES: readonly {
+  readonly feature: DesktopFeature;
+  readonly matches: (path: string) => boolean;
+}[] = [
+  {
+    feature: "inbox",
+    matches: (path) => path === "/inbox" || path.startsWith("/inbox/"),
+  },
+  { feature: "calendar", matches: (path) => path === "/calendar" },
+  { feature: "notifications", matches: (path) => path === "/notifications" },
+  {
+    feature: "admin",
+    matches: (path) => path === "/admin" || path.startsWith("/admin/"),
+  },
+];
+
+/**
+ * Which switched-off surface a path belongs to, if any.
+ * @param path A route path or a nav target, such as `/inbox` or `/admin/users`.
+ * @returns The surface, or `null` when the path is always shipped.
+ */
+export function desktopPathFeature(path: string): DesktopFeature | null {
+  const pathname = path.split(/[?#]/u)[0] ?? path;
+  const entry = ROUTE_FEATURES.find((candidate) => candidate.matches(pathname));
+
+  return entry?.feature ?? null;
+}
+
+/**
+ * Whether a path may be shown in the desktop build.
+ * @param path A route path or a nav target.
+ * @returns `false` only when the path belongs to a surface `DESKTOP_FEATURES` switches off.
+ */
+export function desktopPathEnabled(path: string): boolean {
+  const feature = desktopPathFeature(path);
+
+  return feature === null || isDesktopFeatureEnabled(feature);
+}

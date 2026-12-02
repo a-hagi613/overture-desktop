@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router";
 
+// desktop
+import { desktopPathEnabled } from "../lib/desktop-features.ts";
 import type { NavCounts } from "../lib/nav-api.ts";
 
 import { copy } from "../../shared/copy.ts";
@@ -135,6 +137,9 @@ export function SideNav({
     },
   ];
 
+  // desktop: the follow-ups entries whose surface the desktop build ships (desktop-features.ts).
+  const visibleFollowUps = followUpsItems.filter((item) => desktopPathEnabled(item.to));
+
   const applicationsBadgeClass = reviewCount > 0 ? navBadgeClass("review") : navBadgeClass("ready");
 
   return (
@@ -188,21 +193,24 @@ export function SideNav({
 
       <Separator className="my-1.5" />
 
-      <SidebarNavGroup
+      {visibleFollowUps.length > 0 ? (
+<SidebarNavGroup
         badgeClass={navBadgeClass("inbox")}
         badgeCount={inboxCount}
         icon={CalendarClock}
-        items={followUpsItems}
+        items={visibleFollowUps}
         label={copy.nav.followUpsGroup}
         menuLabel={copy.nav.followUpsMenuLabel}
         onNavigate={onNavigate}
         storageKey="overture.sidebar.followUpsOpen"
         wide={showLabels}
       />
+) : null}
 
       <Separator className="my-1.5" />
 
-      <NavLink onClick={onNavigate} to="/notifications">
+      {desktopPathEnabled("/notifications") ? (
+<NavLink onClick={onNavigate} to="/notifications">
         {({ isActive }) => (
           <span className={`${ROW_CLASS} ${isActive ? ROW_ACTIVE : ROW_IDLE}`}>
             <span className="sr-only">
@@ -233,6 +241,7 @@ export function SideNav({
           </span>
         )}
       </NavLink>
+) : null}
 
       <NavLink onClick={onNavigate} to="/support">
         {({ isActive }) => (
