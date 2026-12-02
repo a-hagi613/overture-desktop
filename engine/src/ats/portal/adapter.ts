@@ -443,13 +443,13 @@ async function writeAnswer(
   config: PortalAdapterConfig,
 ) {
   const { scope } = context;
-  const id = await fieldIdFor(scope, field);
 
+  // A family widget gets the field before the shared lookup: some boards hide the real control behind a styled
+  // label, so a name/id lookup can fail while the family still knows how to write it.
   const handled =
-    id === null
-      ? null
-      : ((await config.fillField?.(context, field, field.answer ?? "")) ??
-        null);
+    (await config.fillField?.(context, field, field.answer ?? "")) ?? null;
+
+  const id = await fieldIdFor(scope, field);
 
   let written =
     handled ??

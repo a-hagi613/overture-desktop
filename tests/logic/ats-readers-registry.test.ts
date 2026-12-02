@@ -12,7 +12,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Ats } from "@overture/shared/ats";
-import { createEngineFormReaders } from "@overture/engine/ats/readers";
+import {
+  createBrowserFormReader,
+  createEngineFormReaders,
+} from "@overture/engine/ats/readers";
+import { portalQuestionsRead } from "@overture/engine/ats/portal/reader";
 import type { FormFetcher } from "@overture/engine/ats/portal/questions";
 
 const FIXTURES = join(import.meta.dir, "..", "..", "fixtures");
@@ -172,6 +176,65 @@ describe("§7.3 the reader registry covers every shipped family", () => {
     expect(
       read.kind === "questions" ? read.plan.fields.length : 0,
     ).toBeGreaterThan(3);
+  });
+
+  test("falls back to the apply browser when HTTP cannot see the form", async () => {
+    const opened: string[] = [];
+
+    const reader = createEngineFormReaders({
+      browser: {
+        read: async ({ url }) => {
+          opened.push(url);
+
+          return await Promise.resolve(
+            portalQuestionsRead(
+              [
+                {
+                  fieldName: "name",
+                  fieldType: "text",
+                  label: "Name",
+                  options: [],
+                  required: true,
+                },
+              ],
+              "browser",
+            ),
+          );
+        },
+      },
+      fetcher: fetcherFor([]),
+    });
+
+    const read = await reader.read({
+      ats: "herp",
+      postingId: "1",
+      tenant: "acme",
+      url: "https://herp.careers/v1/acme/1",
+    });
+
+    expect(read.kind).toBe("questions");
+    expect(opened).toEqual(["https://herp.careers/v1/acme/1"]);
+  });
+
+  test("the browser read accepts a family with a selector and still needs its URL", async () => {
+    let opened = 0;
+
+    const browser = createBrowserFormReader(
+      async () => {
+        opened += 1;
+
+        return await Promise.reject(new Error("no page is needed"));
+      },
+      { selectorFor: (ats) => (ats === "herp" ? "form" : null) },
+    );
+
+    const read = await browser.read({ ats: "herp", url: "" });
+
+    expect(read.kind).toBe("unavailable");
+    expect(read.kind === "unavailable" ? read.detail : "").toContain(
+      "needs the posting URL",
+    );
+    expect(opened).toBe(0);
   });
 
   test("reports a missing URL instead of an empty form", async () => {

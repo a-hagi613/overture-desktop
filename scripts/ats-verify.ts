@@ -25,6 +25,7 @@ import {
   createBrowserFormReader,
   createEngineFormReaders,
 } from "@overture/engine/ats/readers";
+import { adapterFor } from "@overture/engine/ats";
 import { ATS_VALUES } from "@overture/shared/ats";
 import type { Ats } from "@overture/shared/ats";
 import {
@@ -223,8 +224,20 @@ const driver = new CamoufoxDriver({
   windowSize: [1280, 900],
 });
 
+const selectors = new Map<Ats, string>();
+
+for (const ats of ATS_VALUES) {
+  const adapter = adapterFor(ats);
+
+  if (adapter !== null && ats !== "workday" && ats !== "successfactors") {
+    selectors.set(ats, adapter.formSelector);
+  }
+}
+
 const reader = createEngineFormReaders({
-  browser: createBrowserFormReader(async (url) => await driver.open(url)),
+  browser: createBrowserFormReader(async (url) => await driver.open(url), {
+    selectorFor: (ats) => selectors.get(ats) ?? null,
+  }),
 });
 
 const postingsWithCountry = postings.map((posting) => ({

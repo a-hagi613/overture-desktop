@@ -30,5 +30,29 @@ export const herpAdapter: AtsAdapter = createPortalAdapter({
   applyUrl: herpApplyUrl,
   ats: "herp",
   confirmationSources: HERP_CONFIRMATION_SOURCES,
+  fillField: async ({ scope }, field, value) => {
+    if (field.fieldName !== "privacyPolicy") {
+      return null;
+    }
+
+    // HERP renders the consent as a styled, visually hidden checkbox. A click never lands on it, so set the
+    // control and let the page's own change handler record the consent.
+    const input = scope.root.locator("input[name='privacyPolicy']").first();
+
+    if ((await input.count()) === 0) {
+      return false;
+    }
+
+    await input.evaluate((element, checked) => {
+      if (!("checked" in element)) {
+        return;
+      }
+
+      element.checked = checked;
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value.trim() !== "");
+
+    return true;
+  },
   formSelector: HERP_FORM_SELECTOR,
 });
