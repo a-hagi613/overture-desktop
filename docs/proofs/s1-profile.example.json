@@ -1,0 +1,29 @@
+{
+  "facts": {
+    "legal_name": "Jordan Avery",
+    "preferred_name": "Jordan",
+    "email": "jordan.avery@example.test",
+    "phone": "+1 555 0100",
+    "current_city": "Ottawa",
+    "current_country": "Canada",
+    "current_job_title": "Senior Backend Engineer",
+    "current_employer": "Northwind Logistics",
+    "notice_period": "6 weeks",
+    "birth_year": "1990",
+    "degree_highest": "B.Sc. Computer Science",
+    "linkedin_url": "example.test/in/jordan-avery",
+    "how_did_you_hear": "Job board"
+  },
+  "scopedFacts": {
+    "work_auth:CA": "Yes",
+    "work_auth:US": "Yes",
+    "sponsorship_required:CA": "No",
+    "sponsorship_required:US": "No"
+  },
+  "resume": "~/Documents/jordan-avery-resume.pdf",
+  "guesses": {
+    "age_18_plus": true,
+    "how_did_you_hear": true,
+    "preferred_name": true
+  }
+}
