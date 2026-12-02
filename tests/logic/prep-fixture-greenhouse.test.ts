@@ -17,32 +17,39 @@ import {
 } from "@overture/engine/prep/form-read";
 import { memoryPlanCache } from "@overture/engine/prep/plan-cache";
 import { prepare } from "@overture/engine/prep/prepare";
-import type { PreparedCard, PrepareInput } from "@overture/engine/prep/prepare";
+import type {
+  PreparedCard,
+  PrepareInput,
+  PrepJob,
+} from "@overture/engine/prep/prepare";
 import { memoryQuestionBank } from "@overture/engine/prep/question-bank";
 import { extractResumeText } from "@overture/engine/prep/resume";
 import type { HttpSend } from "@overture/engine/prep/http";
 
 const root = join(import.meta.dir, "..", "..");
 
-const job = z
-  .object({
-    id: z.string(),
-    tenant: z.string(),
-    postingId: z.string(),
-    applyUrl: z.string(),
-    title: z.string(),
-    company: z.string(),
-    place: z.string(),
-    countryCode: z.string(),
-    currency: z.string(),
-    workplace: z.enum(["remote", "onsite", "hybrid"]),
-    description: z.string(),
-  })
-  .parse(
-    JSON.parse(
-      readFileSync(join(root, "fixtures/prep/greenhouse-job.json"), "utf8"),
+const job: PrepJob = {
+  ats: "greenhouse",
+  ...z
+    .object({
+      id: z.string(),
+      tenant: z.string(),
+      postingId: z.string(),
+      applyUrl: z.string(),
+      title: z.string(),
+      company: z.string(),
+      place: z.string(),
+      countryCode: z.string(),
+      currency: z.string(),
+      workplace: z.enum(["remote", "onsite", "hybrid"]),
+      description: z.string(),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(join(root, "fixtures/prep/greenhouse-job.json"), "utf8"),
+      ),
     ),
-  );
+};
 
 const candidate = z
   .object({

@@ -16,8 +16,17 @@ import { applications, jobs } from "@overture/shared/db/desktop-schema";
 
 import type { EngineDatabase } from "../db/open.ts";
 
-/** The ATS families preparation can read today (§7.3, §8 step 2). */
-export const PREP_FAMILIES = ["greenhouse"] as const;
+/** The ATS families preparation can read today: Greenhouse first, then bundle B (`§7.3`, §8 step 2). */
+export const PREP_FAMILIES = [
+  "greenhouse",
+  "bamboohr",
+  "breezy",
+  "jazzhr",
+  "pinpoint",
+  "rippling",
+  "gem",
+  "jobvite",
+] as const;
 
 /** One job waiting for its application. */
 export interface DiscoveredJob {
@@ -43,14 +52,17 @@ export interface DiscoveryQueue {
 
 /**
  * Builds the discovery queue over the migrated database.
- * @param options The database and the id generator used for a new application.
+ * @param options The database, the id generator used for a new application, and the families prep can read.
  * @returns The queue preparation drains.
  */
 export function createDiscoveryQueue(options: {
   database: EngineDatabase;
   newId?: () => string;
+  /** The families the reader can read; defaults to every family that ships a prep read. */
+  families?: readonly string[];
 }): DiscoveryQueue {
   const newId = options.newId ?? (() => crypto.randomUUID());
+  const families = options.families ?? PREP_FAMILIES;
 
   function next(): DiscoveredJob | null {
     const row = options.database.db
@@ -68,7 +80,7 @@ export function createDiscoveryQueue(options: {
       .leftJoin(applications, eq(applications.jobId, jobs.id))
       .where(
         and(
-          inArray(jobs.ats, [...PREP_FAMILIES]),
+          inArray(jobs.ats, [...families]),
           isNull(jobs.closedAt),
           isNull(applications.id),
         ),

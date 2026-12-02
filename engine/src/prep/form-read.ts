@@ -20,6 +20,7 @@ import type {
   FormFieldType,
   FormPlan,
   FormRead,
+  FormReadInput,
   FormReader,
 } from "./form.ts";
 import type { HttpSend } from "./http.ts";
@@ -322,13 +323,13 @@ export type CachedFormRead =
  *
  * @param reader The ATS reader.
  * @param store The plan cache.
- * @param input The tenant and posting id.
+ * @param input The posting's coordinates: its family, board identity and URL.
  * @returns The plan, its signature, and whether it came from the cache.
  */
 export async function readFormWithCache(
   reader: FormReader,
   store: PlanCacheStore,
-  input: { tenant: string; postingId: string },
+  input: FormReadInput,
 ): Promise<CachedFormRead> {
   const read: FormRead = await reader.read(input);
 

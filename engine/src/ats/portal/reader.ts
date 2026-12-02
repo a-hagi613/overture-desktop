@@ -6,7 +6,12 @@
  * `unavailable`; the caller then moves to the browser read, and an unreadable form is never treated as empty.
  */
 
-import type { FormField, FormPlan, FormRead } from "../../prep/form.ts";
+import type {
+  FormField,
+  FormPlan,
+  FormRead,
+  FormReadPath,
+} from "../../prep/form.ts";
 import type { HttpSend } from "../../prep/http.ts";
 
 import type {
@@ -57,13 +62,15 @@ export function portalFormRead(read: PortalFormRead): FormRead {
  * Turns one board's parsed questions into the planner's outcome.
  *
  * @param questions The controls a board's JSON or JavaScript payload described.
+ * @param readPath Where the questions came from; the HTTP read unless the board needed a browser.
  * @returns The plan for those questions, ready to answer and cache.
  */
 export function portalQuestionsRead(
   questions: readonly PortalQuestion[],
+  readPath: FormReadPath = "ats_http_reader",
 ): FormRead {
   const plan: FormPlan = {
-    readPath: "ats_http_reader",
+    readPath,
     fields: portalFields(questions),
   };
 

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { PortalQuestion } from "../../engine/src/ats/portal/html-form.ts";
 import type {
   FormFetcher,
   FormHttpResponse,
@@ -375,6 +376,151 @@ export function fixtureFetcher(family: BundleFixtureFamily): FormFetcher {
  */
 export const missingFetcher: FormFetcher = async (url) =>
   await Promise.resolve({ body: "", status: 404, url });
+
+/**
+ * The questions the apply browser reads from the two client-rendered fixture pages.
+ *
+ * Rippling and Gem render their form with JavaScript, so no HTTP read can see it (§8 step 2). These are exactly
+ * the controls their Camoufox fixture suites read (`rippling-fixture.test.ts`, `gem-fixture.test.ts`); a prep test
+ * supplies this as the browser read instead of starting a browser.
+ */
+export const FIXTURE_RENDERED_QUESTIONS: Readonly<
+  Record<
+    Extract<BundleFixtureFamily, "rippling" | "gem">,
+    readonly PortalQuestion[]
+  >
+> = {
+  rippling: [
+    {
+      fieldName: "firstName",
+      fieldType: "text",
+      label: "First Name",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "lastName",
+      fieldType: "text",
+      label: "Last Name",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "email",
+      fieldType: "email",
+      label: "Email",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "phone",
+      fieldType: "phone",
+      label: "Phone",
+      options: [],
+      required: false,
+    },
+    {
+      fieldName: "hearAboutUs",
+      fieldType: "select",
+      label: "How did you hear about us?",
+      options: ["Job board", "LinkedIn", "Referral"],
+      required: false,
+    },
+    {
+      fieldName: "country",
+      fieldType: "text",
+      label: "Country",
+      options: [],
+      required: false,
+    },
+    {
+      fieldName: "workAuth",
+      fieldType: "radio",
+      label: "Are you legally authorised to work in Canada?",
+      options: ["Yes", "No"],
+      required: true,
+    },
+    {
+      fieldName: "skills",
+      fieldType: "multiselect",
+      label: "Which tools do you use?",
+      options: ["TypeScript", "SQL", "Figma"],
+      required: false,
+    },
+    {
+      fieldName: "resume",
+      fieldType: "file",
+      label: "Resume",
+      options: [],
+      required: true,
+    },
+  ],
+  gem: [
+    {
+      fieldName: "first_name",
+      fieldType: "text",
+      label: "First Name",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "last_name",
+      fieldType: "text",
+      label: "Last Name",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "email",
+      fieldType: "email",
+      label: "Email",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "phone_number",
+      fieldType: "phone",
+      label: "Phone",
+      options: [],
+      required: false,
+    },
+    {
+      fieldName: "hear_about_us",
+      fieldType: "select",
+      label: "How did you hear about us?",
+      options: ["Job board", "LinkedIn", "Referral"],
+      required: false,
+    },
+    {
+      fieldName: "work_auth",
+      fieldType: "radio",
+      label: "Are you legally authorised to work in Canada?",
+      options: ["Yes", "No"],
+      required: true,
+    },
+    {
+      fieldName: "skills",
+      fieldType: "multiselect",
+      label: "Which tools do you use?",
+      options: ["TypeScript", "SQL", "Figma"],
+      required: false,
+    },
+    {
+      fieldName: "resume",
+      fieldType: "file",
+      label: "Resume",
+      options: [],
+      required: true,
+    },
+    {
+      fieldName: "privacy_consent",
+      fieldType: "checkbox",
+      label: "I agree to the privacy policy",
+      options: [],
+      required: true,
+    },
+  ],
+};
 
 /** The path of each fixture page a test points a plan at, per family. */
 export const FIXTURE_PAGES: Readonly<

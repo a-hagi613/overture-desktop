@@ -77,6 +77,36 @@ describe("§8 step 2 Jobvite reader", () => {
     expect(read.formLoaded).toBe(false);
   });
 
+  test("reads the payload even when the page names its key in markup first", async () => {
+    const page = await fixtureFetcher("jobvite")(APPLY);
+    const html = `<div ng-repeat="field in applyFields" ng-class="[active, invalid]"></div>${page.body}`;
+
+    const read = readJobviteFormHtml(html);
+
+    expect(read.formLoaded).toBe(true);
+    expect(read.questions.map((question) => question.label)).toContain(
+      "First Name",
+    );
+  });
+
+  test("reads a JSON-quoted payload key", () => {
+    const html =
+      '<script>window.preloaded = {"applyFields": [{"fieldId": 7, "fieldType": "Text", "name": "First Name", "required": true}]};</script>';
+
+    const read = readJobviteFormHtml(html);
+
+    expect(read.formLoaded).toBe(true);
+    expect(read.questions).toEqual([
+      {
+        fieldName: "input-7",
+        fieldType: "text",
+        label: "First Name",
+        options: [],
+        required: true,
+      },
+    ]);
+  });
+
   test("gives the same signature to the same field names and a different one otherwise", async () => {
     const page = await fixtureFetcher("jobvite")(APPLY);
     const first = readJobviteFormHtml(page.body);

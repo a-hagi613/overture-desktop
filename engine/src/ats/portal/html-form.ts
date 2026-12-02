@@ -337,6 +337,26 @@ function groupedQuestions(
  * @param options The board's read path, label dictionary and extra skipped control names.
  * @returns The form's questions, whether a form was found, and any control the read cannot fill.
  */
+/**
+ * Registers an element's end-tag handler, or unwinds at once when it can never end.
+ *
+ * A page may write a self-closing element (`<path id="Vector" … />`) that HTMLRewriter reports as having no end
+ * tag; registering a handler for it throws. Such an element has no contents, so the caller's unwind runs here.
+ *
+ * @param element The element the handler is for.
+ * @param onEnd What closing the element would do.
+ */
+function whenClosed(
+  element: { onEndTag: (handler: () => void) => void },
+  onEnd: () => void,
+) {
+  try {
+    element.onEndTag(onEnd);
+  } catch {
+    onEnd();
+  }
+}
+
 export async function readPortalFormHtml(
   rawHtml: string,
   options: PortalFormReadOptions,
@@ -388,7 +408,7 @@ export async function readPortalFormHtml(
         forms.push(form);
         formStack.push(form);
 
-        element.onEndTag(() => {
+        whenClosed(element, () => {
           formStack.pop();
         });
       },
@@ -434,7 +454,7 @@ export async function readPortalFormHtml(
 
         groupStack.push(group);
 
-        element.onEndTag(() => {
+        whenClosed(element, () => {
           if (legendId !== null) {
             legendStack.pop();
           }
@@ -445,7 +465,7 @@ export async function readPortalFormHtml(
     })
     .on("legend", {
       element(element) {
-        element.onEndTag(() => {
+        whenClosed(element, () => {
           const entry = legendStack.at(-1);
 
           if (entry !== undefined && entry.group.legendId !== null) {
@@ -469,7 +489,7 @@ export async function readPortalFormHtml(
 
         idStack.push({ id: element.getAttribute("id") ?? "", text: "" });
 
-        element.onEndTag(() => {
+        whenClosed(element, () => {
           const entry = idStack.pop();
 
           if (
@@ -497,7 +517,7 @@ export async function readPortalFormHtml(
           text: "",
         });
 
-        element.onEndTag(() => {
+        whenClosed(element, () => {
           const entry = labelStack.pop();
 
           if (entry === undefined) {
@@ -545,7 +565,7 @@ export async function readPortalFormHtml(
         if (pushControl(control)) {
           selectStack.push(control);
 
-          element.onEndTag(() => {
+          whenClosed(element, () => {
             selectStack.pop();
           });
         }
@@ -564,7 +584,7 @@ export async function readPortalFormHtml(
           value: element.getAttribute("value") ?? "",
         });
 
-        element.onEndTag(() => {
+        whenClosed(element, () => {
           const option = select.options.at(-1);
 
           if (option !== undefined) {
