@@ -10,8 +10,9 @@ import {
   isNavActive,
   navTitleForPath,
   NAV_APPLICATIONS,
-  NAV_BOTTOM,
+  NAV_ACCOUNT_EXTRAS,
   NAV_PROFILE,
+  NAV_SETTINGS,
 } from "../../web/src/lib/nav-model.ts";
 import {
   readRailCollapsed,
@@ -19,11 +20,11 @@ import {
 } from "../../web/src/lib/rail-state.ts";
 
 describe("app shell navigation", () => {
-  test("the Applications group keeps Overture's order and maps to Board, Review and Needs you", () => {
-    expect(NAV_APPLICATIONS.map((item) => item.key)).toEqual([
-      "board",
-      "review",
-      "needs-you",
+  test("the Applications group keeps Overture's order: Tracker, Ready, Review map to Board, Review and Needs you", () => {
+    expect(NAV_APPLICATIONS.map((item) => item.label)).toEqual([
+      "Tracker",
+      "Ready",
+      "Review",
     ]);
     expect(NAV_APPLICATIONS.map((item) => item.to)).toEqual([
       "/board",
@@ -32,7 +33,12 @@ describe("app shell navigation", () => {
     ]);
   });
 
-  test("the Profile group points at the Settings sections, in Overture's order", () => {
+  test("the Profile group uses Overture's labels, in Overture's order, and points at the Settings sections", () => {
+    expect(NAV_PROFILE.map((item) => item.label)).toEqual([
+      "Resume & Cover Letter",
+      "Job Preferences",
+      "Saved answers",
+    ]);
     expect(NAV_PROFILE.map((item) => item.to)).toEqual([
       "/settings#settings-details",
       "/settings#settings-preferences",
@@ -40,12 +46,16 @@ describe("app shell navigation", () => {
     ]);
   });
 
-  test("Health and Settings sit in the bottom group; Matches, Inbox, Calendar and Onboarding are not in the sidebar", () => {
-    expect(NAV_BOTTOM.map((item) => item.to)).toEqual(["/health", "/settings"]);
+  test("Health sits in the account menu and Settings is reached from Account settings; Matches, Inbox, Calendar and Onboarding are not in the sidebar", () => {
+    expect(NAV_ACCOUNT_EXTRAS.map((item) => item.to)).toEqual(["/health"]);
+    expect(NAV_SETTINGS.to).toBe("/settings");
 
-    const everything = [...NAV_APPLICATIONS, ...NAV_PROFILE, ...NAV_BOTTOM].map(
-      (item) => item.to,
-    );
+    const everything = [
+      ...NAV_APPLICATIONS,
+      ...NAV_PROFILE,
+      ...NAV_ACCOUNT_EXTRAS,
+      NAV_SETTINGS,
+    ].map((item) => item.to);
 
     for (const gone of ["/matches", "/inbox", "/calendar", "/onboarding"]) {
       expect(everything.some((to) => to.startsWith(gone))).toBe(false);
@@ -79,9 +89,9 @@ describe("app shell navigation", () => {
 
 describe("narrow-window title", () => {
   test("the top bar names the page on screen, and the Settings section it is on", () => {
-    expect(navTitleForPath("/needs-you", "")).toBe("Needs you");
+    expect(navTitleForPath("/needs-you", "")).toBe("Review");
     expect(navTitleForPath("/settings", "#settings-bank")).toBe(
-      "Question bank",
+      "Saved answers",
     );
     expect(navTitleForPath("/application/1", "")).toBe("Overture");
   });

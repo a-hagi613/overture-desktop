@@ -7,12 +7,22 @@ import {
   Separator,
   Trigger,
 } from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import {
+  Activity,
+  ChevronsUpDown,
+  CreditCard,
+  LogOut,
+  Moon,
+  Settings,
+  Sun,
+} from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { copy } from "../../lib/copy.ts";
 import { useMe, useSignOut } from "../../lib/desktop-sign-in.ts";
+import { useTheme } from "../../lib/theme-context.ts";
+import { NAV_ACCOUNT_EXTRAS } from "../../lib/nav-model.ts";
 import { TooltipHint } from "../ui/tooltip-hint.tsx";
 import { UserAvatar } from "./user-avatar.tsx";
 
@@ -35,8 +45,8 @@ function resolveDisplayName(
 }
 
 /**
- * The account at the foot of the sidebar: the name, the email, and a menu with Account and plan, the theme and
- * sign-out (Overture's account menu).
+ * The account at the foot of the sidebar: the name, the email, and Overture's menu: Billing, Account settings, Dark mode,
+ * then Health (the desktop-only screen) and Sign out.
  * @param props Whether the rail shows only the avatar, and what to run after a navigation.
  * @param props.compact Whether only the avatar shows (the collapsed rail).
  * @param props.onNavigate Called after the account link is followed.
@@ -51,6 +61,9 @@ export function SidebarNavUserMenu({
 }) {
   const me = useMe();
   const signOut = useSignOut();
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === "dark";
+  const [health] = NAV_ACCOUNT_EXTRAS;
 
   const email = me.data?.user.email ?? "";
   const displayName = resolveDisplayName(me.data?.user.name, email);
@@ -119,6 +132,15 @@ export function SidebarNavUserMenu({
           <Separator className="my-1 h-px bg-border" />
           <Item asChild className={ITEM_CLASS}>
             <Link onClick={onNavigate} to="/settings#settings-account">
+              <CreditCard
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-muted-foreground"
+              />
+              <span>{copy.nav.billing}</span>
+            </Link>
+          </Item>
+          <Item asChild className={ITEM_CLASS}>
+            <Link onClick={onNavigate} to="/settings#settings-account">
               <Settings
                 aria-hidden="true"
                 className="h-4 w-4 shrink-0 text-muted-foreground"
@@ -127,6 +149,54 @@ export function SidebarNavUserMenu({
             </Link>
           </Item>
           <Separator className="my-1 h-px bg-border" />
+          <Item
+            className={ITEM_CLASS}
+            onSelect={(event) => {
+              event.preventDefault();
+              toggleTheme();
+            }}
+          >
+            {isDark ? (
+              <Sun
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-signal-text"
+              />
+            ) : (
+              <Moon
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-muted-foreground"
+              />
+            )}
+            <span className="flex-1">
+              {isDark ? copy.shell.lightMode : copy.shell.darkMode}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                isDark
+                  ? "border-foreground bg-foreground"
+                  : "border-input bg-muted"
+              }`}
+            >
+              <span
+                className={`block h-3.5 w-3.5 rounded-full bg-card transition-transform ${
+                  isDark ? "translate-x-4" : "translate-x-0"
+                }`}
+              />
+            </span>
+          </Item>
+          <Separator className="my-1 h-px bg-border" />
+          {health === undefined ? null : (
+            <Item asChild className={ITEM_CLASS}>
+              <Link onClick={onNavigate} to={health.to}>
+                <Activity
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-muted-foreground"
+                />
+                <span>{health.label}</span>
+              </Link>
+            </Item>
+          )}
           <Item
             className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-need outline-none transition focus:bg-need-soft focus:text-need data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
             disabled={signOut.isPending}

@@ -3,7 +3,12 @@
  * application cards by company or title. Both read lists the app already has; nothing is searched on the engine.
  */
 
-import { NAV_APPLICATIONS, NAV_BOTTOM, NAV_PROFILE } from "./nav-model.ts";
+import {
+  NAV_ACCOUNT_EXTRAS,
+  NAV_APPLICATIONS,
+  NAV_PROFILE,
+  NAV_SETTINGS,
+} from "./nav-model.ts";
 import type { NavDestination } from "./nav-model.ts";
 
 /** The most cards the dialog lists at once. */
@@ -28,7 +33,8 @@ export function allDestinations(): NavDestination[] {
   for (const destination of [
     ...NAV_APPLICATIONS,
     ...NAV_PROFILE,
-    ...NAV_BOTTOM,
+    ...NAV_ACCOUNT_EXTRAS,
+    NAV_SETTINGS,
   ]) {
     if (!seen.has(destination.to)) {
       seen.add(destination.to);

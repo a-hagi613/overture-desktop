@@ -33,7 +33,7 @@ const CARDS = [
 
 describe("workspace search matching", () => {
   test("destinations match by name, ignoring case, and an empty query matches none", () => {
-    expect(matchDestinations("NEEDS").map((item) => item.to)).toEqual([
+    expect(matchDestinations("REVIEW").map((item) => item.to)).toEqual([
       "/needs-you",
     ]);
     expect(matchDestinations("settings").map((item) => item.to)).toEqual([

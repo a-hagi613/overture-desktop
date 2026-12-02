@@ -1,4 +1,5 @@
 import { PanelLeftClose } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { Link } from "react-router";
 
 import { copy } from "../../lib/copy.ts";
@@ -10,8 +11,16 @@ import { BrandMark } from "./brand-mark.tsx";
 import { SideNav } from "./side-nav.tsx";
 import { SidebarNavUser } from "./sidebar-nav-user.tsx";
 import { SidebarSearchButton } from "./sidebar-search-button.tsx";
-import { SidebarThemeToggle } from "./sidebar-theme-toggle.tsx";
-import { UsageCard } from "./usage.tsx";
+
+/*
+ * The balance card sits below the fold of the first paint, so it loads after it (the first-paint budget in
+ * `scripts/check-bundle-size.ts`). The placeholder keeps its height, so nothing jumps.
+ */
+const UsageCard = lazy(async () => {
+  const module = await import("./usage.tsx");
+
+  return { default: module.UsageCard };
+});
 
 /**
  * The whole expanded sidebar: the mark and wordmark, the collapse control, search, the navigation, the usage card and
@@ -69,8 +78,16 @@ export function SidebarContent({
         <SideNav counts={counts} onNavigate={onNavigate} showLabels />
       </div>
       <div className="mt-auto flex flex-col gap-1.5 border-t border-border pt-2">
-        <SidebarThemeToggle />
-        <UsageCard />
+        <Suspense
+          fallback={
+            <span
+              aria-hidden="true"
+              className="block h-16 rounded-xl bg-card"
+            />
+          }
+        >
+          <UsageCard />
+        </Suspense>
         <SidebarNavUser onNavigate={onNavigate} />
       </div>
     </div>

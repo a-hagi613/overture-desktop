@@ -144,9 +144,28 @@ async function captureTheme(
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/board");
   await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
+  await expect(page.getByText("Balance", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .locator("[data-shell-sidebar]")
+      .getByRole("button", { name: "Account menu" }),
+  ).toBeVisible();
+  await page.mouse.move(0, 0);
   await page.screenshot({
     path: join(EVIDENCE_DIR, `shell-expanded-1280-${theme}.png`),
   });
+
+  await page
+    .locator("[data-shell-sidebar]")
+    .getByRole("button", { name: "Account menu" })
+    .click();
+  await expect(
+    page.getByRole("menuitem", { name: /^(?:Dark|Light) mode/u }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(EVIDENCE_DIR, `shell-menu-1280-${theme}.png`),
+  });
+  await page.keyboard.press("Escape");
 
   await page
     .locator("[data-shell-sidebar]")
@@ -189,11 +208,14 @@ test.describe("app shell (#182)", () => {
     const rail = page.locator("[data-shell-rail]");
     const nav = sidebar.getByRole("navigation", { name: "Main" });
 
-    await expect(nav.getByRole("link", { name: /^Board$/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /^Tracker$/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /^Ready/u })).toBeVisible();
     await expect(nav.getByRole("link", { name: /^Review/u })).toBeVisible();
-    await expect(nav.getByRole("link", { name: /^Needs you/u })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Health" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Health" })).toHaveCount(0);
+    await sidebar.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("menuitem", { name: "Health" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(sidebar.getByText("Matches")).toHaveCount(0);
     await expect(sidebar.getByText("Inbox")).toHaveCount(0);
     await expect(sidebar.getByText("Calendar")).toHaveCount(0);
@@ -228,12 +250,12 @@ test.describe("app shell (#182)", () => {
     const sheet = page.getByRole("dialog", { name: "App navigation" });
     await expect(sheet).toBeVisible();
 
-    await sheet.getByRole("link", { name: /^Needs you/u }).click();
+    await sheet.getByRole("link", { name: /^Review/u }).click();
     await expect(page).toHaveURL(/\/needs-you$/u);
     await expect(sheet).toBeHidden();
   });
 
-  test("the dark-mode row is the only theme control and switches the theme", async ({
+  test("Dark mode sits in the account menu, the only theme control, and switches the theme", async ({
     page,
   }) => {
     await mockEngine(page);
@@ -241,11 +263,11 @@ test.describe("app shell (#182)", () => {
     await page.goto("/board");
 
     const sidebar = page.locator("[data-shell-sidebar]");
-    await sidebar.getByRole("switch", { name: "Use dark theme" }).click();
-    await expect(page.locator("html")).toHaveClass(/dark/u);
+    await expect(sidebar.getByRole("switch")).toHaveCount(0);
 
     await sidebar.getByRole("button", { name: "Account menu" }).click();
-    await expect(page.getByRole("menuitem", { name: /mode/u })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Dark mode" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/u);
   });
 
   test("Ctrl+K opens search, a company finds its card, and Enter opens it", async ({
@@ -280,7 +302,7 @@ test.describe("app shell (#182)", () => {
       .getByRole("button", { name: /Search/u })
       .click();
     await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
-    await page.getByRole("option", { name: "Needs you" }).click();
+    await page.getByRole("option", { name: "Review" }).click();
     await expect(page).toHaveURL(/\/needs-you$/u);
   });
 

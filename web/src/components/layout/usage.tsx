@@ -22,9 +22,10 @@ function toneFor(outOfCredits: boolean, lowQuota: boolean): string {
 }
 
 /**
- * The plan's usage at the foot of the sidebar: applications left this period, and today's count against the daily cap
- * (`docs/SPEC.md` §11.2). Overture's home numbers, read from the engine's `/me`.
- * @returns The usage card, or a placeholder while the numbers load.
+ * The balance at the foot of the sidebar, as Overture's card: the plan badge, applications left this period, today's
+ * count against the daily cap, the quota bar, and the plan button. Numbers come from the engine's `/me`
+ * (`docs/SPEC.md` §11.2).
+ * @returns The balance card, or a placeholder while the numbers load.
  */
 export function UsageCard() {
   const me = useMe();
@@ -40,26 +41,33 @@ export function UsageCard() {
     );
   }
 
-  const { limits, usedToday, usedPeriod } = me.data;
-  const plan = limits.applications;
-  const left = plan === null ? null : Math.max(0, plan - usedPeriod);
+  const { limits, plan, usedToday, usedPeriod } = me.data;
+  const allowance = limits.applications;
+  const left = allowance === null ? null : Math.max(0, allowance - usedPeriod);
   const outOfCredits = left === 0;
 
   const lowQuota =
-    plan !== null && left !== null && left > 0 && left / plan < 0.25;
+    allowance !== null && left !== null && left > 0 && left / allowance < 0.25;
+
+  const subscribed = plan === "week" || plan === "month";
 
   const usedShare =
-    plan === null || plan === 0
+    allowance === null || allowance === 0
       ? 0
-      : Math.min(100, Math.max(4, (usedPeriod / plan) * 100));
+      : Math.min(100, Math.max(4, (usedPeriod / allowance) * 100));
 
   const borderClass = outOfCredits ? "border-need" : "border-border";
-
   const countTone = toneFor(outOfCredits, lowQuota);
+  const badge = copy.shell.usageBadge[plan === "owner" ? "none" : plan];
 
   return (
     <Card className={`bg-card p-3 ${borderClass}`}>
-      <p className={EYEBROW}>{copy.shell.usageEyebrow}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className={EYEBROW}>{copy.shell.usageEyebrow}</p>
+        <span className="inline-flex items-center rounded-md border border-input px-2 py-0.5 text-xs font-medium text-muted-foreground">
+          {badge}
+        </span>
+      </div>
       <p className="mt-1.5 text-xs text-muted-foreground">
         {left === null ? (
           <span>{copy.shell.usageUnlimited}</span>
@@ -67,13 +75,12 @@ export function UsageCard() {
           <span className={`text-sm font-semibold tabular-nums ${countTone}`}>
             {copy.shell.usageLeft(left)}
           </span>
-        )}
+        )}{" "}
         <span className="whitespace-nowrap">
-          {" · "}
           {copy.shell.usageToday(usedToday, limits.dailyCap ?? usedToday)}
         </span>
       </p>
-      {plan === null ? null : (
+      {allowance === null ? null : (
         <div
           aria-hidden="true"
           className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
@@ -85,10 +92,12 @@ export function UsageCard() {
         </div>
       )}
       <Link
-        className={`${buttonVariants({ variant: "secondary", size: "sm" })} mt-2.5 w-full`}
+        className={`${buttonVariants({ variant: subscribed ? "secondary" : "primary", size: "default" })} mt-2.5 w-full`}
         to="/settings#settings-account"
       >
-        <span>{copy.shell.usageManage}</span>
+        <span>
+          {subscribed ? copy.shell.usageManage : copy.shell.usageUpgrade}
+        </span>
         <ArrowUpRight aria-hidden="true" size={14} />
       </Link>
     </Card>

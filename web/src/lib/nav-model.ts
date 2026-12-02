@@ -20,7 +20,9 @@ export const NAV_APPLICATIONS: readonly NavDestination[] = [
   { key: "needs-you", label: copy.nav.needsYou, to: "/needs-you" },
 ];
 
-/** The Profile group: each item opens its Settings section, in Overture's Resume, Preferences, Details order. */
+/**
+ * The Profile group, in Overture's order. Each item opens its Settings section until the Settings sub-pages land.
+ */
 export const NAV_PROFILE: readonly NavDestination[] = [
   {
     key: "resume",
@@ -39,11 +41,17 @@ export const NAV_PROFILE: readonly NavDestination[] = [
   },
 ];
 
-/** The secondary items at the foot of the sidebar, where Overture keeps Notifications and Support. */
-export const NAV_BOTTOM: readonly NavDestination[] = [
+/** Desktop-only screens that live in the account menu, above Sign out. */
+export const NAV_ACCOUNT_EXTRAS: readonly NavDestination[] = [
   { key: "health", label: copy.nav.health, to: "/health" },
-  { key: "settings", label: copy.nav.settings, to: "/settings" },
 ];
+
+/** Settings, reached from Account settings and the narrow-window tab bar. */
+export const NAV_SETTINGS: NavDestination = {
+  key: "settings",
+  label: copy.nav.settings,
+  to: "/settings",
+};
 
 /** The narrow-window tab bar: the primary destinations, in order. */
 export const NAV_TABS: readonly NavDestination[] = [
@@ -51,7 +59,7 @@ export const NAV_TABS: readonly NavDestination[] = [
   { key: "review", label: copy.nav.review, to: "/review" },
   { key: "needs-you", label: copy.nav.needsYou, to: "/needs-you" },
   { key: "health", label: copy.nav.health, to: "/health" },
-  { key: "settings", label: copy.nav.settings, to: "/settings" },
+  NAV_SETTINGS,
 ];
 
 /** The counts the Applications group badges show. */
@@ -111,9 +119,12 @@ export function isNavActive(
  * @returns The name of the page on screen, for the narrow window's top bar.
  */
 export function navTitleForPath(pathname: string, hash: string): string {
-  const match = [...NAV_APPLICATIONS, ...NAV_PROFILE, ...NAV_BOTTOM].find(
-    (destination) => isNavActive(destination.to, pathname, hash),
-  );
+  const match = [
+    ...NAV_APPLICATIONS,
+    ...NAV_PROFILE,
+    ...NAV_ACCOUNT_EXTRAS,
+    NAV_SETTINGS,
+  ].find((destination) => isNavActive(destination.to, pathname, hash));
 
   return match?.label ?? copy.nav.brandName;
 }

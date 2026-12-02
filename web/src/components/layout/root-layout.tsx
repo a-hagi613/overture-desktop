@@ -6,15 +6,31 @@ import { useMediaQuery } from "../../lib/media-query.ts";
 import { useNavCounts } from "../../lib/nav-counts.ts";
 import { readRailCollapsed, writeRailCollapsed } from "../../lib/rail-state.ts";
 import { cn } from "../ui/cn.ts";
-import { BoardRail } from "./board-rail.tsx";
-import { MobileTopHeader } from "./mobile-top-header.tsx";
 import { SidebarContent } from "./sidebar-content.tsx";
-import { TabBar } from "./tab-bar.tsx";
 
 /*
- * The search dialog and the mobile sheet are loaded the first time they open, so the first paint carries neither
- * `cmdk` nor the sheet's Radix dialog (the first-paint budget in `scripts/check-bundle-size.ts`).
+ * The search dialog, the mobile sheet, and the chrome for one window width only (the rail for the middle widths, the
+ * top bar and tab bar for narrow ones) load on demand, so the entry stays inside the budget in
+ * `scripts/check-bundle-size.ts`. Each one keeps its own space in the layout, so nothing shifts when it arrives.
  */
+const BoardRail = lazy(async () => {
+  const module = await import("./board-rail.tsx");
+
+  return { default: module.BoardRail };
+});
+
+const MobileTopHeader = lazy(async () => {
+  const module = await import("./mobile-top-header.tsx");
+
+  return { default: module.MobileTopHeader };
+});
+
+const TabBar = lazy(async () => {
+  const module = await import("./tab-bar.tsx");
+
+  return { default: module.TabBar };
+});
+
 const WorkspaceSearchDialog = lazy(async () => {
   const module = await import("./workspace-search-dialog.tsx");
 
@@ -119,10 +135,12 @@ export function RootLayout() {
       </a>
       <div className="relative overflow-x-clip bg-background text-foreground">
         <div className="relative z-10 flex min-h-screen flex-col md:flex-row">
-          <MobileTopHeader
-            onOpenNavigation={() => openSheet(true)}
-            onOpenSearch={() => openSearch(true)}
-          />
+          <Suspense fallback={null}>
+            <MobileTopHeader
+              onOpenNavigation={() => openSheet(true)}
+              onOpenSearch={() => openSearch(true)}
+            />
+          </Suspense>
           {wide ? (
             <aside
               className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border bg-sidebar xl:flex 2xl:w-72"
@@ -135,7 +153,9 @@ export function RootLayout() {
               />
             </aside>
           ) : (
-            <BoardRail counts={counts} onExpand={handleExpand} />
+            <Suspense fallback={null}>
+              <BoardRail counts={counts} onExpand={handleExpand} />
+            </Suspense>
           )}
           <div
             aria-hidden="true"
@@ -159,7 +179,9 @@ export function RootLayout() {
               <Outlet />
             </div>
           </main>
-          <TabBar counts={counts} />
+          <Suspense fallback={null}>
+            <TabBar counts={counts} />
+          </Suspense>
         </div>
         {sheetMounted ? (
           <Suspense fallback={null}>

@@ -11,13 +11,12 @@ import {
   UserSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 
 import { copy } from "../../lib/copy.ts";
 import {
   isNavActive,
   NAV_APPLICATIONS,
-  NAV_BOTTOM,
   NAV_PROFILE,
 } from "../../lib/nav-model.ts";
 import type { NavCounts, NavDestination } from "../../lib/nav-model.ts";
@@ -25,12 +24,6 @@ import { navBadgeClass } from "../../lib/nav-counts.ts";
 import { Separator } from "../ui/separator.tsx";
 import { SidebarNavGroup } from "./sidebar-nav-group.tsx";
 import type { SidebarGroupItem } from "./sidebar-nav-group.tsx";
-
-const ROW_CLASS =
-  "relative flex min-h-8 items-center gap-3 rounded-md border px-2.5 text-sm font-medium transition";
-
-const ROW_IDLE = "border-transparent text-foreground hover:bg-muted";
-const ROW_ACTIVE = "border-border bg-card text-foreground";
 
 /** Overture's icon for each destination, by key. */
 export const NAV_ICONS = new Map<string, LucideIcon>([
@@ -129,40 +122,6 @@ export function SideNav({
         storageKey="overture.jobProfileOpen"
         wide={showLabels}
       />
-
-      <Separator className="my-1.5" />
-
-      {NAV_BOTTOM.map((destination) => {
-        const Icon = NAV_ICONS.get(destination.key) ?? Columns3;
-
-        const isActive =
-          destination.key === "settings"
-            ? pathname === "/settings"
-            : active(destination.to);
-
-        return (
-          <Link
-            aria-current={isActive ? "page" : undefined}
-            className={`${ROW_CLASS} ${isActive ? ROW_ACTIVE : ROW_IDLE} ${showLabels ? "" : "justify-center"}`}
-            key={destination.key}
-            onClick={onNavigate}
-            to={destination.to}
-          >
-            {isActive ? (
-              <span
-                aria-hidden="true"
-                className="absolute -left-px bottom-1.5 top-1.5 w-0.5 rounded-full bg-signal"
-              />
-            ) : null}
-            <Icon aria-hidden="true" className="shrink-0" size={18} />
-            {showLabels ? (
-              <span className="whitespace-nowrap">{destination.label}</span>
-            ) : (
-              <span className="sr-only">{destination.label}</span>
-            )}
-          </Link>
-        );
-      })}
     </nav>
   );
 }
