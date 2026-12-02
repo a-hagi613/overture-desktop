@@ -107,9 +107,11 @@ async function fillLocation(
     return false;
   }
 
+  const firstWord = value.split(/\s+/u)[0] ?? "";
+
   const option = scope.page
     .locator("[role='option']")
-    .filter({ hasText: new RegExp(`^${value.split(/\s+/u)[0] ?? ""}`, "iu") })
+    .filter({ hasText: firstWord })
     .first();
 
   try {
