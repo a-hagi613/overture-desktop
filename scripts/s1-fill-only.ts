@@ -41,6 +41,8 @@ interface Arguments {
 
 const USAGE = `Usage: bun run s1:fill-only --job <greenhouse-url> [--job <url> ...] [options]
 
+A URL from any other supported family is handed to \`bun run ats:verify\` (the same rehearsal, every family).
+
 Options:
   --profile <path>  Profile file (default: ~/.overture/s1-profile.json)
   --job <url>       A live Greenhouse posting URL, repeatable (3–5 is the proof)
@@ -139,7 +141,19 @@ if (process.argv.includes("--help")) {
 const args = parseArguments(process.argv.slice(2));
 
 if (args.jobs.length === 0) {
-  fail(`give 3–5 live Greenhouse posting URLs:\n\n${USAGE}`);
+  fail(`give 3–5 live posting URLs:\n\n${USAGE}`);
+}
+
+// A URL from any other supported family is the same rehearsal over that family's reader. The every-family
+// command owns the report; this Greenhouse proof is kept unchanged for the owner's recorded S1 run.
+if (args.jobs.some((job) => greenhousePostingFromUrl(job) === null)) {
+  const child = Bun.spawnSync({
+    cmd: ["bun", "run", "scripts/ats-verify.ts", ...process.argv.slice(2)],
+    stderr: "inherit",
+    stdout: "inherit",
+  });
+
+  process.exit(child.exitCode);
 }
 
 const postings: S1Posting[] = [];
