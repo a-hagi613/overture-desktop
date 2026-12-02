@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { HIRINGTHING_FORM_SELECTOR } from "@overture/engine/ats/hiringthing/reader";
 import { isolvedHirePersonGate } from "@overture/engine/ats/isolved-hire/reader";
 import { applicantProPersonGate } from "@overture/engine/ats/applicantpro/reader";
 import { joinComPersonGate } from "@overture/engine/ats/join-com/reader";
@@ -17,6 +18,10 @@ import {
   ONLYFY_FORM_SELECTOR,
   onlyfyApplyUrl,
 } from "@overture/engine/ats/onlyfy/reader";
+import {
+  PAYLOCITY_FORM_SELECTOR,
+  paylocityApplyUrl,
+} from "@overture/engine/ats/paylocity/reader";
 import { readPortalFormHtml } from "@overture/engine/ats/portal/html-form";
 import {
   SOFTGARDEN_FORM_SELECTOR,
@@ -50,6 +55,25 @@ describe("§8.2 live gated shapes", () => {
     expect(ONLYFY_FORM_SELECTOR).toContain("personal_details[first_name]");
     expect(fixture("onlyfy/live-apply.html")).toContain(
       'name="personal_details[first_name]"',
+    );
+  });
+
+  test("paylocity routes a details posting to its apply page", () => {
+    expect(
+      paylocityApplyUrl(
+        "https://recruiting.paylocity.com/Recruiting/Jobs/Details/4701066",
+      ),
+    ).toBe("https://recruiting.paylocity.com/Recruiting/Jobs/Apply/4701066");
+    expect(PAYLOCITY_FORM_SELECTOR).toBe("#appDetailDiv");
+    expect(fixture("paylocity/live-apply.html")).toContain(
+      'id="info.firstName"',
+    );
+  });
+
+  test("hiringthing pins the form React mounts after its apply button", () => {
+    expect(HIRINGTHING_FORM_SELECTOR).toBe("form#job-application-form");
+    expect(fixture("hiringthing/live-job.html")).toContain(
+      "Apply for this position",
     );
   });
 

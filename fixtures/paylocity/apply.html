@@ -7,6 +7,7 @@
   </head>
   <body>
     <main>
+      <div id="appDetailDiv">
       <h1>Sample Payroll Specialist</h1>
       <p>Sample Company · Chicago, Illinois</p>
       <form
@@ -38,7 +39,7 @@
           </div>
           <div class="form-field">
             <label for="resume">Resume<span class="required">*</span></label>
-            <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+            <input id="btn-resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
           </div>
         </section>
         <section class="form-section">
@@ -79,6 +80,7 @@
         <p data-fixture-error role="alert"></p>
         <button type="submit">Submit application</button>
       </form>
+      </div>
     </main>
     <script src="/fixture-runtime.js"></script>
   </body>
