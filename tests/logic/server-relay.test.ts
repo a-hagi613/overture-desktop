@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  FRESH_BUDGET,
   admitRelay,
-  createFrameBudget,
   credentialRole,
   routeFrame,
+  takeFrame,
 } from "@overture/server/relay-rules";
 import type { RelayEnvelope } from "@overture/shared/relay";
 
@@ -113,26 +114,41 @@ describe("§13 relay frame routing", () => {
   });
 });
 
-describe("§13 per-socket frame budget", () => {
-  test("a socket may send up to its budget in a window, then is refused until the window ends", () => {
-    const budget = createFrameBudget({ maxFrames: 3, windowMs: 1000 });
+describe("§13 per-socket frame budget survives hibernation", () => {
+  const LIMITS = { maxFrames: 3, windowMs: 1000 } as const;
 
-    expect([budget.take(0), budget.take(10), budget.take(20)]).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect(budget.take(30)).toBe(false);
-    expect(budget.take(999)).toBe(false);
-    expect(budget.take(1000)).toBe(true);
+  test("a socket may send up to its budget in a window, then is refused until the window ends", () => {
+    let state = FRESH_BUDGET;
+    const decisions: boolean[] = [];
+
+    for (const at of [0, 10, 20, 30, 999, 1000]) {
+      const step = takeFrame(state, at, LIMITS);
+
+      decisions.push(step.allowed);
+      state = step.next;
+    }
+
+    expect(decisions).toEqual([true, true, true, false, false, true]);
   });
 
-  test("the budget is per socket: a second budget is unaffected by the first", () => {
-    const first = createFrameBudget({ maxFrames: 1, windowMs: 1000 });
-    const second = createFrameBudget({ maxFrames: 1, windowMs: 1000 });
+  test("the budget is the stored state, so a hibernated and woken socket keeps its count", () => {
+    // A socket hibernates between frames: its state is written to the attachment and read back.
+    let stored = JSON.stringify(FRESH_BUDGET);
+    const decisions: boolean[] = [];
 
-    expect(first.take(0)).toBe(true);
-    expect(first.take(1)).toBe(false);
-    expect(second.take(1)).toBe(true);
+    for (const at of [0, 10, 20, 30]) {
+      const step = takeFrame(JSON.parse(stored), at, LIMITS);
+
+      decisions.push(step.allowed);
+      stored = JSON.stringify(step.next);
+    }
+
+    expect(decisions).toEqual([true, true, true, false]);
+  });
+
+  test("a new window starts from the first frame after it ends", () => {
+    const first = takeFrame(FRESH_BUDGET, 5000, LIMITS);
+
+    expect(first.next).toEqual({ windowStart: 5000, taken: 1 });
   });
 });

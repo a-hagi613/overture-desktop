@@ -14,20 +14,26 @@ import { RelayEnvelopeSchema } from "@overture/shared/relay";
 import type { RelayEnvelope } from "@overture/shared/relay";
 
 import {
+  FRESH_BUDGET,
   RELAY_FRAME_BUDGET,
-  createFrameBudget,
   routeFrame,
+  takeFrame,
 } from "./relay-rules.ts";
-import type { FrameBudget, RelayRole } from "./relay-rules.ts";
+import type { RelayRole } from "./relay-rules.ts";
 import { createWebSocketPair, upgradeResponse } from "./types.ts";
 import type { DurableObjectState, HibernatingSocket } from "./types.ts";
 
 /** Largest text frame the relay accepts; a bound on the JSON text, not on the decrypted payload. */
 const MAX_MESSAGE_CHARACTERS = 96 * 1024;
 
+/** What the socket carries across hibernation: its role, its pairing and its frame budget. */
 const AttachmentSchema = z.object({
   role: z.enum(["desktop", "phone"]),
   relayId: z.string().min(1).max(128),
+  budget: z.object({
+    windowStart: z.number().nullable(),
+    taken: z.number().int().nonnegative(),
+  }),
 });
 
 type Attachment = z.infer<typeof AttachmentSchema>;
@@ -92,30 +98,8 @@ function envelopeOf(message: string): RelayEnvelope | null {
 export class RelayDO {
   private readonly state: DurableObjectState;
 
-  /** One budget per live socket; a WeakMap lets a closed socket's budget be collected with it. */
-  private readonly budgets = new WeakMap<HibernatingSocket, FrameBudget>();
-
   constructor(state: DurableObjectState) {
     this.state = state;
-  }
-
-  /**
-   * The frame budget of one socket, created on its first frame.
-   * @param socket The socket.
-   * @returns Its budget.
-   */
-  private budgetFor(socket: HibernatingSocket): FrameBudget {
-    const existing = this.budgets.get(socket);
-
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    const created = createFrameBudget(RELAY_FRAME_BUDGET);
-
-    this.budgets.set(socket, created);
-
-    return created;
   }
 
   /**
@@ -144,7 +128,7 @@ export class RelayDO {
     }
 
     const { 0: client, 1: server } = createWebSocketPair();
-    const attachment: Attachment = { role, relayId };
+    const attachment: Attachment = { role, relayId, budget: FRESH_BUDGET };
 
     server.serializeAttachment(JSON.stringify(attachment));
     this.state.acceptWebSocket(server, [tagOf(role, relayId)]);
@@ -169,7 +153,13 @@ export class RelayDO {
       return;
     }
 
-    if (!this.budgetFor(socket).take(Date.now())) {
+    const step = takeFrame(attachment.budget, Date.now(), RELAY_FRAME_BUDGET);
+
+    socket.serializeAttachment(
+      JSON.stringify({ ...attachment, budget: step.next } satisfies Attachment),
+    );
+
+    if (!step.allowed) {
       socket.close(1013, "rate_limited");
 
       return;

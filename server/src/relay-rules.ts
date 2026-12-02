@@ -93,37 +93,42 @@ export function credentialRole(credential: {
 /** How many frames one socket may send in one window. A paired phone must not be able to flood the desktop. */
 export const RELAY_FRAME_BUDGET = { maxFrames: 60, windowMs: 10_000 } as const;
 
-/** A fixed-window budget: at most `maxFrames` takes per `windowMs`, counted from the first take in the window. */
-export interface FrameBudget {
-  take: (nowMs: number) => boolean;
+/**
+ * One socket's frame budget as stored: the window it opened at and how many frames it has taken in that window.
+ * It is plain JSON, kept with the socket, so a hibernated socket that wakes keeps its count.
+ */
+export interface BudgetState {
+  windowStart: number | null;
+  taken: number;
 }
 
+/** The budget of a socket that has not sent a frame yet. */
+export const FRESH_BUDGET: BudgetState = { windowStart: null, taken: 0 };
+
 /**
- * Makes a fixed-window frame budget for one socket.
+ * Decides whether one more frame may pass, and returns the budget to store afterwards.
+ * @param state The stored budget.
+ * @param nowMs The instant the frame arrived.
  * @param limits The frames allowed per window and the window length in milliseconds.
- * @returns A budget whose `take` says whether a frame may pass at the given instant.
+ * @returns Whether the frame is allowed, and the state to store.
  */
-export function createFrameBudget(limits: {
-  maxFrames: number;
-  windowMs: number;
-}): FrameBudget {
-  let windowStart = Number.NEGATIVE_INFINITY;
-  let taken = 0;
+export function takeFrame(
+  state: BudgetState,
+  nowMs: number,
+  limits: { maxFrames: number; windowMs: number },
+): { allowed: boolean; next: BudgetState } {
+  const windowOpen =
+    state.windowStart !== null && nowMs - state.windowStart < limits.windowMs;
+  const current: BudgetState = windowOpen
+    ? state
+    : { windowStart: nowMs, taken: 0 };
+
+  if (current.taken >= limits.maxFrames) {
+    return { allowed: false, next: current };
+  }
 
   return {
-    take(nowMs: number): boolean {
-      if (nowMs - windowStart >= limits.windowMs) {
-        windowStart = nowMs;
-        taken = 0;
-      }
-
-      if (taken >= limits.maxFrames) {
-        return false;
-      }
-
-      taken += 1;
-
-      return true;
-    },
+    allowed: true,
+    next: { windowStart: current.windowStart, taken: current.taken + 1 },
   };
 }
