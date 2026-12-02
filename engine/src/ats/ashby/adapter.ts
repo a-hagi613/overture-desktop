@@ -3,6 +3,7 @@ import type { FormScope } from "../greenhouse/forms/engine.ts";
 import { norm } from "../greenhouse/forms/engine.ts";
 import type { PortalAdapterConfig } from "../portal/adapter.ts";
 import { createPortalAdapter } from "../portal/adapter.ts";
+import { ashbyApplyUrl } from "./reader.ts";
 
 /**
  * The Ashby filler, verifier and confirmation signal (`docs/SPEC.md` §10.2–§10.5).
@@ -51,6 +52,7 @@ async function pressYesNoOption(
 }
 
 const ashbyConfig: PortalAdapterConfig = {
+  applyUrl: ashbyApplyUrl,
   ats: "ashby",
   fillField: async ({ scope }, field, value) =>
     field.fieldType === "radio" && field.fieldName !== null

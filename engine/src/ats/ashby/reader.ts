@@ -56,20 +56,14 @@ const ASHBY_DOM_FIELD_TYPES: readonly [string, QuestionFieldType][] = [
   ["date", "date"],
 ];
 
-const ASHBY_GRAPHQL_QUERY = `query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) {
+export const ASHBY_GRAPHQL_QUERY = `query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) {
   jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) {
     id
     title
     applicationForm {
       sections {
         fieldEntries {
-          field {
-            path
-            title
-            type
-            isNullable
-            selectableValues { label value }
-          }
+          field
           isRequired
           isHidden
         }
@@ -78,13 +72,7 @@ const ASHBY_GRAPHQL_QUERY = `query ApiJobPosting($organizationHostedJobsPageName
     surveyForms {
       sections {
         fieldEntries {
-          field {
-            path
-            title
-            type
-            isNullable
-            selectableValues { label value }
-          }
+          field
           isRequired
           isHidden
         }
@@ -249,6 +237,31 @@ export function ashbyGraphqlUrl(baseUrl: string = ASHBY_DEFAULT_JOBS_BASE_URL) {
     url.search = "?op=ApiJobPosting";
 
     return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The apply URL for one Ashby posting: the job page gains `/application`, where the form lives.
+ *
+ * @param url A posting or apply URL.
+ * @returns The apply URL, or null when the URL is not an Ashby posting.
+ */
+export function ashbyApplyUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/u, "");
+
+    if (path.endsWith("/application")) {
+      return `${parsed.origin}${path}${parsed.search}`;
+    }
+
+    if (!/^\/[^/]+\/[^/]+$/u.test(path)) {
+      return null;
+    }
+
+    return `${parsed.origin}${path}/application${parsed.search}`;
   } catch {
     return null;
   }

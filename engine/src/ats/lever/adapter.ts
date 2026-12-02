@@ -77,19 +77,11 @@ export async function leverLiveAnswer(page: Page, field: AdapterField) {
   }
 
   return page.evaluate((fieldName: string) => {
+    // The visible input is what the pre-submit diff reads back, so the expectation must be its text. Lever's
+    // hidden `selectedLocation` holds JSON that never appears in the control the verifier compares.
     const input = document.querySelector<HTMLInputElement>(
       `input[name="${fieldName}"]`,
     );
-
-    const backing = document.querySelector<HTMLInputElement>(
-      'input[name="selectedLocation"]',
-    );
-
-    const committed = (backing?.value ?? "").replaceAll(/\s+/gu, " ").trim();
-
-    if (committed !== "") {
-      return committed;
-    }
 
     const shown = (input?.value ?? "").replaceAll(/\s+/gu, " ").trim();
 

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { adapterFor } from "@overture/engine/ats";
 import { BUNDLE_A_ATS } from "@overture/shared/ats";
 import {
+  ASHBY_GRAPHQL_QUERY,
+  ashbyApplyUrl,
   fetchAshbyForm,
   readAshbyGraphqlResponse,
 } from "@overture/engine/ats/ashby/reader";
@@ -137,6 +139,32 @@ describe("§7.3 Ashby GraphQL reader", () => {
       options: ["Yes", "No"],
       required: true,
     });
+  });
+
+  test("asks GraphQL for the JSON field scalar, not its subfields", () => {
+    // Ashby's schema exposes `field` as a JSON scalar; selecting its subfields fails validation on every posting.
+    expect(ASHBY_GRAPHQL_QUERY).not.toMatch(/field\s*\{/u);
+    expect(
+      ASHBY_GRAPHQL_QUERY.match(/\bfield\b/gu)?.length ?? 0,
+    ).toBeGreaterThan(0);
+  });
+
+  test("builds the /application apply URL from a posting URL", () => {
+    expect(
+      ashbyApplyUrl(
+        "https://jobs.ashbyhq.com/sampleco/2402c412-9942-4b61-8295-82c644bd6782",
+      ),
+    ).toBe(
+      "https://jobs.ashbyhq.com/sampleco/2402c412-9942-4b61-8295-82c644bd6782/application",
+    );
+    expect(
+      ashbyApplyUrl(
+        "https://jobs.ashbyhq.com/sampleco/2402c412-9942-4b61-8295-82c644bd6782/application",
+      ),
+    ).toBe(
+      "https://jobs.ashbyhq.com/sampleco/2402c412-9942-4b61-8295-82c644bd6782/application",
+    );
+    expect(ashbyApplyUrl("https://example.test/not-ashby")).toBeNull();
   });
 
   test("returns null when Ashby answers with errors", () => {

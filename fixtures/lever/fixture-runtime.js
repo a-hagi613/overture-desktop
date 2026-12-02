@@ -32,7 +32,8 @@ const setupLocation = (input) => {
 
         const backing = input.parentElement?.querySelector("input[name='selectedLocation']");
         if (backing instanceof HTMLInputElement) {
-          backing.value = label;
+          // Real Lever stores the picked suggestion as JSON while the visible input keeps its label.
+          backing.value = JSON.stringify({ id: `fixture-${label}`, name: label });
         }
 
         results.hidden = true;
