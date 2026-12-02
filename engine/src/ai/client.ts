@@ -222,6 +222,18 @@ export function extractJsonObject(text: string): string | null {
   return start === -1 || end <= start ? null : text.slice(start, end + 1);
 }
 
+/**
+ * Copies the JSON array out of a reply that may wrap it in prose or a code fence.
+ * @param text The reply's text block.
+ * @returns The JSON text, or null when the reply holds no array.
+ */
+export function extractJsonArray(text: string): string | null {
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+
+  return start === -1 || end <= start ? null : text.slice(start, end + 1);
+}
+
 interface ParsedMessage {
   text: string;
   tokensIn: number;

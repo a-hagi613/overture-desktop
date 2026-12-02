@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   answerPlan,
+  createAiQuestionMapper,
   createFactSource,
   QUESTION_MAPPING_SYSTEM_PROMPT,
 } from "@overture/engine/prep/answer-plan";
+import type { AiCallRequest, AiClient } from "@overture/engine/ai/client";
 import { memoryQuestionBank } from "@overture/engine/prep/question-bank";
 import type {
   AnswerPlanInput,
@@ -98,6 +100,142 @@ function mapperReturning(
     },
   };
 }
+
+function askingAi(reply: (request: AiCallRequest) => string) {
+  const calls: AiCallRequest[] = [];
+  let batchCalls = 0;
+
+  const ai: AiClient = {
+    message: async (request) => {
+      const recorded = await Promise.resolve(request);
+
+      calls.push(recorded);
+
+      return {
+        text: reply(recorded),
+        tokensIn: 10,
+        tokensOut: 10,
+        model: "claude-haiku-5-5",
+      };
+    },
+    batch: async () => {
+      await Promise.resolve();
+
+      batchCalls += 1;
+
+      throw new Error("the immediate path must never batch");
+    },
+    batchResults: async () => await Promise.resolve([]),
+    pauseState: () => ({ paused: false, reason: null }),
+    resume: () => undefined,
+  };
+
+  return { ai, calls, batchCalls: () => batchCalls };
+}
+
+describe("§8 step 4: mapping is one immediate call per job", () => {
+  const questions = [
+    { fieldId: "a", label: "First question we do not know", options: [] },
+    {
+      fieldId: "b",
+      label: "Pick the team you would join",
+      options: ["Billing", "Logistics"],
+    },
+  ] as const;
+
+  test("every new question is mapped from one synchronous call", async () => {
+    const { ai, calls, batchCalls } = askingAi(() =>
+      JSON.stringify([
+        { id: "a", kind: "fact", fact_key: "legal_name" },
+        { id: "b", kind: "open_text", fact_key: "" },
+      ]),
+    );
+
+    const mapper = createAiQuestionMapper(ai);
+    const mapped = await mapper.map([...questions]);
+
+    expect(calls.length).toBe(1);
+    expect(calls[0]?.purpose).toBe("prep_question");
+    expect(calls[0]?.maxTokens).toBe(400);
+    expect(calls[0]?.user).toContain("First question we do not know");
+    expect(calls[0]?.user).toContain("Billing");
+    expect(batchCalls()).toBe(0);
+    expect(mapped.get("a")).toEqual({ kind: "fact", factKey: "legal_name" });
+    expect(mapped.get("b")).toEqual({ kind: "open_text", factKey: null });
+  });
+
+  test("zero questions makes zero calls", async () => {
+    const { ai, calls } = askingAi(() => "[]");
+
+    const mapped = await createAiQuestionMapper(ai).map([]);
+
+    expect(mapped.size).toBe(0);
+    expect(calls.length).toBe(0);
+  });
+
+  test("a malformed reply leaves every question unknown and defers the plan", async () => {
+    const { ai, calls } = askingAi(() => "I cannot answer that.");
+
+    const plan = await answerPlan(
+      planInput(
+        [
+          field({
+            fieldId: "mystery",
+            fieldName: "mystery",
+            label: "Which internal tool would you improve first?",
+            required: true,
+            fieldType: "textarea",
+          }),
+        ],
+        { mapper: createAiQuestionMapper(ai) },
+      ),
+    );
+
+    expect(calls.length).toBe(1);
+    expect(plan.fields[0]?.value).toBeNull();
+    expect(plan.fields[0]?.kind).toBe("unknown");
+    expect(plan.fields[0]?.blocked).toBe("unknown_required");
+    expect(plan.fields[0]?.flagged).toBe(true);
+    expect(plan.deferred).toBe(true);
+  });
+
+  test("an invalid or missing entry stays unknown while a valid one maps", async () => {
+    const { ai } = askingAi(() =>
+      JSON.stringify([
+        { id: "a", kind: "fact", fact_key: "legal_name" },
+        { id: "b", kind: "not_a_kind", fact_key: "" },
+        { id: "ghost", kind: "fact", fact_key: "legal_name" },
+      ]),
+    );
+
+    const mapper = createAiQuestionMapper(ai);
+    const mapped = await mapper.map([...questions]);
+
+    expect(mapped.get("a")).toEqual({ kind: "fact", factKey: "legal_name" });
+    expect(mapped.has("b")).toBe(false);
+    expect(mapped.has("ghost")).toBe(false);
+  });
+
+  test("an unavailable model maps nothing and never throws", async () => {
+    const { ai } = askingAi(() => {
+      throw new Error("429");
+    });
+
+    const mapped = await createAiQuestionMapper(ai).map([questions[0]]);
+
+    expect(mapped.size).toBe(0);
+  });
+
+  test("an entry naming an unknown fact key becomes unknown, never a guess", async () => {
+    const { ai } = askingAi(() =>
+      JSON.stringify([{ id: "a", kind: "fact", fact_key: "not_a_fact" }]),
+    );
+
+    const mapped = await createAiQuestionMapper(ai).map([questions[0]]);
+
+    expect(mapped.get("a")).toEqual({ kind: "unknown", factKey: null });
+  });
+});
 
 describe("§8 step 4: deterministic rules answer identity questions", () => {
   test("first name, last name and email come from the saved facts", async () => {

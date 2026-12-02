@@ -21,7 +21,7 @@ import {
 import type { FactKey, GuessKey } from "@overture/shared/facts";
 
 import { formatFactValue, chooseOption } from "./answer-value.ts";
-import { extractJsonObject } from "../ai/client.ts";
+import { extractJsonArray } from "../ai/client.ts";
 import type { AiClient } from "../ai/client.ts";
 import { isOptionField, isProseField } from "./form.ts";
 import type { FormField } from "./form.ts";
@@ -138,9 +138,9 @@ export interface AnswerPlanInput {
   guesses: Readonly<Record<GuessKey, boolean>>;
 }
 
-/** The mapping prompt. It asks for a kind and a fact key, and forbids choosing an answer. */
+/** The mapping prompt. It asks for a kind and a fact key per question, and forbids choosing an answer. */
 export const QUESTION_MAPPING_SYSTEM_PROMPT = [
-  "You name what one employer application question is, and nothing else.",
+  "You name what each employer application question is, and nothing else.",
   `kind is exactly one of: ${MODEL_ANSWER_KINDS.join(", ")}.`,
   "kind fact means one saved fact answers the question directly.",
   "kind open_text means a free-text answer about motivation, experience or a cover letter.",
@@ -150,13 +150,52 @@ export const QUESTION_MAPPING_SYSTEM_PROMPT = [
   `When kind is fact, fact_key is the one saved fact key that answers it, exactly one of: ${MAPPING_FACT_KEYS.join(", ")}.`,
   "For every other kind, fact_key is an empty string.",
   "You never choose, rank or invent an answer value; the engine answers only from saved facts.",
-  'Return only a JSON object such as {"kind":"fact","fact_key":"email"}, with no other text.',
+  'Return only a JSON array with one object per question id, such as [{"id":"q1","kind":"fact","fact_key":"email"}], with no other text.',
 ].join(" ");
 
-const mappingReplySchema = z.object({
+/** How many reply tokens one question may need; the mapping reply is a short object per question. */
+const MAPPING_TOKENS_PER_QUESTION = 200;
+
+/** The reply ceiling for one job, so a form with many questions cannot ask for an unbounded answer. */
+const MAPPING_MAX_TOKENS = 4000;
+
+const mappingListEntrySchema = z.object({
+  id: z.string().min(1),
   kind: z.enum(MODEL_ANSWER_KINDS),
   fact_key: z.string(),
 });
+
+/**
+ * Builds the user half: one JSON line per question, so every id is exact and unambiguous.
+ * @param questions The new questions of one job.
+ * @returns The prompt listing every question id, label and option.
+ */
+function mappingPrompt(questions: readonly MapperQuestion[]): string {
+  const lines = questions.map((question) =>
+    JSON.stringify({
+      id: question.fieldId,
+      label: question.label,
+      options: question.options.length === 0 ? "free text" : question.options,
+    }),
+  );
+
+  return [
+    "Name every question below. Reply with exactly one entry per id.",
+    ...lines,
+  ].join("\n");
+}
+
+/**
+ * The reply ceiling for one job's mapping call.
+ * @param count How many questions the call names.
+ * @returns About 200 tokens per question, never more than 4000.
+ */
+function mappingMaxTokens(count: number): number {
+  return Math.min(
+    MAPPING_MAX_TOKENS,
+    Math.max(MAPPING_TOKENS_PER_QUESTION, count * MAPPING_TOKENS_PER_QUESTION),
+  );
+}
 
 const CURRENCY_IN_TEXT =
   /\b(?<code>EUR|USD|GBP|CHF|CAD|AUD|NZD|SEK|NOK|DKK|PLN|INR|SGD|JPY|BRL|MXN)\b/u;
@@ -421,31 +460,60 @@ interface Decision {
   mapper: MapperName;
 }
 
-function parseMappingReply(text: string): QuestionMapping | null {
-  const json = extractJsonObject(text);
+/**
+ * Reads the mapping reply array, entry by entry.
+ *
+ * One malformed entry never discards the others: it is skipped like a missing entry, and that question stays
+ * unknown. A reply that is not a JSON array yields nothing at all.
+ * @param text The reply's text block.
+ * @returns Every valid entry, in reply order.
+ */
+function parseMappingListReply(
+  text: string,
+): { id: string; mapping: QuestionMapping }[] {
+  const json = extractJsonArray(text);
 
   if (json === null) {
-    return null;
+    return [];
   }
+
+  let value: unknown;
 
   try {
-    const parsed = mappingReplySchema.safeParse(JSON.parse(json));
-
-    return parsed.success
-      ? mappingFromOutput({
-          kind: parsed.data.kind,
-          factKey: parsed.data.fact_key === "" ? null : parsed.data.fact_key,
-        })
-      : null;
+    value = JSON.parse(json);
   } catch {
-    return null;
+    return [];
   }
+
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const entries: { id: string; mapping: QuestionMapping }[] = [];
+
+  for (const item of value) {
+    const parsed = mappingListEntrySchema.safeParse(item);
+
+    if (!parsed.success) {
+      continue;
+    }
+
+    entries.push({
+      id: parsed.data.id,
+      mapping: mappingFromOutput({
+        kind: parsed.data.kind,
+        factKey: parsed.data.fact_key === "" ? null : parsed.data.fact_key,
+      }),
+    });
+  }
+
+  return entries;
 }
 
 /**
- * The production mapper: one batch call for every new question, through the server pass-through.
+ * The production mapper: one immediate call per job, through the server pass-through.
  * @param ai The AI client.
- * @returns A mapper that returns only the questions the batch answered.
+ * @returns A mapper that returns only the questions the model answered with a valid entry.
  */
 export function createAiQuestionMapper(ai: AiClient): QuestionMapper {
   return {
@@ -454,45 +522,29 @@ export function createAiQuestionMapper(ai: AiClient): QuestionMapper {
         return new Map<string, QuestionMapping>();
       }
 
-      const submission = await ai.batch(
-        questions.map((question, index) => ({
-          customId: `question-${String(index)}`,
-          purpose: "prep_question",
-          maxTokens: 200,
-          system: QUESTION_MAPPING_SYSTEM_PROMPT,
-          user: [
-            `question: ${question.label}`,
-            `options: ${question.options.length === 0 ? "free text" : question.options.join(" | ")}`,
-          ].join("\n"),
-        })),
-      );
+      let text: string;
 
-      if (submission.id === null) {
+      try {
+        const { text: replyText } = await ai.message({
+          purpose: "prep_question",
+          maxTokens: mappingMaxTokens(questions.length),
+          system: QUESTION_MAPPING_SYSTEM_PROMPT,
+          user: mappingPrompt(questions),
+        });
+
+        text = replyText;
+      } catch {
+        // AI unavailable: every question stays unknown, the plan is deferred, and the caller retries later.
         return new Map<string, QuestionMapping>();
       }
 
-      const fieldById = new Map<string, string>();
-
-      for (const [index, question] of questions.entries()) {
-        fieldById.set(`question-${String(index)}`, question.fieldId);
-      }
-
-      // A batch that has not finished yet returns no results; every unanswered question then stays unknown,
-      // the plan is deferred, and the caller prepares this job again rather than guessing.
-      const results = await ai.batchResults(submission.id);
+      const known = new Set(questions.map((question) => question.fieldId));
       const mappings = new Map<string, QuestionMapping>();
 
-      for (const result of results) {
-        const fieldId = fieldById.get(result.customId);
-
-        if (fieldId === undefined || !result.ok || result.text === null) {
-          continue;
-        }
-
-        const mapping = parseMappingReply(result.text);
-
-        if (mapping !== null) {
-          mappings.set(fieldId, mapping);
+      // A question with no entry, or with an entry that fails validation, stays unknown rather than guessed.
+      for (const { id, mapping } of parseMappingListReply(text)) {
+        if (known.has(id) && !mappings.has(id)) {
+          mappings.set(id, mapping);
         }
       }
 

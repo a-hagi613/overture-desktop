@@ -10,11 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type {
-  AiBatchRequest,
-  AiCallRequest,
-  AiClient,
-} from "@overture/engine/ai/client";
+import type { AiCallRequest, AiClient } from "@overture/engine/ai/client";
 import { createApplicationService } from "../../engine/src/core/applications.ts";
 import type { ApplicationService } from "../../engine/src/core/applications.ts";
 import type { Clock } from "../../engine/src/core/clock.ts";
@@ -207,10 +203,19 @@ const SCORE_REPLIES = [
   { role_fit: 15, skills: 0, level: 4, logistics: 0 },
 ];
 
+/**
+ * The question ids the mapper listed in its prompt, so the fake answers every one of them.
+ * @param user The mapper's user prompt.
+ * @returns Every question id in prompt order.
+ */
+function promptedQuestionIds(user: string): string[] {
+  return [...user.matchAll(/"id":"(?<id>[^"]+)"/gu)].flatMap((match) =>
+    match.groups?.["id"] === undefined ? [] : [match.groups["id"]],
+  );
+}
+
 function fakeAi(scores: readonly number[]): FakeAi {
   let scoreIndex = 0;
-  let mappingIndex = 0;
-  const purposes = new Map<string, "mapping" | "score" | "other">();
 
   const writingReply = JSON.stringify({
     sentences: [
@@ -250,6 +255,21 @@ function fakeAi(scores: readonly number[]): FakeAi {
         };
       }
 
+      if (request.purpose === "prep_question") {
+        return {
+          text: JSON.stringify(
+            promptedQuestionIds(request.user).map((id) => ({
+              id,
+              kind: "unknown",
+              fact_key: "",
+            })),
+          ),
+          tokensIn: 10,
+          tokensOut: 10,
+          model: "claude-haiku-5-5",
+        };
+      }
+
       return {
         text: writingReply,
         tokensIn: 10,
@@ -257,67 +277,8 @@ function fakeAi(scores: readonly number[]): FakeAi {
         model: "claude-haiku-5-5",
       };
     },
-    batch: async (requests: readonly AiBatchRequest[]) => {
-      await Promise.resolve(requests);
-
-      let accepted: "mapping" | "score" | "other" = "other";
-
-      if (requests.every((request) => request.purpose === "prep_score")) {
-        accepted = "score";
-      } else if (
-        requests.every((request) => request.purpose === "prep_question")
-      ) {
-        accepted = "mapping";
-      }
-
-      const id = `${accepted}-${String(purposes.size)}`;
-
-      purposes.set(id, accepted);
-
-      return { id, status: "ended" };
-    },
-    batchResults: async (batchId: string) => {
-      await Promise.resolve(batchId);
-
-      const purpose = purposes.get(batchId) ?? "other";
-
-      if (purpose === "mapping") {
-        mappingIndex += 1;
-
-        return [
-          {
-            customId: "question-0",
-            ok: true,
-            text: JSON.stringify({ fact_key: "", kind: "unknown" }),
-          },
-        ];
-      }
-
-      if (purpose === "score") {
-        const reply = SCORE_REPLIES[scoreIndex] ?? SCORE_REPLIES[0];
-
-        scoreIndex += 1;
-
-        return [
-          {
-            customId: "score-0",
-            ok: true,
-            text: JSON.stringify({
-              blockers: [],
-              reasons: [
-                "The posting asks for Go and Postgres, which your last role used.",
-                "The team and mentoring scope matches your last two years.",
-              ],
-              ...reply,
-            }),
-          },
-        ];
-      }
-
-      return [
-        { customId: `other-${String(mappingIndex)}`, ok: false, text: "" },
-      ];
-    },
+    batch: async () => await Promise.resolve({ id: null, status: "ended" }),
+    batchResults: async () => await Promise.resolve([]),
     pauseState: () => ({ paused: false, reason: null }),
     resume: () => undefined,
   };

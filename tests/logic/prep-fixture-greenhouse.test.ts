@@ -5,11 +5,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import type {
-  AiBatchRequest,
-  AiCallRequest,
-  AiClient,
-} from "@overture/engine/ai/client";
+import type { AiCallRequest, AiClient } from "@overture/engine/ai/client";
 import { createFactSource } from "@overture/engine/prep/answer-plan";
 import {
   createGreenhouseQuestionsReader,
@@ -126,13 +122,31 @@ function lineId(text: string, prefix: string): string {
 }
 
 interface FakeAi extends AiClient {
-  mappingCalls: (readonly AiBatchRequest[])[];
+  mappingCalls: AiCallRequest[];
   scoreCalls: AiCallRequest[];
   writingCalls: AiCallRequest[];
 }
 
+const promptedQuestionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  options: z.union([z.string(), z.array(z.string())]),
+});
+
+/**
+ * The ids the mapper listed in its prompt, so the fake answers every one of them.
+ * @param user The mapper's user prompt.
+ * @returns Every question id in prompt order.
+ */
+function promptedQuestionIds(user: string): string[] {
+  return user
+    .split("\n")
+    .slice(1)
+    .map((line) => promptedQuestionSchema.parse(JSON.parse(line)).id);
+}
+
 function fakeAi(resumeText: string): FakeAi {
-  const mappingCalls: (readonly AiBatchRequest[])[] = [];
+  const mappingCalls: AiCallRequest[] = [];
   const scoreCalls: AiCallRequest[] = [];
   const writingCalls: AiCallRequest[] = [];
 
@@ -183,6 +197,23 @@ function fakeAi(resumeText: string): FakeAi {
         };
       }
 
+      if (recorded.purpose === "prep_question") {
+        mappingCalls.push(recorded);
+
+        return {
+          text: JSON.stringify(
+            promptedQuestionIds(recorded.user).map((id) => ({
+              id,
+              kind: "unknown",
+              fact_key: "",
+            })),
+          ),
+          tokensIn: 10,
+          tokensOut: 10,
+          model: "claude-haiku-5-5",
+        };
+      }
+
       writingCalls.push(recorded);
 
       return {
@@ -192,32 +223,8 @@ function fakeAi(resumeText: string): FakeAi {
         model: "claude-haiku-5-5",
       };
     },
-    batch: async (requests) => {
-      const accepted = await Promise.resolve(requests);
-
-      if (accepted.every((request) => request.purpose === "prep_question")) {
-        mappingCalls.push(accepted);
-
-        return { id: "batch-map", status: "ended" };
-      }
-
-      return { id: null, status: "ended" };
-    },
-    batchResults: async (batchId) => {
-      const recorded = await Promise.resolve(batchId);
-
-      if (recorded === "batch-map") {
-        return (
-          mappingCalls.at(-1)?.map((request) => ({
-            customId: request.customId,
-            ok: true,
-            text: JSON.stringify({ kind: "unknown", fact_key: "" }),
-          })) ?? []
-        );
-      }
-
-      return [];
-    },
+    batch: async () => await Promise.resolve({ id: null, status: "ended" }),
+    batchResults: async () => await Promise.resolve([]),
     pauseState: () => ({ paused: false, reason: null }),
     resume: () => undefined,
   };
@@ -388,7 +395,7 @@ describe("§21 P4: a fixture Greenhouse job becomes a ready card", () => {
     expect(why?.source).toBe("writing");
   });
 
-  test("one mapping batch for the new questions and one score call", async () => {
+  test("one mapping call for the new questions and one score call", async () => {
     const resumeText = await fixtureResumeText();
     const ai = fakeAi(resumeText);
     const prepared = await input({ ai });
@@ -399,7 +406,7 @@ describe("§21 P4: a fixture Greenhouse job becomes a ready card", () => {
     expect(ai.scoreCalls.length).toBe(1);
     expect(ai.writingCalls.length).toBe(2);
 
-    const mapped = ai.mappingCalls[0]?.map((request) => request.user) ?? [];
+    const mapped = ai.mappingCalls.map((request) => request.user);
 
     // The known questions never reach the model.
     expect(mapped.join("\n")).not.toContain("First Name");
