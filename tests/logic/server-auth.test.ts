@@ -18,7 +18,11 @@ import {
   SPACE_TOKENS,
   TYPE_TOKENS,
 } from "@overture/server/design-tokens";
-import { oauthStateSchema } from "@overture/server/routes/desktop-auth";
+import {
+  invalidSignInLinkBody,
+  oauthStateSchema,
+} from "@overture/server/routes/desktop-auth";
+import { DesktopSignInQuerySchema } from "@overture/shared/server-api";
 import { planSummaryText } from "@overture/shared/plans";
 import {
   constantTimeEqual,
@@ -360,6 +364,40 @@ describe("§11.1 web sign-in state and account pages", () => {
   });
 });
 
+describe("§11.1 refused sign-in links name the missing parameter", () => {
+  const state = "s".repeat(32);
+  const challenge = "c".repeat(43);
+
+  test("names challenge when only state reached the server, as on the broken Windows opener", () => {
+    const body = bodyFor({ state, port: "49152" });
+
+    expect(body).toContain("challenge");
+    expect(body).not.toContain("state");
+  });
+
+  test("names port when it is out of range", () => {
+    const body = bodyFor({ state, challenge, port: "80" });
+
+    expect(body).toContain("port");
+  });
+
+  test("names several fields at once, and never echoes a submitted value", () => {
+    const body = bodyFor({ state: "short", port: "not-a-port" });
+
+    expect(body).toContain("state");
+    expect(body).toContain("port");
+    expect(body).not.toContain("short");
+    expect(body).not.toContain("not-a-port");
+    expect(body).not.toContain(challenge);
+  });
+
+  test("keeps the support-facing opening line", () => {
+    expect(bodyFor({ state, port: "49152" })).toContain(
+      "Open sign-in from the Overture desktop app so it can create the link.",
+    );
+  });
+});
+
 describe("§16 cookies and cross-site writes", () => {
   test("session cookies are HttpOnly, SameSite=Lax, scoped and Secure on https", () => {
     const secure = serialiseCookie("overture_session", "value", {
@@ -530,6 +568,21 @@ describe("§11.4 admin CLI", () => {
     expect(normaliseEmail("  Person@Example.COM ")).toBe("person@example.com");
   });
 });
+
+/**
+ * The body a refused `/desktop/sign-in` link renders, from its raw query.
+ * @param query The query the server received.
+ * @returns The error page body.
+ */
+function bodyFor(query: Record<string, string>): string {
+  const parsed = DesktopSignInQuerySchema.safeParse(query);
+
+  if (parsed.success) {
+    throw new Error("expected the query to be refused");
+  }
+
+  return invalidSignInLinkBody(parsed.error);
+}
 
 function messageOf(args: readonly string[]): string {
   const parsed = parseAdminCommand(args);
