@@ -31,9 +31,7 @@ export function BoardRoute() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="font-serif text-[44px] leading-tight">
-          {reviewCopy.board.heading}
-        </h1>
+        <h1 className="text-workspace-title">{reviewCopy.board.heading}</h1>
         <p className="text-sm text-muted-foreground" data-testid="board-live">
           {live ? reviewCopy.board.live : reviewCopy.board.offline}
         </p>

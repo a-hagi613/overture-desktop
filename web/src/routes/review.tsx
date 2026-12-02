@@ -128,9 +128,7 @@ export function ReviewRoute() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="font-serif text-[44px] leading-tight">
-          {reviewCopy.review.heading}
-        </h1>
+        <h1 className="text-workspace-title">{reviewCopy.review.heading}</h1>
         <p className="text-sm text-muted-foreground">
           {reviewCopy.review.keysHint}
         </p>

@@ -26,7 +26,7 @@ export function AppFrame() {
       <header className="border-b border-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:flex-col md:border-r md:border-b-0">
         <div className="flex items-center gap-3 px-5 py-4">
           <BrandMark size={30} />
-          <span className="font-serif text-[26px] leading-none">
+          <span className="font-serif text-card-title">
             {copy.nav.brandName}
           </span>
         </div>

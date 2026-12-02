@@ -47,7 +47,10 @@ export function SettingsEditor({
 
   return (
     <Card ariaLabelledBy="limits-title" className="space-y-6 p-6">
-      <h2 className="font-sans text-lg font-semibold" id="limits-title">
+      <h2
+        className="font-sans text-panel-title font-semibold"
+        id="limits-title"
+      >
         {copy.settings.limitsHeading}
       </h2>
 

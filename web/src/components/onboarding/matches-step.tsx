@@ -59,7 +59,7 @@ export function MatchesStep({ onStarted }: { onStarted: () => void }) {
     <div className="space-y-6">
       <Card ariaLabelledBy="preview-title" className="p-0">
         <h2
-          className="border-b border-border px-6 py-4 font-sans text-lg font-semibold"
+          className="border-b border-border px-6 py-4 font-sans text-panel-title font-semibold"
           id="preview-title"
         >
           {copy.matches.heading}

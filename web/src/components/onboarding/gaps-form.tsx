@@ -48,7 +48,7 @@ export function GapsForm({
         className="grid gap-5 p-6 sm:grid-cols-2"
         ariaLabelledBy="gaps-title"
       >
-        <h2 className="font-serif text-[28px] sm:col-span-2" id="gaps-title">
+        <h2 className="font-serif text-card-title sm:col-span-2" id="gaps-title">
           {copy.gaps.heading}
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground sm:col-span-2">

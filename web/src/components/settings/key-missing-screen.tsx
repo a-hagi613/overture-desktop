@@ -59,10 +59,7 @@ export function KeyMissingScreen({
   return (
     <div className="space-y-6">
       <Card ariaLabelledBy="key-missing-title" className="space-y-4 p-6">
-        <h1
-          className="font-serif text-[36px] leading-tight"
-          id="key-missing-title"
-        >
+        <h1 className="font-serif text-page-title" id="key-missing-title">
           {copy.recovery.keyMissingTitle}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -70,7 +67,10 @@ export function KeyMissingScreen({
         </p>
       </Card>
       <Card ariaLabelledBy="import-title" className="space-y-4 p-6">
-        <h2 className="font-sans text-lg font-semibold" id="import-title">
+        <h2
+          className="font-sans text-panel-title font-semibold"
+          id="import-title"
+        >
           {copy.recovery.importHeading}
         </h2>
         <input

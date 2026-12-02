@@ -56,9 +56,7 @@ export function HealthRoute() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-serif text-[44px] leading-tight">
-        {reviewCopy.health.heading}
-      </h1>
+      <h1 className="text-workspace-title">{reviewCopy.health.heading}</h1>
 
       <Card ariaLabelledBy="health-engine" className="space-y-3 p-4">
         <h2 className="text-sm font-medium" id="health-engine">

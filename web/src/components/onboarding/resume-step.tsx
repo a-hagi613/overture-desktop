@@ -67,7 +67,7 @@ export function ResumeStep({
   return (
     <div className="space-y-6">
       <Card ariaLabelledBy="upload-title" className="space-y-4 p-6">
-        <h2 className="font-serif text-[28px]" id="upload-title">
+        <h2 className="font-serif text-card-title" id="upload-title">
           {copy.resume.uploadHeading}
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground">

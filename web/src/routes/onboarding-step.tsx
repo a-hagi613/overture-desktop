@@ -31,7 +31,7 @@ export function OnboardingStepRoute() {
       <div className="space-y-8">
         <header className="space-y-3">
           <h1
-            className="font-serif text-[44px] leading-tight text-foreground focus:outline-none"
+            className="font-serif text-page-title text-foreground focus:outline-none"
             ref={(node) => {
               node?.focus();
             }}

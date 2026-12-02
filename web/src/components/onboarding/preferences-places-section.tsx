@@ -40,7 +40,10 @@ export function PreferencesPlacesSection({
 
   return (
     <section aria-labelledby="places-heading" className="space-y-3">
-      <h2 className="font-sans text-lg font-semibold" id="places-heading">
+      <h2
+        className="font-sans text-panel-title font-semibold"
+        id="places-heading"
+      >
         {copy.preferences.placesHeading}
       </h2>
       <PlacePicker onChange={onPlacesChange} selected={places} />
