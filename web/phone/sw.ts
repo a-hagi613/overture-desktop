@@ -2,6 +2,9 @@
  * The phone app's service worker (`docs/SPEC.md` §13), built by Vite to `/app/sw.js`. It caches only the app shell and
  * its hashed bundles, so the app opens offline. It never caches relay answers or any `/v1/` response, and it shows push
  * notifications that carry counts only.
+ *
+ * It is registered as a **module** worker (`{ type: "module" }`), which every current browser engine supports
+ * (Chrome/Edge 91+, Safari 15+, Firefox 147+), so it may use static imports like the rest of the app.
  */
 
 import { z } from "zod";
@@ -52,12 +55,44 @@ const PUSH_FALLBACK = {
 const PushMessageSchema = z.object({ title: z.string(), body: z.string() });
 
 /**
- * Stores the app shell so the app can open offline.
+ * The build files the shell names: its hashed script, its stylesheet, the module preload and the icons. Fonts are
+ * named from inside the stylesheet and are cached on their first controlled request.
+ * @param html The shell document.
+ * @returns Absolute same-origin paths under `/app/`, without the shell itself.
+ */
+function shellAssetsFrom(html: string): string[] {
+  const paths = new Set<string>();
+
+  const references = html.matchAll(/(?:src|href)="(?<path>\/app\/[^"]+)"/gu);
+
+  for (const reference of references) {
+    const path = reference.groups?.["path"];
+
+    if (path !== undefined && path !== SHELL_PATH) {
+      paths.add(path);
+    }
+  }
+
+  return [...paths];
+}
+
+/**
+ * Stores the app shell and the files it loads, so the very first offline open is the app rather than a blank page.
+ * Caching only the shell is not enough: its script and stylesheet were requested before the worker controlled the
+ * page on the first visit.
  */
 async function installShell(): Promise<void> {
   const cache = await caches.open(SHELL_CACHE);
+  const response = await fetch(SHELL_PATH);
 
-  await cache.add(SHELL_PATH);
+  if (!response.ok) {
+    throw new Error(`the phone shell answered ${String(response.status)}`);
+  }
+
+  const html = await response.clone().text();
+
+  await cache.put(SHELL_PATH, response.clone());
+  await cache.addAll(shellAssetsFrom(html));
   await scope.skipWaiting();
 }
 
