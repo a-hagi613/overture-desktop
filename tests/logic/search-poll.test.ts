@@ -29,6 +29,7 @@ import {
 } from "@overture/engine/sources/health";
 import { createRecheckQueue } from "@overture/engine/sources/rechecks";
 import { createSourceStore } from "@overture/engine/sources/store";
+import { createHealthService } from "@overture/engine/obs/health";
 
 import { createSearchDatabase } from "./search-test-db";
 
@@ -706,6 +707,60 @@ describe("the engine's SourceService seam (§21)", () => {
     const result = await seam.poll();
 
     expect(result).toEqual({ dropped: 1, found: 2 });
+  });
+
+  test("reports what the poll found to Health, so GET /health moves off never-polled", async () => {
+    const fake = fakeSource([page([job("ok", DAY), job("unreadable", DAY)])]);
+
+    const { service: search } = service(fake.source, {
+      identity: async (record) => {
+        await Promise.resolve();
+
+        return record.public_slug === "unreadable"
+          ? { kind: "identity_failed", reason: "unparseable_url" }
+          : identified(record.public_slug);
+      },
+      pageSize: 100,
+    });
+
+    const records: { found: number; dropped: number; at: Date }[] = [];
+
+    const seam = createEngineSourceService(search, {
+      clock: { now: () => new Date(NOW) },
+      onPoll: (result, at) => {
+        records.push({ ...result, at });
+      },
+    });
+
+    await seam.poll();
+
+    expect(records).toEqual([{ at: new Date(NOW), dropped: 1, found: 2 }]);
+  });
+
+  test("a seam poll with Health wired in reports the poll time and the counts", async () => {
+    const fake = fakeSource([page([job("ok", DAY)])]);
+    const { service: search } = service(fake.source);
+
+    const database = createSearchDatabase();
+
+    const health = createHealthService({
+      clock: { now: () => new Date(NOW) },
+      version: "0.1.0",
+    });
+
+    const seam = createEngineSourceService(search, {
+      clock: { now: () => new Date(NOW) },
+      onPoll: health.recordPoll,
+    });
+
+    expect(health.response(database).lastFreehirePollAt).toBeNull();
+
+    await seam.poll();
+
+    const response = health.response(database);
+
+    expect(response.lastFreehirePollAt).toBe(new Date(NOW).toISOString());
+    expect(health.snapshot().jobsFound).toBe(1);
   });
 
   test("counts every drop reason in one number", async () => {

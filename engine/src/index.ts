@@ -202,7 +202,13 @@ async function startFromStdin(): Promise<void> {
     services: createServices({
       mail: createMailService({ account: mailAccount }),
       prep,
-      sources: createEngineSourceService(search),
+      sources: createEngineSourceService(search, {
+        clock,
+        // §17: a poll that Health does not hear about leaves the screen saying "never polled".
+        onPoll: (result, at) => {
+          health.recordPoll(result, at);
+        },
+      }),
     }),
     clock,
     onError: (error) => {

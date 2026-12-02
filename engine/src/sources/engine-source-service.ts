@@ -30,19 +30,41 @@ export function droppedCount(report: SearchPollReport): number {
   return dropped;
 }
 
+/** Where one poll's counters go, so the Health screen moves (`SPEC` §17). */
+export interface EngineSourceServiceOptions {
+  /**
+   * Called once per poll with what it found and dropped. The engine passes `health.recordPoll`, which is what makes
+   * `GET /api/v1/health` report a poll time instead of "never polled".
+   */
+  onPoll?: ((result: SourcePollResult, at: Date) => void) | undefined;
+  /** The clock the poll's timestamp comes from; defaults to the system clock. */
+  clock?: { now: () => Date } | undefined;
+}
+
 /**
  * Adapts the search service to the engine's `SourceService` seam.
  * @param search The search service built over the engine's database and settings.
+ * @param options Where the poll's counters go and which clock stamps them.
  * @returns The seam the scheduler calls.
  */
 export function createEngineSourceService(
   search: SearchService,
+  options: EngineSourceServiceOptions = {},
 ): SourceService {
+  const clock = options.clock ?? { now: () => new Date() };
+
   return {
     poll: async (): Promise<SourcePollResult> => {
       const report = await search.tick();
 
-      return { dropped: droppedCount(report.poll), found: report.poll.found };
+      const result: SourcePollResult = {
+        dropped: droppedCount(report.poll),
+        found: report.poll.found,
+      };
+
+      options.onPoll?.(result, clock.now());
+
+      return result;
     },
     recheck: async (jobId: string): Promise<RecheckResult> => {
       const outcome = await search.recheckJob(jobId);
