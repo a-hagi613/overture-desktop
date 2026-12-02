@@ -8,12 +8,16 @@ import { QuestionBankSection } from "../settings/question-bank-section.tsx";
 import { Card } from "../ui/card.tsx";
 import { SavedAnswerRow } from "./saved-answer-row.tsx";
 
-/** The details every application asks for, in Overture's order (`src/shared/key-details.ts`). */
+/** The details most applications ask for, in Overture's order (`src/shared/key-details.ts`), with the address rows. */
 const KEY_DETAIL_KEYS: readonly FactKey[] = [
   "legal_name",
   "email",
   "phone",
+  "street_address_line1",
+  "street_address_line2",
   "current_city",
+  "state_region",
+  "postal_code",
   "current_country",
   "work_auth",
   "sponsorship_required",
