@@ -1,0 +1,574 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
+
+import {
+  factLabels,
+  FACT_KEYS,
+  SearchProfilesSchema,
+  SettingsSchema,
+} from "@overture/shared";
+import type { FactValues } from "@overture/shared";
+import { z } from "zod";
+
+/**
+ * A fresh user walks onboarding Steps 1–5, the recovery prompt and Settings, in a real browser, against a seeded
+ * engine and server (`docs/SPEC.md` §20). The engine and server are answered by `page.route` fixtures; no real
+ * account, resume or job is involved. Every name here is fake.
+ */
+
+const ENGINE = "http://127.0.0.1:4777";
+
+const SCREENSHOT_DIR = join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "test-results",
+  "screenshots",
+);
+
+const SERVER = "http://127.0.0.1:8787";
+
+const PASSPHRASE = "correct horse battery";
+
+interface Seed {
+  signedIn: boolean;
+  resumeUploaded: boolean;
+  gapsDone: boolean;
+  preferencesSaved: boolean;
+  started: boolean;
+  facts: FactValues;
+  savedSettings: z.infer<typeof SettingsSchema> | null;
+  profiles: z.infer<typeof SearchProfilesSchema>["profiles"];
+  settingsPutBodies: z.infer<typeof SettingsSchema>[];
+  profilePutBodies: z.infer<typeof SearchProfilesSchema>[];
+}
+
+/**
+ * A fresh-user seed: nothing done, no facts, default settings.
+ * @returns The seed for one test.
+ */
+function freshSeed(): Seed {
+  return {
+    signedIn: false,
+    resumeUploaded: false,
+    gapsDone: false,
+    preferencesSaved: false,
+    started: false,
+    facts: {},
+    savedSettings: null,
+    profiles: [],
+    settingsPutBodies: [],
+    profilePutBodies: [],
+  };
+}
+
+const RESUME_FACTS = {
+  legal_name: "Alex Example",
+  email: "alex@example.test",
+  phone: "+1 555 0100",
+  current_job_title: "Platform engineer",
+};
+
+const RESUME_LINES = [
+  "Built a deployment pipeline used by four teams.",
+  "Led an on-call rota of six engineers.",
+];
+
+const GAP_ANSWERS = {
+  linkedin_url: "https://linkedin.example.test/in/alex",
+  work_auth: "Authorized to work",
+  salary_expectation: "90000",
+  earliest_start: "Two weeks",
+  notice_period: "Two weeks",
+  eeo_gender: "Prefer not to say",
+  eeo_race_ethnicity: "Prefer not to say",
+  eeo_hispanic_latino: "Prefer not to say",
+  eeo_veteran: "Prefer not to say",
+  eeo_disability: "Prefer not to say",
+} as const;
+
+const FactsBodySchema = z.object({
+  facts: z.partialRecord(z.enum(FACT_KEYS), z.string()),
+});
+
+const EEO_KEYS = [
+  "eeo_gender",
+  "eeo_race_ethnicity",
+  "eeo_hispanic_latino",
+  "eeo_veteran",
+  "eeo_disability",
+] as const;
+
+const PREFER_NOT_TO_SAY = "prefer_not_to_say";
+
+const DEFAULT_SETTINGS = {
+  dailyLimitEnabled: true,
+  dailyLimit: 3,
+  guessWhitelist: {
+    howDidYouHear: true,
+    preferredName: false,
+    age18Plus: true,
+  },
+  keepAwake: false,
+  timeZone: "UTC",
+};
+
+/**
+ * Answers the engine's onboarding, settings and profile routes from the seed.
+ * @param page The page under test.
+ * @param seed The seed that the routes read and update.
+ * @returns Nothing; routes stay installed for the page.
+ */
+async function mockEngine(page: Page, seed: Seed): Promise<void> {
+  await page.route(`${ENGINE}/**`, async (route) => {
+    await handleEngine(route, seed);
+  });
+  await page.route(`${SERVER}/**`, async (route) => {
+    await handleServer(route, seed);
+  });
+}
+
+/** A JSON answer body: any object the fixtures send. */
+type JsonBody = z.infer<typeof JsonBodySchema>;
+
+const JsonBodySchema = z.record(z.string(), z.unknown());
+
+/**
+ * Sends a JSON answer with the CORS headers the loopback origin needs.
+ * @param route The intercepted request.
+ * @param status The HTTP status.
+ * @param body The JSON body.
+ * @returns Nothing.
+ */
+async function answer(
+  route: Route,
+  status: number,
+  body: JsonBody,
+): Promise<void> {
+  await route.fulfill({
+    status,
+    contentType: "application/json",
+    headers: {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+      "access-control-allow-methods": "GET,PUT,POST,PATCH,DELETE,OPTIONS",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * The engine's routes, as the contract in `/shared` and the onboarding client describe them.
+ * @param route The intercepted request.
+ * @param seed The seed to read and update.
+ * @returns Nothing.
+ */
+async function handleEngine(route: Route, seed: Seed): Promise<void> {
+  const request = route.request();
+  const url = new URL(request.url());
+  const { pathname } = url;
+  const method = request.method();
+
+  if (method === "OPTIONS") {
+    await answer(route, 204, {});
+
+    return;
+  }
+
+  if (pathname === "/api/v1/onboarding" && method === "GET") {
+    await answer(route, 200, {
+      signedIn: seed.signedIn,
+      resumeUploaded: seed.resumeUploaded,
+      gapsDone: seed.gapsDone,
+      preferencesSaved: seed.preferencesSaved,
+      started: seed.started,
+    });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/resume" && method === "POST") {
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+    await answer(route, 200, { facts: RESUME_FACTS, lines: RESUME_LINES });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/facts" && method === "GET") {
+    await answer(route, 200, { facts: seed.facts });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/facts" && method === "PUT") {
+    const body = FactsBodySchema.parse(request.postDataJSON());
+
+    seed.facts = { ...seed.facts, ...body.facts, ...GAP_ANSWERS };
+    seed.gapsDone = true;
+    await answer(route, 200, { facts: seed.facts });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/places" && method === "GET") {
+    await answer(route, 200, {
+      places: [
+        { id: "place_fixture_city", name: "Fixture City", kind: "city" },
+      ],
+    });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/matches/count" && method === "POST") {
+    await answer(route, 200, { count: 12 });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/search-profiles" && method === "PUT") {
+    const body = SearchProfilesSchema.parse(request.postDataJSON());
+
+    seed.profilePutBodies.push(body);
+    seed.profiles = body.profiles;
+    seed.preferencesSaved = true;
+    await answer(route, 200, { profiles: body.profiles });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/search-profiles" && method === "GET") {
+    await answer(route, 200, { profiles: seed.profiles });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/matches/preview" && method === "GET") {
+    await answer(route, 200, {
+      matches: [
+        {
+          id: "job_1",
+          title: "Backend engineer",
+          company: "Example Labs",
+          place: "Fixture City",
+          score: 91,
+        },
+        {
+          id: "job_2",
+          title: "Platform engineer",
+          company: "Sample Works",
+          place: null,
+          score: 84,
+        },
+      ],
+    });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/onboarding/start" && method === "POST") {
+    seed.started = true;
+    await answer(route, 200, { ok: true });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/recovery/export" && method === "POST") {
+    await answer(route, 200, {
+      path: "/fixture/overture-recovery.overture-recovery",
+    });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/settings" && method === "GET") {
+    await answer(route, 200, seed.savedSettings ?? DEFAULT_SETTINGS);
+
+    return;
+  }
+
+  if (pathname === "/api/v1/settings" && method === "PUT") {
+    const body = SettingsSchema.parse(request.postDataJSON());
+
+    seed.settingsPutBodies.push(body);
+    seed.savedSettings = body;
+    await answer(route, 200, body);
+
+    return;
+  }
+
+  if (pathname === "/api/v1/question-bank" && method === "GET") {
+    await answer(route, 200, { entries: [] });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/diagnostics" && method === "POST") {
+    await answer(route, 200, { path: "/fixture/diagnostics.zip" });
+
+    return;
+  }
+
+  await answer(route, 404, { error: "not_mocked", pathname });
+}
+
+/**
+ * The server's account route: 401 until the browser sign-in finishes, then the signed-in account.
+ * @param route The intercepted request.
+ * @param seed The seed that says whether the user has signed in.
+ * @returns Nothing.
+ */
+async function handleServer(route: Route, seed: Seed): Promise<void> {
+  const { pathname } = new URL(route.request().url());
+
+  if (route.request().method() === "OPTIONS") {
+    await answer(route, 204, {});
+
+    return;
+  }
+
+  if (pathname === "/v1/me") {
+    if (!seed.signedIn) {
+      await answer(route, 401, { error: "signed_out" });
+
+      return;
+    }
+
+    await answer(route, 200, {
+      user: {
+        id: "user_fixture",
+        email: "fixture@example.test",
+        name: "Fixture User",
+      },
+      plan: "owner",
+      limits: {
+        applications: null,
+        periodDays: null,
+        dailyCap: null,
+        dailyLimitEditable: true,
+      },
+      usedToday: 0,
+      usedPeriod: 0,
+      aiBudgetLeftMicros: 1_000_000,
+    });
+
+    return;
+  }
+
+  await answer(route, 404, { error: "not_mocked", pathname });
+}
+
+/**
+ * Fails when the page is wider than the viewport, which is what a clipped or overflowing layout looks like.
+ * @param page The page under test.
+ * @returns Nothing.
+ */
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () =>
+      globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,
+  );
+
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/**
+ * Sets the theme before the app loads, so screenshots are taken in the mode named.
+ * @param page The page under test.
+ * @param theme The theme to apply.
+ * @returns Nothing.
+ */
+async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  await page.addInitScript((value: string) => {
+    globalThis.localStorage.setItem("overture.theme", value);
+  }, theme);
+}
+
+test.describe("onboarding and settings", () => {
+  test("a fresh user completes onboarding Steps 1–5, then changes Settings", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    await useTheme(page, "light");
+    await mockEngine(page, seed);
+    await page.goto("/");
+
+    // Step 1: sign in. The browser opens; the server flips to signed-in and the step moves on.
+    await expect(
+      page.getByRole("heading", { name: "Sign in with Google" }),
+    ).toBeVisible();
+
+    seed.signedIn = true;
+    await page.getByTestId("google-sign-in").click();
+
+    await expect(page).toHaveURL(/\/onboarding\/resume$/u);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+
+    // Step 2: one PDF. The facts and numbered lines appear, and Continue unlocks.
+    await expect(page.getByTestId("resume-continue")).toBeDisabled();
+
+    await page.getByTestId("resume-file").setInputFiles({
+      name: "resume.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4 fixture"),
+    });
+
+    await expect(
+      page.getByText("Built a deployment pipeline used by four teams."),
+    ).toBeVisible();
+    await expect(page.getByText("alex@example.test")).toBeVisible();
+
+    await page.getByTestId("resume-continue").click();
+
+    // Step 3: only the gaps the resume did not answer are asked.
+    await expect(page).toHaveURL(/\/onboarding\/gaps$/u);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(page.getByLabel(factLabels.legal_name)).toHaveCount(0);
+    await expect(page.getByLabel(factLabels.linkedin_url)).toBeVisible();
+
+    await page
+      .getByLabel(factLabels.linkedin_url)
+      .fill(GAP_ANSWERS.linkedin_url);
+    await page.getByLabel(factLabels.work_auth).fill(GAP_ANSWERS.work_auth);
+    await page
+      .getByLabel(factLabels.salary_expectation)
+      .fill(GAP_ANSWERS.salary_expectation);
+    await page
+      .getByLabel(factLabels.earliest_start)
+      .fill(GAP_ANSWERS.earliest_start);
+    await page
+      .getByLabel(factLabels.notice_period)
+      .fill(GAP_ANSWERS.notice_period);
+    await page.getByLabel(factLabels.willing_relocate).selectOption("no");
+    await page.getByLabel(factLabels.sponsorship_required).selectOption("no");
+
+    await Promise.all(
+      EEO_KEYS.map(async (key) =>
+        page.getByLabel(factLabels[key]).fill(PREFER_NOT_TO_SAY),
+      ),
+    );
+
+    await page.getByTestId("gaps-submit").click();
+
+    // Step 4: preferences, with a live count of matching jobs.
+    await expect(page).toHaveURL(/\/onboarding\/preferences$/u);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+
+    await page.getByRole("button", { name: "Software & IT" }).click();
+    await page.getByRole("checkbox").first().check();
+    await page.getByPlaceholder("Type a country, region or city").fill("Fix");
+    await page.getByTestId("place-add").click();
+    await page.getByRole("button", { name: "Remote" }).click();
+    await page.getByPlaceholder("Another employer to skip").fill("Acme Corp");
+    await page.getByTestId("employer-add").click();
+
+    await expect(page.getByTestId("live-count")).toHaveText(
+      "12 open jobs match these preferences.",
+    );
+
+    await page.getByTestId("preferences-submit").click();
+
+    // Step 5: the first matches, then Start. The recovery prompt follows.
+    await expect(page).toHaveURL(/\/onboarding\/matches$/u);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(page.getByText("Backend engineer")).toBeVisible();
+
+    await page.getByTestId("start-search").click();
+
+    await expect(page).toHaveURL(/\/onboarding\/recovery$/u);
+
+    await page.getByLabel("Passphrase").fill(PASSPHRASE);
+    await page.getByLabel("Type it again").fill(PASSPHRASE);
+    await page.getByTestId("recovery-export").click();
+
+    await expect(
+      page.getByText("Saved to /fixture/overture-recovery.overture-recovery"),
+    ).toBeVisible();
+
+    await page.getByTestId("finish-onboarding").click();
+
+    await expect(page).toHaveURL(/\/review$/u);
+
+    // Settings: change the keep-awake and daily-limit controls, then save.
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("heading", { name: "Settings", level: 1 }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("switch", {
+        name: "Keep this computer awake while it is plugged in",
+      })
+      .click();
+    await page.getByLabel("Applications a day").fill("50");
+    await page.getByTestId("settings-save").click();
+
+    await expect.poll(() => seed.settingsPutBodies.length).toBe(1);
+
+    const [saved] = seed.settingsPutBodies;
+
+    expect(saved?.keepAwake).toBe(true);
+    expect(saved?.dailyLimit).toBeLessThanOrEqual(10);
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [320, 390, 768, 1024, 1280]) {
+      test(`captures the onboarding screens at ${String(width)}px, ${theme}`, async ({
+        page,
+      }) => {
+        const seed = freshSeed();
+
+        mkdirSync(SCREENSHOT_DIR, { recursive: true });
+        await page.setViewportSize({ width, height: width <= 390 ? 844 : 900 });
+        await useTheme(page, theme);
+        await mockEngine(page, seed);
+        await page.goto("/onboarding/sign-in");
+
+        await expect(
+          page.getByRole("heading", { name: "Sign in with Google" }),
+        ).toBeVisible();
+
+        await expectNoHorizontalOverflow(page);
+
+        await page.screenshot({
+          path: join(SCREENSHOT_DIR, `sign-in-${String(width)}-${theme}.png`),
+          fullPage: true,
+        });
+
+        seed.signedIn = true;
+        seed.resumeUploaded = true;
+        seed.facts = { ...RESUME_FACTS };
+        await page.goto("/onboarding/gaps");
+
+        await expect(page.getByLabel(factLabels.linkedin_url)).toBeVisible();
+
+        await expectNoHorizontalOverflow(page);
+
+        await page.screenshot({
+          path: join(SCREENSHOT_DIR, `gaps-${String(width)}-${theme}.png`),
+          fullPage: true,
+        });
+
+        await page.goto("/onboarding/preferences");
+
+        await expect(page.getByTestId("preferences-submit")).toBeVisible();
+
+        await expectNoHorizontalOverflow(page);
+
+        await page.screenshot({
+          path: join(
+            SCREENSHOT_DIR,
+            `preferences-${String(width)}-${theme}.png`,
+          ),
+          fullPage: true,
+        });
+      });
+    }
+  }
+});
