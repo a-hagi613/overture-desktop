@@ -19,6 +19,7 @@ const StepSchema = z
   .object({
     name: z.string().optional(),
     uses: z.string().optional(),
+    run: z.string().optional(),
     with: z.record(z.string(), z.unknown()).optional(),
     env: z.record(z.string(), z.unknown()).optional(),
   })
@@ -100,13 +101,16 @@ describe("tag release workflow", () => {
 
   test("the draft job takes the release id from the create response, not a lagging list lookup", () => {
     const { jobs } = releaseWorkflow();
-    const script = (jobs.draft?.steps ?? [])
-      .map((step) => step.run ?? "")
-      .join("\n");
 
-    expect(script).toContain('-X POST "repos/${GH_REPO}/releases"');
+    const runs: string[] = (jobs.draft?.steps ?? []).map(
+      (step) => step.run ?? "",
+    );
+
+    const script = runs.join("\n");
+
+    expect(script).toMatch(/-X POST "repos\/\$\{GH_REPO\}\/releases"/u);
     expect(script).toMatch(
-      /release_id="\$\(gh api -X POST[\s\S]*--jq '\.id'\)"/,
+      /release_id="\$\(gh api -X POST[\s\S]*--jq '\.id'\)"/u,
     );
     expect(script).not.toContain("gh release create");
   });
