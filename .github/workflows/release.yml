@@ -42,10 +42,14 @@ jobs:
           }
           release_id="$(find_release)"
           if [ -z "${release_id}" ]; then
-            gh release create "${RELEASE_TAG}" --repo "${GH_REPO}" --draft --verify-tag \
-              --title "Overture ${RELEASE_TAG}" \
-              --notes "Installers for Windows and macOS. When the updater signing secrets are set, this release also carries signed updater artifacts and latest.json."
-            release_id="$(find_release)"
+            # Take the id from the create response: the releases list can lag behind a new draft, so a lookup
+            # straight after creating it may come back empty (v0.1.4's first run failed that way).
+            release_id="$(gh api -X POST "repos/${GH_REPO}/releases" \
+              -f tag_name="${RELEASE_TAG}" \
+              -f name="Overture ${RELEASE_TAG}" \
+              -f body="Installers for Windows and macOS. When the updater signing secrets are set, this release also carries signed updater artifacts and latest.json." \
+              -F draft=true \
+              --jq '.id')"
           fi
           if [ -z "${release_id}" ]; then
             echo "::error::could not find or create the draft release for ${RELEASE_TAG}"
