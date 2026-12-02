@@ -136,16 +136,9 @@ function cleanLabel(raw: string) {
 }
 
 function jsonValueAfter(source: string, marker: string) {
-  const index = source.indexOf(marker);
+  const startIndex = jsonStartAfter(source, marker);
 
-  if (index === -1) {
-    return null;
-  }
-
-  const startIndex =
-    source.slice(index + marker.length).search(/[[{]/u) + index + marker.length;
-
-  if (startIndex < index) {
+  if (startIndex === -1) {
     return null;
   }
 
@@ -184,6 +177,51 @@ function jsonValueAfter(source: string, marker: string) {
   }
 
   return null;
+}
+
+/**
+ * Where a page's JSON payload for one key starts.
+ *
+ * A page can name the key in markup before the payload (Jobvite's Angular template mentions `applyFields` in an
+ * attribute), so a bare key match is not enough: the key must be followed by `:` or `=` and then the JSON value.
+ *
+ * @param source The page's HTML.
+ * @param marker The payload key.
+ * @returns The index of the value's first `[` or `{`, or -1 when the page carries no such payload.
+ */
+function jsonStartAfter(source: string, marker: string) {
+  let index = source.indexOf(marker);
+
+  while (index !== -1) {
+    let cursor = skipSpace(source, index + marker.length);
+
+    // A JSON key closes its quote before the colon; markup that merely names the key has other text there.
+    if (source[cursor] === '"') {
+      cursor = skipSpace(source, cursor + 1);
+    }
+
+    if (source[cursor] === ":" || source[cursor] === "=") {
+      cursor = skipSpace(source, cursor + 1);
+
+      if (source[cursor] === "[" || source[cursor] === "{") {
+        return cursor;
+      }
+    }
+
+    index = source.indexOf(marker, index + marker.length);
+  }
+
+  return -1;
+}
+
+function skipSpace(source: string, from: number) {
+  let cursor = from;
+
+  while (cursor < source.length && /\s/u.test(source[cursor] ?? "")) {
+    cursor += 1;
+  }
+
+  return cursor;
 }
 
 function jsonBody(body: string) {

@@ -62,6 +62,22 @@ describe("§8 step 2 Pinpoint reader", () => {
     });
   });
 
+  test("reads the form past a self-closing SVG icon", async () => {
+    const page = await fixtureFetcher("pinpoint")(APPLY);
+
+    const read = await readPinpointFormHtml(
+      page.body.replace(
+        "<body",
+        '<body><svg aria-hidden="true"><path id="Vector" d="M0 0Z" /></svg>',
+      ),
+    );
+
+    expect(read.formLoaded).toBe(true);
+    expect(read.questions.map((question) => question.fieldName)).toContain(
+      "application_form[application][email]",
+    );
+  });
+
   test("maps Pinpoint's Rails control names to the labels a person reads", async () => {
     const page = await fixtureFetcher("pinpoint")(APPLY);
 

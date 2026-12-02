@@ -2,9 +2,9 @@
  * The P4 preparation seam (`docs/SPEC.md` §7.0 step 2, §8).
  *
  * The scheduler and the onboarding Start action call `prepare(applicationId)`. This module loads the job, the
- * user's confirmed facts and resume, reads the Greenhouse form through the P8 HTTP reader, runs the pure
- * `prepare()` pipeline and stores the card's answers, documents and score before moving the application to
- * `ready` or `needs_you`.
+ * user's confirmed facts and resume, reads the family's form through the reader prep was given (Greenhouse's
+ * questions API, or a hosted board's posting URL), runs the pure `prepare()` pipeline and stores the card's
+ * answers, documents and score before moving the application to `ready` or `needs_you`.
  */
 
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -21,6 +21,7 @@ import { readStoredResume } from "./stored-resume.ts";
 import type { PlanCacheStore } from "./plan-cache.ts";
 import { memoryPlanCache } from "./plan-cache.ts";
 import type { FormReader } from "./form.ts";
+import { readerSupports } from "./form.ts";
 import type { HttpSend } from "./http.ts";
 import { prepare } from "./prepare.ts";
 import type { PrepareInput } from "./prepare.ts";
@@ -34,6 +35,7 @@ import { replaceAnswers, replaceDocuments } from "../core/answers.ts";
 import type { Vault } from "../db/crypto.ts";
 import type { EngineDatabase } from "../db/open.ts";
 import type { PrepService, PrepareResult } from "../core/services.ts";
+import { ATS_VALUES } from "@overture/shared/ats";
 import {
   applications,
   companies,
@@ -56,7 +58,7 @@ export interface PrepServiceDependencies {
   applications: ApplicationService;
   store: EngineStore;
   ai: AiClient | null;
-  /** The ATS form reader; the engine passes the Greenhouse HTTP reader. */
+  /** The ATS form reader; the engine passes the family reader set (Greenhouse plus the URL-addressed boards). */
   reader: FormReader;
   /** The HTTP function the live check uses. */
   send: HttpSend;
@@ -251,7 +253,12 @@ export function createPrepService(
 
   const discovery =
     dependencies.discovery ??
-    createDiscoveryQueue({ database: dependencies.database });
+    createDiscoveryQueue({
+      database: dependencies.database,
+      families: ATS_VALUES.filter((ats) =>
+        readerSupports(dependencies.reader, ats),
+      ),
+    });
 
   const currentYear =
     dependencies.currentYear ?? dependencies.clock.now().getUTCFullYear();
@@ -297,7 +304,16 @@ export function createPrepService(
 
     const job = loadJob(dependencies, application.jobId);
 
-    if (job?.ats !== "greenhouse") {
+    const ats =
+      job === null
+        ? undefined
+        : ATS_VALUES.find((candidate) => candidate === job.ats);
+
+    if (job === null || ats === undefined) {
+      return "skipped";
+    }
+
+    if (!readerSupports(dependencies.reader, ats)) {
       return "skipped";
     }
 
@@ -320,6 +336,7 @@ export function createPrepService(
       guesses: guessesOf(dependencies.store),
       job: {
         applyUrl: job.applyUrl,
+        ats,
         company: companyNameOf(dependencies, job.companyId, job.tenant),
         countryCode: copy.countryCode,
         currency: copy.currency,

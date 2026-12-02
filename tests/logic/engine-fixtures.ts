@@ -90,6 +90,8 @@ export interface SeedOptions {
   company?: string;
   title?: string;
   place?: string | null;
+  /** The employer's posting URL; defaults to an example URL named after the family. */
+  applyUrl?: string;
   submittedAt?: string | null;
   stateChangedAt?: string;
   attempt?: number;
@@ -111,6 +113,8 @@ export interface SeedJobOptions {
   company?: string;
   title?: string;
   place?: string | null;
+  /** The employer's posting URL; defaults to an example URL named after the family. */
+  applyUrl?: string;
   /** When the search first stored it; the discovery queue takes the newest first. */
   firstSeenAt?: string;
   closedAt?: string | null;
@@ -181,7 +185,8 @@ export function createHarness(options: HarnessOptions = {}): EngineHarness {
         ats,
         tenant: `tenant-${idPart}`,
         postingId: `posting-${idPart}`,
-        applyUrl: `https://${ats}.example.test/jobs/${idPart}`,
+        applyUrl:
+          jobOptions.applyUrl ?? `https://${ats}.example.test/jobs/${idPart}`,
         companyId,
         title: jobOptions.title ?? "Platform Engineer",
         place: jobOptions.place ?? "Remote",
@@ -210,6 +215,10 @@ export function createHarness(options: HarnessOptions = {}): EngineHarness {
 
     if (seedOptions.place !== undefined) {
       jobOptions.place = seedOptions.place;
+    }
+
+    if (seedOptions.applyUrl !== undefined) {
+      jobOptions.applyUrl = seedOptions.applyUrl;
     }
 
     if (seedOptions.title !== undefined) {

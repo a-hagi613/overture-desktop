@@ -10,6 +10,7 @@
  * marked `deferred` and the row keeps whatever the facts answered.
  */
 
+import type { Ats } from "@overture/shared/ats";
 import type {
   ApplicationAnswer,
   ApplicationDocument,
@@ -40,6 +41,7 @@ import type { WritingOutcome } from "./writing.ts";
 /** The job as P3 stores it, plus the posting copy prep reads. */
 export interface PrepJob {
   id: string;
+  ats: Ats;
   tenant: string;
   postingId: string;
   applyUrl: string;
@@ -309,8 +311,10 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
   timeline.push(`live check: ${live.state}`);
 
   const read = await readFormWithCache(input.reader, input.planCache, {
-    tenant: job.tenant,
+    ats: job.ats,
     postingId: job.postingId,
+    tenant: job.tenant,
+    url: job.applyUrl,
   });
 
   const readProblem = readStep(read, timeline);

@@ -6,6 +6,8 @@
  * signature of its fields, so the same form is recognised on a second prep.
  */
 
+import type { Ats } from "@overture/shared/ats";
+
 /**
  * The control types a form can show. The engine treats the type as a promise about the answer's shape: an
  * option field must be answered with one of its options, never with free text.
@@ -90,7 +92,40 @@ export type FormRead =
   | { kind: "questions"; plan: FormPlan }
   | { kind: "unavailable"; detail: string };
 
+/**
+ * How one form read is addressed (`docs/SPEC.md` §7.2, §8 step 2).
+ *
+ * Greenhouse, Lever and Ashby publish a form per board token and posting id. Every hosted family (bundle B
+ * onward) serves it at the employer's posting URL instead. A reader uses the coordinates its family has and
+ * ignores the rest.
+ */
+export interface FormReadInput {
+  /** The job's family; a reader that serves several families uses it to pick the board. */
+  ats?: Ats | undefined;
+  /** The board token or subdomain, for a family that addresses its form by tenant. */
+  tenant: string;
+  /** The board's posting id, for a family that addresses its form by posting. */
+  postingId: string;
+  /** The employer's posting URL (`jobs.apply_url`), which the URL-addressed families read. */
+  url?: string | undefined;
+}
+
 /** A reader for one ATS family's form (`§8` step 2). */
 export interface FormReader {
-  read: (input: { tenant: string; postingId: string }) => Promise<FormRead>;
+  /** The families this reader can read; absent means the Greenhouse questions API, the first reader. */
+  supports?: (ats: Ats) => boolean;
+  read: (input: FormReadInput) => Promise<FormRead>;
+}
+
+/**
+ * Whether a reader can read one family's form.
+ *
+ * A reader that names no families is the original Greenhouse reader, so a family whose milestone has not shipped
+ * stays `discovered` and gets no card (`§7.3`).
+ * @param reader The reader prep was given.
+ * @param ats The job's family.
+ * @returns True when that family's form can be read.
+ */
+export function readerSupports(reader: FormReader, ats: Ats): boolean {
+  return reader.supports?.(ats) ?? ats === "greenhouse";
 }

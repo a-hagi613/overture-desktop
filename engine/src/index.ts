@@ -30,7 +30,7 @@ import {
 import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
 import { createSourceStore } from "./sources/store.ts";
-import { createGreenhouseFormReader } from "./ats/greenhouse/form-reader.ts";
+import { createEngineFormReaders } from "./ats/readers.ts";
 import { browserOpenerFromEnvironment } from "./auth/browser.ts";
 import { createSignInService } from "./auth/service.ts";
 import { createEncryptedTokenStore } from "./auth/token-store.ts";
@@ -243,7 +243,9 @@ async function startFromStdin(): Promise<void> {
     applications,
     clock,
     database,
-    reader: createGreenhouseFormReader(),
+    // Greenhouse reads over HTTP, bundle B from each posting URL. Rippling and Gem need the apply browser's
+    // rendered read, which the executor owns (P9); until it is supplied their jobs stay `discovered` (§7.3).
+    reader: createEngineFormReaders(),
     send: async (url, init) => await fetch(url, init),
     store,
     vault,
