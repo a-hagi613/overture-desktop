@@ -93,6 +93,10 @@ describe("§16 phone app policy", () => {
     expect(PHONE_APP_CSP).not.toContain("unsafe-eval");
     expect(PHONE_APP_CSP).not.toMatch(/script-src[^;]*unsafe-inline/u);
   });
+
+  test("the fonts Vite inlines as data: URLs are allowed to load", () => {
+    expect(PHONE_APP_CSP).toContain("font-src 'self' data:");
+  });
 });
 
 describe("servePhoneApp", () => {
