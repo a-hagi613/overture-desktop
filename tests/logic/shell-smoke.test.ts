@@ -6,6 +6,8 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -13,6 +15,7 @@ import {
   bundledAppBinary,
   findInstaller,
   installerDirectories,
+  installerIsRequired,
   readSmokeReport,
   validateSmokeReport,
 } from "../../scripts/packaged-smoke.ts";
@@ -200,5 +203,74 @@ describe("built app and installer discovery", () => {
     expect(
       findInstaller("/nonexistent-overture", "win32", "x86_64-pc-windows-msvc"),
     ).toBeNull();
+  });
+
+  test("requires an installer on the platforms whose contract is the packaged installer", () => {
+    // Windows and macOS ship installers, so the smoke test must prove one exists (§20). Linux is the devbox target:
+    // its build is a debug app next to its sidecar and resources, so a missing installer is not a failure. Any other
+    // platform keeps the strict default: an installer is required.
+    expect(installerIsRequired("win32")).toBe(true);
+    expect(installerIsRequired("darwin")).toBe(true);
+    expect(installerIsRequired("linux")).toBe(false);
+    expect(installerIsRequired("freebsd")).toBe(true);
+  });
+
+  test("finds the Linux debug build the devbox boots", () => {
+    const candidates = appBinaryCandidates(
+      "/repo",
+      "linux",
+      "x86_64-unknown-linux-gnu",
+    );
+
+    expect(candidates).toContain(
+      join("/repo", "shell", "src-tauri", "target", "release", "overture"),
+    );
+    expect(candidates).toContain(
+      join("/repo", "shell", "src-tauri", "target", "debug", "overture"),
+    );
+    // The packaged release binary stays first: a devbox debug build never shadows a real installer build.
+    expect(candidates[0]).toBe(
+      join("/repo", "shell", "src-tauri", "target", "release", "overture"),
+    );
+  });
+
+  test("finds a Linux package artifact when a bundle was built", () => {
+    const root = mkdtempSync(join(tmpdir(), "overture-smoke-linux-"));
+
+    try {
+      const bundle = join(
+        root,
+        "shell",
+        "src-tauri",
+        "target",
+        "release",
+        "bundle",
+      );
+
+      mkdirSync(join(bundle, "deb"), { recursive: true });
+      writeFileSync(join(bundle, "deb", "Overture_0.1.0_amd64.deb"), "deb");
+
+      expect(
+        installerDirectories(root, "linux", "x86_64-unknown-linux-gnu"),
+      ).toContain(join(bundle, "deb"));
+
+      expect(findInstaller(root, "linux", "x86_64-unknown-linux-gnu")).toBe(
+        join(bundle, "deb", "Overture_0.1.0_amd64.deb"),
+      );
+
+      rmSync(join(bundle, "deb", "Overture_0.1.0_amd64.deb"));
+
+      mkdirSync(join(bundle, "appimage"), { recursive: true });
+      writeFileSync(
+        join(bundle, "appimage", "Overture_0.1.0_amd64.AppImage"),
+        "appimage",
+      );
+
+      expect(findInstaller(root, "linux", "x86_64-unknown-linux-gnu")).toBe(
+        join(bundle, "appimage", "Overture_0.1.0_amd64.AppImage"),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

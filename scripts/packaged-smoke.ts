@@ -127,11 +127,35 @@ export function appBinaryCandidates(
 
   const executable = platform === "win32" ? "overture.exe" : "overture";
 
-  return [join(release, executable), join(tripleRelease, executable)];
+  // The devbox boots a debug build (`docs/SPEC.md` §20, §22): it carries the `dev-mcp` bridge, which a release build
+  // refuses. Release paths stay first so a real bundle is always preferred over a debug build.
+  const debug =
+    platform === "linux"
+      ? [
+          join(target, "debug", executable),
+          join(target, triple, "debug", executable),
+        ]
+      : [];
+
+  return [join(release, executable), join(tripleRelease, executable), ...debug];
 }
 
 /**
- * The installer formats `docs/SPEC.md` §20 ships.
+ * Whether the smoke test must find an installer artifact on this platform.
+ *
+ * Windows and macOS ship installers, so their contract starts with the artifact (`docs/SPEC.md` §20). Linux is the
+ * devbox testing target only: the app is a debug build with its sidecar and resources beside it, so an installer
+ * is not required and a bundle is only checked when one was built. Every other platform keeps the strict default.
+ *
+ * @param platform The host platform.
+ * @returns True when a missing installer fails the smoke test.
+ */
+export function installerIsRequired(platform: NodeJS.Platform): boolean {
+  return platform !== "linux";
+}
+
+/**
+ * The package directories the smoke test probes for an installer artifact.
  * @param root Repository root.
  * @param platform The host platform.
  * @param triple The Tauri target triple.
@@ -157,7 +181,10 @@ export function installerDirectories(
     return releases.map((release) => join(release, "dmg"));
   }
 
-  return releases.map((release) => join(release, "deb"));
+  // Linux bundles are devbox artifacts only; probe every format Tauri can emit so a `--bundles all` build is found.
+  return releases.flatMap((release) =>
+    ["deb", "rpm", "appimage"].map((format) => join(release, format)),
+  );
 }
 
 function firstFile(
@@ -178,7 +205,7 @@ function firstFile(
 }
 
 /**
- * Finds the NSIS or DMG artifact the build produced.
+ * Finds the NSIS, DMG or Linux package artifact the build produced.
  * @param root Repository root.
  * @param platform The host platform.
  * @param triple The Tauri target triple.
@@ -189,12 +216,24 @@ export function findInstaller(
   platform: NodeJS.Platform,
   triple: string,
 ): string | null {
-  for (const directory of installerDirectories(root, platform, triple)) {
-    const installer = firstFile(directory, (name) =>
-      platform === "win32"
-        ? name.endsWith(".exe") && name.includes("setup")
-        : name.endsWith(".dmg"),
+  const matches = (name: string): boolean => {
+    if (platform === "win32") {
+      return name.endsWith(".exe") && name.includes("setup");
+    }
+
+    if (platform === "darwin") {
+      return name.endsWith(".dmg");
+    }
+
+    return (
+      name.endsWith(".deb") ||
+      name.endsWith(".rpm") ||
+      name.endsWith(".AppImage")
     );
+  };
+
+  for (const directory of installerDirectories(root, platform, triple)) {
+    const installer = firstFile(directory, matches);
 
     if (installer !== null) {
       return installer;
@@ -463,7 +502,17 @@ async function main(): Promise<void> {
   let app = appPath(triple);
 
   if (installer === null) {
-    problems.push("no NSIS/DMG installer artifact found in the bundle output");
+    // Windows and macOS prove the installer itself (§20). On Linux the devbox boots the debug build next to its
+    // sidecar and resources, so a missing bundle is information, not a failure.
+    if (installerIsRequired(platform)) {
+      problems.push(
+        "no NSIS/DMG installer artifact found in the bundle output",
+      );
+    } else {
+      process.stdout.write(
+        "smoke: no Linux package artifact in the bundle output (devbox debug build)\n",
+      );
+    }
   } else {
     process.stdout.write(
       `smoke: installer ${installer} (${String(statSync(installer).size)} bytes)\n`,
