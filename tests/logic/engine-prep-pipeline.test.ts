@@ -1,0 +1,368 @@
+/**
+ * From a stored job to a card, end to end inside the engine (`docs/SPEC.md` §6, §7.3, §8).
+ *
+ * Search stores jobs; nothing else in the engine creates an application, so this suite pins the step in between: the
+ * newest Greenhouse job with no application is claimed, prepared and stored as a card, a family the engine cannot
+ * read yet is left alone, and one job never gets a second application. The scheduler part pins that the loop asks
+ * for that work after a poll.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+
+import type { AiClient } from "@overture/engine/ai/client";
+import { upsertFact } from "@overture/engine/core/facts";
+import {
+  createScheduler,
+  PREP_ATTEMPTS_PER_TICK,
+} from "@overture/engine/core/scheduler";
+import { createServices } from "@overture/engine/core/services";
+import type { FormReader } from "@overture/engine/prep/form";
+import type { HttpSend } from "@overture/engine/prep/http";
+import { createPrepService } from "@overture/engine/prep/prep-service";
+import { userResumes } from "@overture/shared/db/desktop-schema";
+
+import { createHarness, mutableClock } from "./engine-fixtures.ts";
+import type { EngineHarness } from "./engine-fixtures.ts";
+
+const harnesses: EngineHarness[] = [];
+
+const RESUME_LINES = [
+  "Jordan Avery",
+  "Senior Backend Engineer at Northwind Logistics since 2021.",
+  "Built a payments API in Go and Postgres that handled 4 million requests a day.",
+];
+
+const COVER_LETTER_REPLY = JSON.stringify({
+  sentences: [
+    {
+      text: "I built a payments API in Go and Postgres that handled 4 million requests a day.",
+      resume_line_ids: ["L3"],
+    },
+  ],
+});
+
+afterEach(() => {
+  for (const engine of harnesses.splice(0)) {
+    engine.close();
+  }
+});
+
+/**
+ * A Greenhouse form with the two fields every board asks for and nothing else.
+ * @returns The reader that answers the form.
+ */
+function simpleReader(): FormReader {
+  return {
+    read: async () =>
+      await Promise.resolve({
+        kind: "questions",
+        plan: {
+          fields: [
+            {
+              fieldId: "name",
+              fieldName: "name",
+              fieldType: "text",
+              label: "Full name",
+              options: [],
+              position: 0,
+              required: true,
+            },
+            {
+              fieldId: "email",
+              fieldName: "email",
+              fieldType: "email",
+              label: "Email",
+              options: [],
+              position: 1,
+              required: true,
+            },
+          ],
+          readPath: "greenhouse_questions_api",
+        },
+      }),
+  };
+}
+
+/**
+ * The same board plus the optional cover-letter field writing needs.
+ * @returns The reader that answers the form.
+ */
+function letterReader(): FormReader {
+  return {
+    read: async () =>
+      await Promise.resolve({
+        kind: "questions",
+        plan: {
+          fields: [
+            {
+              fieldId: "name",
+              fieldName: "name",
+              fieldType: "text",
+              label: "Full name",
+              options: [],
+              position: 0,
+              required: true,
+            },
+            {
+              fieldId: "cover_letter",
+              fieldName: "cover_letter",
+              fieldType: "textarea",
+              label: "Cover Letter",
+              options: [],
+              position: 1,
+              required: false,
+            },
+          ],
+          readPath: "greenhouse_questions_api",
+        },
+      }),
+  };
+}
+
+const livePage: HttpSend = async () =>
+  await Promise.resolve(
+    new Response('<form id="application_form"></form>', { status: 200 }),
+  );
+
+function clientReturning(replies: readonly string[]): AiClient {
+  let index = 0;
+
+  return {
+    batch: async () => await Promise.resolve({ id: null, status: "ended" }),
+    batchResults: async () => await Promise.resolve([]),
+    message: async () => {
+      const reply = await Promise.resolve(replies[index] ?? "");
+      index += 1;
+
+      return {
+        model: "claude-haiku-5-5",
+        text: reply,
+        tokensIn: 10,
+        tokensOut: 10,
+      };
+    },
+    pauseState: () => ({ paused: false, reason: null }),
+    resume: () => undefined,
+  };
+}
+
+function saveFact(engine: EngineHarness, key: string, value: string): void {
+  upsertFact(
+    { clock: engine.clock, database: engine.database, vault: engine.vault },
+    { at: engine.clock.now().toISOString(), key, source: "user", value },
+  );
+}
+
+function prepService(
+  engine: EngineHarness,
+  options: {
+    ai?: AiClient | null;
+    reader?: FormReader;
+  } = {},
+) {
+  return createPrepService({
+    ai: options.ai ?? null,
+    applications: engine.applications,
+    clock: engine.clock,
+    database: engine.database,
+    reader: options.reader ?? simpleReader(),
+    send: livePage,
+    store: engine.store,
+    vault: engine.vault,
+  });
+}
+
+describe("§7.3/§8: a stored job becomes a card", () => {
+  test("prepares the newest stored Greenhouse job that has no application", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+    saveFact(engine, "email", "jordan@example.test");
+
+    engine.seedJob({
+      firstSeenAt: "2026-11-30T09:00:00.000Z",
+      title: "Older Role",
+    });
+    engine.seedJob({
+      firstSeenAt: "2026-12-01T09:00:00.000Z",
+      title: "Newest Role",
+    });
+
+    expect(await prepService(engine).prepareNext()).toBe("ready");
+
+    const cards = engine.applications.list();
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.title).toBe("Newest Role");
+    expect(cards[0]?.state).toBe("ready");
+    expect(
+      engine.applications
+        .detail(cards[0]?.id ?? "")
+        .answers.map((answer) => answer.value),
+    ).toContain("jordan@example.test");
+  });
+
+  test("never opens a second application for the same job", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    engine.seedJob();
+
+    const prep = prepService(engine);
+
+    expect(await prep.prepareNext()).toBe("ready");
+    expect(await prep.prepareNext()).toBe("skipped");
+    expect(engine.applications.list()).toHaveLength(1);
+  });
+
+  test("leaves a family the engine cannot read yet alone", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    engine.seedJob({ ats: "lever" });
+
+    expect(await prepService(engine).prepareNext()).toBe("skipped");
+    expect(engine.applications.list()).toHaveLength(0);
+  });
+
+  test("leaves a posting the search already saw close alone", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    engine.seedJob({ closedAt: "2026-11-30T09:00:00.000Z" });
+
+    expect(await prepService(engine).prepareNext()).toBe("skipped");
+    expect(engine.applications.list()).toHaveLength(0);
+  });
+
+  test("writes the letter from the resume the user uploaded", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    const id = crypto.randomUUID();
+
+    engine.database.db
+      .insert(userResumes)
+      .values({
+        extractedText: engine.vault.seal(
+          "user_resumes",
+          id,
+          RESUME_LINES.join("\n"),
+        ),
+        filename: "resume.pdf",
+        id,
+        linesJson: engine.vault.seal(
+          "user_resumes",
+          id,
+          JSON.stringify(
+            RESUME_LINES.map((text, index) => ({
+              id: `L${String(index + 1)}`,
+              text,
+            })),
+          ),
+        ),
+        uploadedAt: engine.clock.now().toISOString(),
+      })
+      .run();
+
+    engine.seedJob();
+
+    const prep = prepService(engine, {
+      ai: clientReturning([COVER_LETTER_REPLY]),
+      reader: letterReader(),
+    });
+
+    expect(await prep.prepareNext()).toBe("ready");
+
+    const [card] = engine.applications.list();
+    const detail = engine.applications.detail(card?.id ?? "");
+
+    const letter = detail.documents.find(
+      (document) => document.kind === "cover_letter",
+    );
+
+    if (letter === undefined) {
+      throw new Error("the card has no cover letter");
+    }
+
+    expect(letter.body).toBe(
+      "I built a payments API in Go and Postgres that handled 4 million requests a day.",
+    );
+  });
+});
+
+describe("§4.1/§8: the scheduler prepares what the poll stored", () => {
+  test("asks for discovered jobs after the poll and stops when the queue is empty", async () => {
+    const clock = mutableClock("2026-12-01T10:00:00.000Z");
+    let polls = 0;
+    let asked = 0;
+
+    const services = createServices({
+      prep: {
+        prepare: async () => await Promise.resolve("skipped"),
+        prepareNext: async () => {
+          polls += 1;
+          asked += 1;
+
+          return await Promise.resolve(asked <= 2 ? "ready" : "skipped");
+        },
+      },
+      sources: {
+        poll: async () => {
+          await Promise.resolve();
+
+          return { dropped: 0, found: 1 };
+        },
+        recheck: async () => await Promise.resolve("alive"),
+      },
+    });
+
+    const scheduler = createScheduler({
+      clock,
+      services,
+      intervalMilliseconds: 60_000,
+    });
+
+    const first = await scheduler.tick();
+
+    expect(first.prepared).toBe(2);
+    expect(polls).toBe(3);
+
+    asked = 0;
+
+    // A forced poll (the onboarding Start action) prepares again without waiting for the 30-minute cadence.
+    const forced = await scheduler.tick({ forcePoll: true });
+
+    expect(forced.prepared).toBe(2);
+    expect(polls).toBe(6);
+  });
+
+  test("takes at most PREP_ATTEMPTS_PER_TICK jobs in one wake", async () => {
+    let prepared = 0;
+
+    const services = createServices({
+      prep: {
+        prepare: async () => await Promise.resolve("skipped"),
+        prepareNext: async () => {
+          prepared += 1;
+
+          return await Promise.resolve("ready");
+        },
+      },
+    });
+
+    const scheduler = createScheduler({
+      clock: mutableClock("2026-12-01T10:00:00.000Z"),
+      intervalMilliseconds: 60_000,
+      services,
+    });
+
+    const result = await scheduler.tick();
+
+    expect(result.prepared).toBe(PREP_ATTEMPTS_PER_TICK);
+    expect(prepared).toBe(PREP_ATTEMPTS_PER_TICK);
+  });
+});

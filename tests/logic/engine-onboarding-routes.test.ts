@@ -91,7 +91,9 @@ interface Setup {
   imported: () => Uint8Array | null;
 }
 
-function setup(options: { ai?: AiClient | null } = {}): Setup {
+function setup(
+  options: { ai?: AiClient | null; beginSearch?: () => void } = {},
+): Setup {
   const engine = createHarness();
   const recoveryKey = generateMasterKey();
   let imported: Uint8Array | null = null;
@@ -101,6 +103,7 @@ function setup(options: { ai?: AiClient | null } = {}): Setup {
   const server = startEngineServer({
     ai: options.ai ?? null,
     applications: engine.applications,
+    beginSearch: options.beginSearch,
     bus: engine.bus,
     clock: engine.clock,
     database: engine.database,
@@ -195,6 +198,30 @@ describe("the twelve onboarding routes", () => {
     );
 
     expect(after).toMatchObject({ started: true });
+  });
+
+  test("Start begins the first search and prep (§7.0 step 5)", async () => {
+    let begun = 0;
+
+    const { server } = setup({
+      beginSearch: () => {
+        begun += 1;
+      },
+    });
+
+    await call(server, "/api/v1/onboarding/start", { method: "POST" });
+
+    expect(begun).toBe(1);
+  });
+
+  test("Start still succeeds when the engine has no search loop to start", async () => {
+    const { server } = setup();
+
+    const started = await call(server, "/api/v1/onboarding/start", {
+      method: "POST",
+    });
+
+    expect(await started.json()).toEqual({ ok: true });
   });
 
   test("merges confirmed facts and reads them back encrypted", async () => {

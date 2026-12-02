@@ -41,6 +41,8 @@ import { resumeLines } from "../prep/grounding.ts";
 import { extractResumeText, readResume } from "../prep/resume.ts";
 import type { ResumeRead, ResumeTextRead } from "../prep/resume.ts";
 
+export { readStoredResume } from "../prep/stored-resume.ts";
+
 /** The settings key the onboarding flags live under. */
 export const ONBOARDING_STATE_KEY = "onboarding.state";
 
@@ -63,11 +65,6 @@ const StoredOnboardingSchema = z.object({
   signedIn: z.boolean().optional(),
   started: z.boolean().optional(),
 });
-
-/** One numbered resume line as it is stored. */
-const StoredLinesSchema = z.array(
-  z.object({ id: z.string().min(1), text: z.string().min(1) }),
-);
 
 const DEFAULT_FLAGS: OnboardingFlags = {
   gapsDone: false,
@@ -367,35 +364,6 @@ export async function readAndStoreResume(
     facts: factsOf(read),
     filename,
     lines: read.lines.map((line) => line.text),
-  };
-}
-
-/**
- * Reads the newest stored resume's text and lines, decrypting both. Exposed for diagnostics and tests.
- * @param dependencies The database and vault.
- * @returns The resume, or null when none has been uploaded.
- */
-export function readStoredResume(
-  dependencies: Pick<OnboardingDependencies, "database" | "vault">,
-): {
-  filename: string;
-  text: string;
-  lines: { id: string; text: string }[];
-} | null {
-  const row = dependencies.database.db.select().from(userResumes).get();
-
-  if (row === undefined) {
-    return null;
-  }
-
-  return {
-    filename: row.filename,
-    lines: StoredLinesSchema.parse(
-      JSON.parse(
-        dependencies.vault.open("user_resumes", row.id, row.linesJson),
-      ),
-    ),
-    text: dependencies.vault.open("user_resumes", row.id, row.extractedText),
   };
 }
 

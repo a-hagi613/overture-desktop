@@ -1,9 +1,9 @@
 /**
- * The core loop skeleton (`docs/SPEC.md` §4.1, §7.1, §17).
+ * The core loop skeleton (`docs/SPEC.md` §4.1, §6, §7.1, §8, §17).
  *
- * The scheduler wakes on an interval, polls the job source at most every 30 minutes, and hands the queue to the
- * submit service. Both services are seams (P3, P9); the scheduler itself owns no state transition, so it can
- * never approve, submit or retry anything on its own.
+ * The scheduler wakes on an interval, polls the job source at most every 30 minutes, prepares the discovered jobs
+ * that poll produced, and hands the queue to the submit service. Every step is a seam (P3, P4, P9); the scheduler
+ * itself owns no state transition, so it can never approve, submit or retry anything on its own.
  */
 
 import type { Clock } from "./clock.ts";
@@ -16,15 +16,27 @@ import type {
 /** The 30-minute poll cadence from §7.1. */
 export const SOURCE_POLL_INTERVAL_MILLISECONDS = 30 * 60 * 1000;
 
+/**
+ * How many discovered jobs one wake prepares. Each one reads a live form and may call the model, so the loop takes a
+ * few at a time and leaves the rest for the next wake instead of holding the poll open for minutes.
+ */
+export const PREP_ATTEMPTS_PER_TICK = 5;
+
 /** The scheduler's observable surface, used by the engine entry point and by tests. */
 export interface Scheduler {
   start: () => void;
   stop: () => void;
   running: () => boolean;
   /** Runs one iteration immediately; safe to call from a test without starting the timer. */
-  tick: () => Promise<TickResult>;
+  tick: (options?: TickOptions) => Promise<TickResult>;
   lastTickAt: () => string | null;
   lastPoll: () => SourcePollResult | null;
+}
+
+/** What one wake may be told to do beyond the clock's own cadence. */
+export interface TickOptions {
+  /** Poll even when the 30-minute cadence has not elapsed; the onboarding Start action asks for this. */
+  forcePoll?: boolean;
 }
 
 /** What one scheduler iteration did, for Health and the tests. */
@@ -32,6 +44,8 @@ export interface TickResult {
   polled: boolean;
   found: number;
   dropped: number;
+  /** How many jobs this wake claimed and prepared. */
+  prepared: number;
   submit: SubmitResult | "skipped";
 }
 
@@ -41,6 +55,11 @@ export interface SchedulerDependencies {
   clock: Clock;
   /** How often the timer wakes; defaults to one minute. */
   intervalMilliseconds?: number;
+  /**
+   * Called when one wake's preparation fails. The application keeps its state, so the next wake tries again; the
+   * engine passes its logger, and nothing here throws into the timer.
+   */
+  onError?: ((error: Error) => void) | undefined;
 }
 
 /**
@@ -58,9 +77,50 @@ export function createScheduler(
   let lastTick: string | null = null;
   let lastPoll: SourcePollResult | null = null;
 
-  const tick = async (): Promise<TickResult> => {
+  /**
+   * Turns the jobs a poll stored into cards, one application at a time (`§8`).
+   * @param attempt How many jobs this wake has already asked for.
+   * @param prepared How many cards this wake produced so far.
+   * @returns How many jobs were claimed and prepared.
+   */
+  const prepareDiscovered = async (
+    attempt = 0,
+    prepared = 0,
+  ): Promise<number> => {
+    if (attempt >= PREP_ATTEMPTS_PER_TICK) {
+      return prepared;
+    }
+
+    let result: Awaited<ReturnType<EngineServices["prep"]["prepareNext"]>>;
+
+    try {
+      result = await dependencies.services.prep.prepareNext();
+    } catch (error) {
+      // One failed card must not stop the timer or the next job: the application keeps what it has and the next
+      // wake picks it up again.
+      dependencies.onError?.(
+        error instanceof Error ? error : new Error(String(error)),
+      );
+
+      return prepared;
+    }
+
+    if (result === "skipped") {
+      return prepared;
+    }
+
+    return await prepareDiscovered(attempt + 1, prepared + 1);
+  };
+
+  const tick = async (options: TickOptions = {}): Promise<TickResult> => {
     if (inFlight) {
-      return { polled: false, found: 0, dropped: 0, submit: "skipped" };
+      return {
+        dropped: 0,
+        found: 0,
+        polled: false,
+        prepared: 0,
+        submit: "skipped",
+      };
     }
 
     inFlight = true;
@@ -69,6 +129,7 @@ export function createScheduler(
       const now = dependencies.clock.now();
 
       const pollDue =
+        options.forcePoll === true ||
         lastPollAt === null ||
         now.getTime() - lastPollAt >= SOURCE_POLL_INTERVAL_MILLISECONDS;
 
@@ -85,11 +146,12 @@ export function createScheduler(
         ({ found, dropped } = result);
       }
 
+      const prepared = await prepareDiscovered();
       const submit = await dependencies.services.submit.runNext();
 
       lastTick = dependencies.clock.now().toISOString();
 
-      return { polled, found, dropped, submit };
+      return { dropped, found, polled, prepared, submit };
     } finally {
       inFlight = false;
     }
@@ -100,6 +162,9 @@ export function createScheduler(
       if (timer !== null) {
         return;
       }
+
+      // §7.1: the first search runs at engine start, not one interval later.
+      void tick();
 
       timer = setInterval(() => {
         void tick();

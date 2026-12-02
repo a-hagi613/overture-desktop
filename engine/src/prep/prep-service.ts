@@ -13,6 +13,9 @@ import type { QuestionBank } from "./question-bank.ts";
 import { memoryQuestionBank } from "./question-bank.ts";
 import type { PlanCacheStore } from "./plan-cache.ts";
 import { memoryPlanCache } from "./plan-cache.ts";
+import type { DiscoveryQueue } from "./discovery.ts";
+import { createDiscoveryQueue } from "./discovery.ts";
+import { readStoredResume } from "./stored-resume.ts";
 import type { FormReader } from "./form.ts";
 import type { HttpSend } from "./http.ts";
 import { prepare } from "./prepare.ts";
@@ -26,7 +29,7 @@ import type { EngineStore } from "../core/store.ts";
 import { replaceAnswers, replaceDocuments } from "../core/answers.ts";
 import type { Vault } from "../db/crypto.ts";
 import type { EngineDatabase } from "../db/open.ts";
-import type { PrepService } from "../core/services.ts";
+import type { PrepService, PrepareResult } from "../core/services.ts";
 import {
   applications,
   companies,
@@ -57,6 +60,8 @@ export interface PrepServiceDependencies {
   currentYear?: number;
   /** The user's resume text; defaults to the newest stored resume, or empty. */
   resumeText?: string;
+  /** The jobs still waiting for a card; defaults to the database-backed queue. */
+  discovery?: DiscoveryQueue;
 }
 
 interface JobRow {
@@ -164,128 +169,172 @@ export function createPrepService(
   const bank = dependencies.questionBank ?? memoryQuestionBank();
   const planCache = dependencies.planCache ?? memoryPlanCache();
 
+  const discovery =
+    dependencies.discovery ??
+    createDiscoveryQueue({ database: dependencies.database });
+
   const currentYear =
     dependencies.currentYear ?? dependencies.clock.now().getUTCFullYear();
 
-  return {
-    prepare: async (applicationId) => {
-      const application = dependencies.database.db
-        .select()
-        .from(applications)
-        .where(eq(applications.id, applicationId))
-        .get();
+  function resumeText(): string {
+    return (
+      dependencies.resumeText ??
+      readStoredResume({
+        database: dependencies.database,
+        vault: dependencies.vault,
+      })?.text ??
+      ""
+    );
+  }
 
-      if (application === undefined) {
-        return "skipped";
-      }
+  const prepareApplication = async (
+    applicationId: string,
+  ): Promise<PrepareResult> => {
+    const application = dependencies.database.db
+      .select()
+      .from(applications)
+      .where(eq(applications.id, applicationId))
+      .get();
 
-      if (
-        application.state !== "discovered" &&
-        application.state !== "prepping"
-      ) {
-        return "skipped";
-      }
+    if (application === undefined) {
+      return "skipped";
+    }
 
-      const job = loadJob(dependencies, application.jobId);
+    if (
+      application.state !== "discovered" &&
+      application.state !== "prepping"
+    ) {
+      return "skipped";
+    }
 
-      if (job?.ats !== "greenhouse") {
-        return "skipped";
-      }
+    const job = loadJob(dependencies, application.jobId);
 
-      if (application.state === "discovered") {
+    if (job?.ats !== "greenhouse") {
+      return "skipped";
+    }
+
+    if (application.state === "discovered") {
+      dependencies.applications.transition(applicationId, {
+        summary: "prep started",
+        to: "prepping",
+      });
+    }
+
+    const factValues = factSources(dependencies);
+
+    const input: PrepareInput = {
+      ai: dependencies.ai,
+      bank,
+      currentYear,
+      employers: [],
+      facts: createFactSource(factValues),
+      guesses: guessesOf(dependencies.store),
+      job: {
+        applyUrl: job.applyUrl,
+        company: companyNameOf(dependencies, job.companyId, job.tenant),
+        countryCode: null,
+        currency: null,
+        description: "",
+        id: job.id,
+        place: job.place,
+        postingId: job.postingId,
+        tenant: job.tenant,
+        title: job.title,
+        workplace: null,
+      },
+      mapper: dependencies.mapper ?? null,
+      planCache,
+      reader: dependencies.reader,
+      resumeText: resumeText(),
+      send: dependencies.send,
+      targets: "",
+      template: null,
+      userAnswers: new Map(),
+      voice: null,
+    };
+
+    let card;
+
+    try {
+      card = await prepare(input);
+    } catch (error) {
+      if (error instanceof Error) {
         dependencies.applications.transition(applicationId, {
-          summary: "prep started",
-          to: "prepping",
-        });
-      }
-
-      const factValues = factSources(dependencies);
-
-      const input: PrepareInput = {
-        ai: dependencies.ai,
-        bank,
-        currentYear,
-        employers: [],
-        facts: createFactSource(factValues),
-        guesses: guessesOf(dependencies.store),
-        job: {
-          applyUrl: job.applyUrl,
-          company: companyNameOf(dependencies, job.companyId, job.tenant),
-          countryCode: null,
-          currency: null,
-          description: "",
-          id: job.id,
-          place: job.place,
-          postingId: job.postingId,
-          tenant: job.tenant,
-          title: job.title,
-          workplace: null,
-        },
-        mapper: dependencies.mapper ?? null,
-        planCache,
-        reader: dependencies.reader,
-        resumeText: dependencies.resumeText ?? "",
-        send: dependencies.send,
-        targets: "",
-        template: null,
-        userAnswers: new Map(),
-        voice: null,
-      };
-
-      let card;
-
-      try {
-        card = await prepare(input);
-      } catch (error) {
-        if (error instanceof Error) {
-          dependencies.applications.transition(applicationId, {
-            context: { needsYouReason: "adapter_error" },
-            summary: "the form reader failed",
-            to: "needs_you",
-          });
-
-          return "needs_you";
-        }
-
-        throw error;
-      }
-
-      replaceAnswers(dependencies, applicationId, card.answers);
-      replaceDocuments(dependencies, applicationId, card.documents);
-
-      if (card.score !== null) {
-        dependencies.database.db
-          .update(applications)
-          .set({ score: Math.round(card.score) })
-          .where(eq(applications.id, applicationId))
-          .run();
-      }
-
-      if (card.outcome === "closed") {
-        dependencies.applications.transition(applicationId, {
-          summary: "the posting is closed at prep",
-          to: "closed",
-        });
-
-        return "skipped";
-      }
-
-      if (card.outcome === "needs_you") {
-        dependencies.applications.transition(applicationId, {
-          context: { needsYouReason: card.needsYouReason ?? "missing_answer" },
-          summary: "prep needs the user",
+          context: { needsYouReason: "adapter_error" },
+          summary: "the form reader failed",
           to: "needs_you",
         });
 
         return "needs_you";
       }
 
+      throw error;
+    }
+
+    replaceAnswers(dependencies, applicationId, card.answers);
+    replaceDocuments(dependencies, applicationId, card.documents);
+
+    if (card.score !== null) {
+      dependencies.database.db
+        .update(applications)
+        .set({ score: Math.round(card.score) })
+        .where(eq(applications.id, applicationId))
+        .run();
+    }
+
+    if (card.outcome === "closed") {
       dependencies.applications.transition(applicationId, {
-        summary: `prepared ${String(card.answers.length)} answers`,
-        to: "ready",
+        summary: "the posting is closed at prep",
+        to: "closed",
       });
 
-      return "ready";
-    },
+      return "skipped";
+    }
+
+    if (card.outcome === "needs_you") {
+      dependencies.applications.transition(applicationId, {
+        context: { needsYouReason: card.needsYouReason ?? "missing_answer" },
+        summary: "prep needs the user",
+        to: "needs_you",
+      });
+
+      return "needs_you";
+    }
+
+    dependencies.applications.transition(applicationId, {
+      summary: `prepared ${String(card.answers.length)} answers`,
+      to: "ready",
+    });
+
+    return "ready";
   };
+
+  /**
+   * Claims the newest job that has no application yet and prepares it (`§7.3`, `§8`).
+   *
+   * Nothing else creates an application, so this is what turns a search into cards. A family prep cannot read yet,
+   * a closed posting or a job that already has an application is never offered by the queue, so the loop ends with
+   * `skipped`.
+   * @returns What the card became, or `skipped` when no job is waiting.
+   */
+  const prepareNext = async (): Promise<PrepareResult> => {
+    const job = discovery.next();
+
+    if (job === null) {
+      return "skipped";
+    }
+
+    const applicationId = discovery.claim(
+      job.id,
+      dependencies.clock.now().toISOString(),
+    );
+
+    if (applicationId === null) {
+      return "skipped";
+    }
+
+    return await prepareApplication(applicationId);
+  };
+
+  return { prepare: prepareApplication, prepareNext };
 }
