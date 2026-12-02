@@ -51,7 +51,9 @@ import {
   RIPPLING_HTTP_READ,
   readRipplingQuestions,
 } from "./rippling/reader.ts";
+import { openApplyForm } from "./greenhouse/apply-link.ts";
 import { fetchFormPage, readFormOverHttp } from "./portal/questions.ts";
+import { readPortalFormQuestions } from "./portal/dom-form.ts";
 import { fetchSmartRecruitersForm } from "./smartrecruiters/reader.ts";
 import { softgardenApplyUrl, softgardenReader } from "./softgarden/reader.ts";
 import { fetchTeamtailorForm } from "./teamtailor/reader.ts";
@@ -93,18 +95,35 @@ export interface BrowserFormReader {
   read: (input: { ats: Ats; url: string }) => Promise<FormRead>;
 }
 
+/** How the browser read finds a family's form, for boards whose form HTTP cannot see. */
+export interface BrowserFormReaderOptions {
+  /** The family's one form selector; null leaves that family to its HTTP reader. */
+  selectorFor?: (ats: Ats) => string | null;
+}
+
 /**
  * Builds the browser read over one page opener.
  *
+ * Rippling and Gem always render their form with JavaScript and have their own reads. Any other family with a
+ * selector here is read when its HTTP read says it cannot see a form (§8 step 2), which is how a guest board that
+ * mounts the form after JavaScript gets a card without inventing one from an empty page.
+ *
  * @param openPage Opens one page at the given URL (the apply browser's `open`).
+ * @param options The family selector lookup; absent keeps the browser-only families.
  * @returns A read-only reader for the client-rendered and session-gated boards.
  */
 export function createBrowserFormReader(
   openPage: (url: string) => Promise<Page>,
+  options: BrowserFormReaderOptions = {},
 ): BrowserFormReader {
   return {
     read: async ({ ats, url }) => {
-      if (!BROWSER_FAMILIES.has(ats)) {
+      const selector =
+        ats === "rippling" || ats === "gem"
+          ? null
+          : (options.selectorFor?.(ats) ?? null);
+
+      if (!BROWSER_FAMILIES.has(ats) && selector === null) {
         return {
           detail: `the browser read has no ${ats} form`,
           kind: "unavailable",
@@ -136,10 +155,26 @@ export function createBrowserFormReader(
         return await readSuccessFactorsBrowserForm(page);
       }
 
-      const questions =
-        ats === "rippling"
-          ? await readRipplingQuestions(page)
-          : await readGemQuestions(page);
+      if (selector !== null) {
+        const scope = await openApplyForm(page, selector);
+
+        if (scope === null) {
+          return {
+            detail: `the ${ats} apply page carried no application form`,
+            kind: "unavailable",
+          };
+        }
+      }
+
+      let questions;
+
+      if (ats === "rippling") {
+        questions = await readRipplingQuestions(page);
+      } else if (ats === "gem") {
+        questions = await readGemQuestions(page);
+      } else {
+        questions = await readPortalFormQuestions(page, selector ?? "");
+      }
 
       return questions.length === 0
         ? {
@@ -593,7 +628,13 @@ export function createEngineFormReaders(
         }
 
         try {
-          return await portal(url, deps);
+          const read = await portal(url, deps);
+
+          if (read.kind === "unavailable" && browser !== null) {
+            return await browser.read({ ats, url });
+          }
+
+          return read;
         } catch {
           return unavailable(ats, `the ${ats} posting could not be read`);
         }
@@ -602,7 +643,13 @@ export function createEngineFormReaders(
       const familyRead = FAMILY_READS.get(ats);
 
       if (familyRead !== undefined) {
-        return await familyRead(request, deps);
+        const read = await familyRead(request, deps);
+
+        if (read.kind === "unavailable" && browser !== null) {
+          return await browser.read({ ats, url: request.url ?? "" });
+        }
+
+        return read;
       }
 
       if (browser !== null && BROWSER_FAMILIES.has(ats)) {

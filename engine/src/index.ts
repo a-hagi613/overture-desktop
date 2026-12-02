@@ -285,7 +285,17 @@ async function startFromStdin(): Promise<void> {
     // rendered read (§8 step 2). The read goes through the lazy driver, so Camoufox is still imported only when a
     // page is actually opened, never at boot (issue #80's chromium-bidi fix).
     reader: createEngineFormReaders({
-      browser: createBrowserFormReader(async (url) => await driver.open(url)),
+      browser: createBrowserFormReader(async (url) => await driver.open(url), {
+        selectorFor: (ats) => {
+          const adapter = adapterFor(ats);
+
+          return adapter !== null &&
+            ats !== "workday" &&
+            ats !== "successfactors"
+            ? adapter.formSelector
+            : null;
+        },
+      }),
     }),
     send: async (url, init) => await fetch(url, init),
     store,
