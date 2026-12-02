@@ -1,0 +1,53 @@
+import { NavLink, Outlet } from "react-router";
+
+import { copy } from "../../lib/copy.ts";
+import { cn } from "../ui/cn.ts";
+import { BrandMark } from "./brand-mark.tsx";
+import { NAV_ITEMS } from "./nav-items.ts";
+import { ThemeToggle } from "./theme-toggle.tsx";
+
+/**
+ * The desktop frame: a sidebar on wide windows, a top bar on narrow ones. Every screen renders in its outlet.
+ * @returns The app frame with the routed screen.
+ */
+export function AppFrame() {
+  return (
+    <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
+      <header className="border-b border-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:flex-col md:border-r md:border-b-0">
+        <div className="flex items-center gap-3 px-5 py-4">
+          <BrandMark size={30} />
+          <span className="font-serif text-[26px] leading-none">
+            {copy.nav.brandName}
+          </span>
+        </div>
+        <nav
+          aria-label={copy.nav.main}
+          className="flex flex-wrap gap-1 px-3 pb-3 md:flex-col md:pb-0"
+        >
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              className={({ isActive }) =>
+                cn(
+                  "whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition duration-150 hover:bg-muted hover:text-foreground max-md:min-h-11 max-md:inline-flex max-md:items-center",
+                  isActive && "bg-muted text-foreground",
+                )
+              }
+              key={item.to}
+              to={item.to}
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto hidden px-3 py-4 md:block">
+          <ThemeToggle />
+        </div>
+      </header>
+      <main className="min-w-0 flex-1 px-5 py-8 sm:px-8 lg:px-12">
+        <div className="mx-auto max-w-[880px]">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+}
