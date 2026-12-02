@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { copy } from "../../lib/copy.ts";
+import { UpdateBanner } from "../updates/update-banner.tsx";
 import { cn } from "../ui/cn.ts";
 import { BrandMark } from "./brand-mark.tsx";
 import { NAV_ITEMS } from "./nav-items.ts";
@@ -65,6 +66,7 @@ export function AppFrame() {
         <div
           className={cn("mx-auto", wide ? "max-w-[1440px]" : "max-w-[880px]")}
         >
+          <UpdateBanner />
           <Outlet />
         </div>
       </main>

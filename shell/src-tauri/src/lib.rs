@@ -77,8 +77,20 @@ pub fn run() {
             Some(vec!["--autostart"]),
         ))
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_opener::init());
+
+    // In-app updates (the webview checks, downloads, then installs and relaunches on the person's Restart). Dev
+    // builds never register them, so a debug shell cannot reach the release feed. The webview's capability grants
+    // only the updater and process commands it uses.
+    let builder = if cfg!(debug_assertions) {
+        builder
+    } else {
+        builder
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_process::init())
+    };
+
+    let builder = builder
         .manage(ShellOptions::from_environment())
         .manage(ShellRuntime::default())
         .manage(engine::EngineState::default())
