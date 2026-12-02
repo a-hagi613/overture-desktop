@@ -29,14 +29,20 @@ async function pressYesNoOption(
     .locator(`[data-field-path="${cssValue(fieldName)}"]`)
     .first();
 
-  if ((await entry.count()) === 0) {
-    return null;
-  }
+  let options = entry.locator(`${YES_NO_GROUP} ${YES_NO_OPTION}`);
 
-  const options = entry.locator(`${YES_NO_GROUP} ${YES_NO_OPTION}`);
+  if ((await entry.count()) === 0 || (await options.count()) === 0) {
+    // Older Ashby layouts did not put the field path on the entry; the group still carries the input's name.
+    const group = scope.root
+      .locator(YES_NO_GROUP)
+      .filter({ has: scope.page.locator(`input[name="${fieldName}"]`) })
+      .first();
 
-  if ((await options.count()) === 0) {
-    return null;
+    if ((await group.count()) === 0) {
+      return null;
+    }
+
+    options = group.locator(YES_NO_OPTION);
   }
 
   const labels = await options.allInnerTexts();
