@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { copy } from "../../lib/copy.ts";
+import { EngineApiError } from "../../lib/engine-client.ts";
 import { useUploadResume } from "../../lib/onboarding-api.ts";
 import type { ResumeReview } from "../../lib/onboarding-api.ts";
 import { Card } from "../ui/card.tsx";
@@ -37,6 +38,7 @@ export function ResumeStep({
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<ResumeReview | null>(null);
   const upload = useUploadResume();
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const read = useMutation({
     mutationFn: async (file: File) => upload.mutateAsync(await toBase64(file)),
@@ -44,8 +46,18 @@ export function ResumeStep({
       setReview(result);
       onReviewed(result);
     },
-    onError: () => {
-      setError(copy.resume.readFailed);
+    onError: (failure) => {
+      setError(
+        failure instanceof EngineApiError &&
+          failure.code === "resume_unreadable"
+          ? copy.resume.scanned
+          : copy.resume.readFailed,
+      );
+
+      // Clear the picker so choosing the same file again fires a fresh read instead of being a no-op.
+      if (fileInput.current !== null) {
+        fileInput.current.value = "";
+      }
     },
   });
 
@@ -83,6 +95,7 @@ export function ResumeStep({
             onChange={(event) => {
               choose(event.target.files?.[0]);
             }}
+            ref={fileInput}
             type="file"
           />
         </label>

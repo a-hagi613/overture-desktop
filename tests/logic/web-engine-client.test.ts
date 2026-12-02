@@ -127,6 +127,39 @@ describe("engine client: every call is bearer-authenticated and schema-checked (
     expect(failure).toMatchObject({ status: 423, reason: "http" });
   });
 
+  test("keeps the engine's error code so a screen can explain the failure", async () => {
+    const transport = recordingFetch(() =>
+      Response.json(
+        {
+          error: {
+            code: "resume_unreadable",
+            message: "the PDF has no text layer",
+          },
+        },
+        { status: 400 },
+      ),
+    );
+
+    const client = createEngineClient({
+      baseUrl: "http://127.0.0.1:4777",
+      token: "tok_test",
+      fetch: transport.fetch,
+    });
+
+    const failure = await failureOf(
+      client.request("POST", "/api/v1/resume", HealthSchema, {
+        body: { pdfBase64: "fixture" },
+      }),
+    );
+
+    expect(failure).toBeInstanceOf(EngineApiError);
+    expect(failure).toMatchObject({
+      code: "resume_unreadable",
+      reason: "http",
+      status: 400,
+    });
+  });
+
   test("an answer that breaks the contract is refused, never passed through", async () => {
     const transport = recordingFetch(() => jsonResponse({ ok: "yes" }));
 

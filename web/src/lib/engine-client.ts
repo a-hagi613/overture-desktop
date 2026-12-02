@@ -1,17 +1,30 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 /** Why an engine call failed: the engine answered with an error, or the answer broke the shared contract. */
 export class EngineApiError extends Error {
   readonly status: number;
   readonly reason: "http" | "contract";
+  /** The engine's error code when it sent one, so a screen can explain the specific failure. */
+  readonly code: string | null;
 
-  constructor(status: number, reason: "http" | "contract", message: string) {
+  constructor(
+    status: number,
+    reason: "http" | "contract",
+    message: string,
+    code: string | null = null,
+  ) {
     super(message);
     this.name = "EngineApiError";
     this.status = status;
     this.reason = reason;
+    this.code = code;
   }
 }
+
+/** The engine's JSON error body, parsed at the I/O boundary; other shapes are simply not an engine error code. */
+const EngineErrorBodySchema = z.object({
+  error: z.object({ code: z.string() }).optional(),
+});
 
 export interface EngineClientOptions {
   /** The engine's loopback origin, for example `http://127.0.0.1:4777`. */
@@ -63,10 +76,21 @@ export function createEngineClient(options: EngineClientOptions): EngineClient {
       const response = await doFetch(`${origin}${path}`, init);
 
       if (!response.ok) {
+        let code: string | null = null;
+
+        try {
+          const parsed = EngineErrorBodySchema.safeParse(await response.json());
+
+          code = parsed.success ? (parsed.data.error?.code ?? null) : null;
+        } catch {
+          // A non-JSON error body still becomes an HTTP failure; only the code is missing.
+        }
+
         throw new EngineApiError(
           response.status,
           "http",
           `${method} ${path} failed with ${String(response.status)}`,
+          code,
         );
       }
 
