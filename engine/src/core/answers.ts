@@ -70,14 +70,22 @@ export function readAnswers(
     left.fieldId.localeCompare(right.fieldId),
   );
 
-  return sorted.map((row) => ({
-    fieldId: row.fieldId,
-    label: row.label,
-    value: dependencies.vault.open(ANSWER_TABLE, row.id, row.value),
-    source: sourceOrUser(row.source),
-    flagged: row.flagged,
-    required: row.required,
-  }));
+  return sorted.map((row) => {
+    const answer: ApplicationAnswer = {
+      fieldId: row.fieldId,
+      label: row.label,
+      value: dependencies.vault.open(ANSWER_TABLE, row.id, row.value),
+      source: sourceOrUser(row.source),
+      flagged: row.flagged,
+      required: row.required,
+    };
+
+    if (row.fieldType !== null) {
+      answer.fieldType = row.fieldType;
+    }
+
+    return answer;
+  });
 }
 
 /**
@@ -141,6 +149,7 @@ export function replaceAnswers(
           source: answer.source,
           flagged: answer.flagged,
           required: answer.required ?? false,
+          fieldType: answer.fieldType ?? null,
         })
         .run();
     }

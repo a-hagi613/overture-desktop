@@ -126,42 +126,104 @@ function unansweredCard(
   };
 }
 
+/** The two uploads prep can say it has: the person's resume and a letter it wrote. */
+export interface Attachables {
+  resume: boolean;
+  letter: boolean;
+}
+
+/**
+ * Which upload a file field asks for.
+ * @param label The field's label.
+ * @returns `resume`, `letter`, or null for an upload prep cannot supply.
+ */
+function uploadKindOf(label: string): "resume" | "letter" | null {
+  if (/\b(?:resume|cv|curriculum vitae)\b/iu.test(label)) {
+    return "resume";
+  }
+
+  return /\bcover letter\b/iu.test(label) ? "letter" : null;
+}
+
+/**
+ * Whether a required file field will have something to attach (`§8` step 4).
+ * @param label The field's label.
+ * @param attach What prep has: the person's resume and a letter it wrote.
+ * @returns True when the adapter has a file for this field.
+ */
+export function uploadSatisfied(label: string, attach: Attachables): boolean {
+  switch (uploadKindOf(label)) {
+    case "resume": {
+      return attach.resume;
+    }
+
+    case "letter": {
+      return attach.letter;
+    }
+
+    default: {
+      return false;
+    }
+  }
+}
+
 /**
  * The card's answers, as `application_answers` stores them.
  *
  * Every answered field comes through with its source. A required field the plan could not answer without guessing
  * is stored as one `blank` row: the card shows it empty and highlighted and Approve stays disabled until the person
- * fills it (`§8` step 4). An optional unknown field stays off the card, as before.
+ * fills it (`§8` step 4). A required *file* field is blank only when there is nothing to upload: the person's own
+ * resume and the letter prep wrote count as attached, and any other upload asks the person instead. An optional
+ * unknown field stays off the card, as before.
  * @param fields The planned fields, in form order.
+ * @param attach The uploads prep has.
  * @returns The answers to store.
  */
-function answersFrom(fields: readonly PlannedField[]): ApplicationAnswer[] {
+function answersFrom(
+  fields: readonly PlannedField[],
+  attach: Attachables,
+): ApplicationAnswer[] {
   const answers: ApplicationAnswer[] = [];
 
   for (const field of fields) {
+    const isFile = field.field.fieldType === "file";
+    const hasUpload = isFile && uploadSatisfied(field.field.label, attach);
+
     if (field.value === null || field.source === null) {
-      if (field.field.required) {
-        answers.push({
+      if (field.field.required && !hasUpload) {
+        const blank: ApplicationAnswer = {
           fieldId: field.field.fieldId,
           label: field.field.label,
           value: "",
           source: "blank",
           flagged: false,
           required: true,
-        });
+        };
+
+        if (isFile) {
+          blank.fieldType = "file";
+        }
+
+        answers.push(blank);
       }
 
       continue;
     }
 
-    answers.push({
+    const answer: ApplicationAnswer = {
       fieldId: field.field.fieldId,
       label: field.field.label,
       value: field.value,
       source: field.source,
       flagged: field.flagged,
       required: field.field.required,
-    });
+    };
+
+    if (isFile) {
+      answer.fieldType = "file";
+    }
+
+    answers.push(answer);
   }
 
   return answers;
@@ -433,7 +495,13 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
     outcome: writingFailedRequired ? "needs_you" : "ready",
     needsYouReason: writingFailedRequired ? "missing_answer" : null,
     fields: plan.fields,
-    answers: answersFrom(plan.fields),
+    answers: answersFrom(plan.fields, {
+      letter: documents.some(
+        (document) =>
+          document.kind === "cover_letter" || document.kind === "why_us",
+      ),
+      resume: input.resumeText.trim() !== "",
+    }),
     documents,
     flags,
     score,

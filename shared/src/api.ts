@@ -51,6 +51,8 @@ export const ApplicationAnswerSchema = z.object({
   flagged: z.boolean(),
   /** Whether the form marks the field mandatory; absent means not required. */
   required: z.boolean().optional(),
+  /** `file` for an upload field, so the card asks for a file instead of showing a text box. */
+  fieldType: z.string().min(1).optional(),
 });
 
 export type ApplicationAnswer = z.infer<typeof ApplicationAnswerSchema>;

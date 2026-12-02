@@ -31,14 +31,22 @@ export type ReviewDetail = ApplicationDetail;
  * @returns The answers in the card's shape.
  */
 export function cardAnswers(detail: ReviewDetail): ReviewAnswer[] {
-  return detail.answers.map((answer) => ({
-    fieldId: answer.fieldId,
-    label: answer.label,
-    value: answer.value,
-    source: answer.source,
-    flagged: answer.flagged,
-    required: answer.required ?? true,
-  }));
+  return detail.answers.map((answer) => {
+    const mapped: ReviewAnswer = {
+      fieldId: answer.fieldId,
+      label: answer.label,
+      value: answer.value,
+      source: answer.source,
+      flagged: answer.flagged,
+      required: answer.required ?? true,
+    };
+
+    if (answer.fieldType !== undefined) {
+      mapped.fieldType = answer.fieldType;
+    }
+
+    return mapped;
+  });
 }
 
 /**

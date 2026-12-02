@@ -14,6 +14,7 @@ export const reviewCopy = {
     rest: "Everything else",
     guessFlag: "Guessed",
     emptyRequired: "Required and empty",
+    missingUpload: "Missing upload",
     approve: "Approve",
     approving: "Approving",
     approveBlocked: "Fill every required answer to approve.",
