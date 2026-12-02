@@ -17,6 +17,7 @@ import type { Page } from "playwright-core";
 
 import type { FormRead, FormReadInput, FormReader } from "../prep/form.ts";
 import type { HttpSend } from "../prep/http.ts";
+import { BROWSER_APPLY_URLS, BROWSER_PREPARE } from "./browser-rules.ts";
 import type { PortalFormRead } from "./portal/html-form.ts";
 import type { FormFetcher } from "./portal/questions.ts";
 
@@ -54,7 +55,10 @@ import {
 import { openApplyForm } from "./greenhouse/apply-link.ts";
 import { fetchFormPage, readFormOverHttp } from "./portal/questions.ts";
 import { readPortalFormQuestions } from "./portal/dom-form.ts";
-import { fetchSmartRecruitersForm } from "./smartrecruiters/reader.ts";
+import {
+  fetchSmartRecruitersForm,
+  readSmartRecruitersShadowQuestions,
+} from "./smartrecruiters/reader.ts";
 import { softgardenApplyUrl, softgardenReader } from "./softgarden/reader.ts";
 import { fetchTeamtailorForm } from "./teamtailor/reader.ts";
 import { fetchWorkableForm } from "./workable/reader.ts";
@@ -99,6 +103,10 @@ export interface BrowserFormReader {
 export interface BrowserFormReaderOptions {
   /** The family's one form selector; null leaves that family to its HTTP reader. */
   selectorFor?: (ats: Ats) => string | null;
+  /** The family's form route when it is not the posting URL; overrides the shared rules. */
+  applyUrlFor?: (ats: Ats, url: string) => string | null;
+  /** The family's page action that mounts the form; overrides the shared rules. */
+  prepareFor?: (ats: Ats, page: Page) => Promise<boolean | undefined>;
 }
 
 /**
@@ -134,15 +142,30 @@ export function createBrowserFormReader(
         return { detail: `${ats} needs the posting URL`, kind: "unavailable" };
       }
 
+      const target =
+        options.applyUrlFor?.(ats, url) ??
+        BROWSER_APPLY_URLS.get(ats)?.(url) ??
+        url;
+
       let page: Page;
 
       try {
-        page = await openPage(url);
+        page = await openPage(target);
       } catch {
         return {
           detail: `the ${ats} apply page could not be opened`,
           kind: "unavailable",
         };
+      }
+
+      try {
+        if (options.prepareFor === undefined) {
+          await BROWSER_PREPARE.get(ats)?.(page);
+        } else {
+          await options.prepareFor(ats, page);
+        }
+      } catch {
+        // The form lookup below fails closed when the action did not reveal a form.
       }
 
       // Workday and SuccessFactors own the session-wall check, because their read has to tell a form apart
@@ -172,6 +195,13 @@ export function createBrowserFormReader(
         questions = await readRipplingQuestions(page);
       } else if (ats === "gem") {
         questions = await readGemQuestions(page);
+      } else if (ats === "smartrecruiters") {
+        const shadow = await readSmartRecruitersShadowQuestions(page);
+
+        questions =
+          shadow.length > 0
+            ? shadow
+            : await readPortalFormQuestions(page, selector ?? "");
       } else {
         questions = await readPortalFormQuestions(page, selector ?? "");
       }

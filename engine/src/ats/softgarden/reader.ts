@@ -10,7 +10,7 @@ import { createPortalHtmlReader } from "../portal/reader.ts";
 
 /** The one Softgarden application form; the posting page and any newsletter form are never touched. */
 export const SOFTGARDEN_FORM_SELECTOR =
-  "form#application-form, form.application-form, form[data-testid='application-form'], form#apply-form";
+  "form[action*='applicationForm'], form#application-form, form.application-form, form[data-testid='application-form'], form#apply-form";
 
 /** Softgarden's canonical labels, keyed by the control name it prints. */
 export const SOFTGARDEN_LABELS: ReadonlyMap<string, string> = new Map([
@@ -30,10 +30,14 @@ export const SOFTGARDEN_LABELS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * Turns a Softgarden posting URL into its apply page, keeping the page language.
+ * Turns a Softgarden posting URL into its real apply step.
  *
- * @param url A posting or apply URL.
- * @returns The apply URL, or null when the URL is not a Softgarden posting.
+ * A live posting's apply link goes to `jobdb.softgarden.de` (`applyonline/click?jp=<id>`), which redirects to the
+ * tenant's `apply-choice` page and then, in the browser, to the guest application form. The old
+ * `/<tenant>/job/<id>/apply` route no longer carries a form for a live posting.
+ *
+ * @param url A posting URL.
+ * @returns The apply URL, or null when the URL is not a Softgarden tenant posting.
  */
 export function softgardenApplyUrl(url: string) {
   let parsed: URL;
@@ -44,7 +48,11 @@ export function softgardenApplyUrl(url: string) {
     return null;
   }
 
-  const match = /^\/job\/(?<id>[^/]+)(?:\/apply)?\/?$/u.exec(parsed.pathname);
+  if (!parsed.hostname.endsWith(".softgarden.io")) {
+    return null;
+  }
+
+  const match = /^\/job\/(?<id>[^/?]+)(?:\/[^/]*)*\/?$/u.exec(parsed.pathname);
   const jobId = match?.groups?.["id"];
 
   if (jobId === undefined) {
@@ -52,9 +60,9 @@ export function softgardenApplyUrl(url: string) {
   }
 
   const language = parsed.searchParams.get("l");
-  const query = language === null ? "" : `?l=${encodeURIComponent(language)}`;
+  const suffix = language === null ? "" : `&l=${encodeURIComponent(language)}`;
 
-  return `${parsed.origin}/job/${jobId}/apply${query}`;
+  return `https://jobdb.softgarden.de/jobdb/public/jobposting/applyonline/click?jp=${encodeURIComponent(jobId)}${suffix}`;
 }
 
 /** Softgarden's HTTP form read, keyed by its own path. */

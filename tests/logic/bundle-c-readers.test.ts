@@ -328,15 +328,21 @@ describe("§8 step 2 Softgarden", () => {
     });
   });
 
-  test("keeps the page language when it derives the apply URL", () => {
+  test("follows the live jobdb apply link and keeps the page language", () => {
     expect(
       softgardenApplyUrl("https://sample.softgarden.io/job/SG-1001?l=de"),
-    ).toBe("https://sample.softgarden.io/job/SG-1001/apply?l=de");
+    ).toBe(
+      "https://jobdb.softgarden.de/jobdb/public/jobposting/applyonline/click?jp=SG-1001&l=de",
+    );
     expect(
-      softgardenApplyUrl("https://sample.softgarden.io/job/SG-1001/apply"),
-    ).toBe("https://sample.softgarden.io/job/SG-1001/apply");
+      softgardenApplyUrl(
+        "https://sample.softgarden.io/job/SG-1001/Sample-Role?l=de",
+      ),
+    ).toBe(
+      "https://jobdb.softgarden.de/jobdb/public/jobposting/applyonline/click?jp=SG-1001&l=de",
+    );
     expect(
-      softgardenApplyUrl("https://sample.softgarden.io/job/SG-1001/nested"),
+      softgardenApplyUrl("https://127.0.0.1:3000/softgarden/job/SG-1001"),
     ).toBeNull();
   });
 });

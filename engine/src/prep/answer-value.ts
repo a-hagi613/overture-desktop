@@ -34,15 +34,15 @@ function namePart(label: string, value: string): string | null {
     return null;
   }
 
-  if (!/\b(?:name|surname)\b/u.test(folded)) {
+  if (!/\b(?:name|surname|vorname|nachname)\b/u.test(folded)) {
     return value.trim();
   }
 
-  if (/\b(?:first|given|forename)\b/u.test(folded)) {
+  if (/\b(?:first|given|forename|vorname)\b/u.test(folded)) {
     return parts[0] ?? null;
   }
 
-  if (/\b(?:last|family|surname)\b/u.test(folded)) {
+  if (/\b(?:last|family|surname|nachname)\b/u.test(folded)) {
     return parts.at(-1) ?? null;
   }
 

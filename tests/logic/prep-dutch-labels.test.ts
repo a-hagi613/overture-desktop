@@ -7,7 +7,19 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { formatFactValue } from "@overture/engine/prep/answer-value";
 import { mapQuestionByRules } from "@overture/engine/prep/question-rules";
+import type { FormField } from "@overture/engine/prep/form";
+
+const textField = (label: string): FormField => ({
+  fieldId: "name",
+  fieldName: "firstName",
+  fieldType: "text",
+  label,
+  options: [],
+  position: 0,
+  required: true,
+});
 
 describe("§8.4 Dutch question labels", () => {
   test("maps the common Dutch name and phone labels", () => {
@@ -16,5 +28,24 @@ describe("§8.4 Dutch question labels", () => {
     expect(mapQuestionByRules("Telefoon", "")?.factKey).toBe("phone");
     expect(mapQuestionByRules("E-mailadres", "")?.factKey).toBe("email");
     expect(mapQuestionByRules("Woonplaats", "")?.factKey).toBe("current_city");
+  });
+
+  test("splits a full legal name for German first and last name labels", () => {
+    expect(mapQuestionByRules("Vorname", "")?.factKey).toBe("legal_name");
+    expect(mapQuestionByRules("Nachname", "")?.factKey).toBe("legal_name");
+    expect(
+      formatFactValue({
+        factKey: "legal_name",
+        field: textField("Vorname"),
+        value: "Jordan Avery",
+      }),
+    ).toBe("Jordan");
+    expect(
+      formatFactValue({
+        factKey: "legal_name",
+        field: textField("Nachname"),
+        value: "Jordan Avery",
+      }),
+    ).toBe("Avery");
   });
 });

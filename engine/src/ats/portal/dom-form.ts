@@ -83,7 +83,11 @@ export async function readPortalFormQuestions(
 
       const dom = {
         clean(raw: string) {
-          return raw.replaceAll(/[*✱]/gu, "").replaceAll(/\s+/gu, " ").trim();
+          return raw
+            .replaceAll(/[*✱]/gu, "")
+            .replaceAll(/\s*\(required\)/giu, "")
+            .replaceAll(/\s+/gu, " ")
+            .trim();
         },
       };
 
@@ -184,7 +188,7 @@ export async function readPortalFormQuestions(
         }
 
         const field = element.closest(
-          "[class*='form-field'], [class*='field'], [class*='question']",
+          "[class*='form-field'], [class*='form-group'], [class*='field'], [class*='question']",
         );
 
         const fieldLabel = field?.querySelector(
@@ -208,10 +212,29 @@ export async function readPortalFormQuestions(
         return "";
       };
 
-      const markedRequired = (element: Element) =>
-        element.hasAttribute("required") ||
-        element.getAttribute("aria-required") === "true" ||
-        (boxLabelOf(element)?.required ?? false);
+      const markedRequired = (element: Element) => {
+        if (
+          element.hasAttribute("required") ||
+          element.getAttribute("aria-required") === "true" ||
+          (boxLabelOf(element)?.required ?? false)
+        ) {
+          return true;
+        }
+
+        const id = element.getAttribute("id");
+
+        const ownLabel =
+          id === null || id === ""
+            ? element.closest("label")
+            : root.querySelector(`label[for="${CSS.escape(id)}"]`);
+
+        return (
+          ownLabel !== null &&
+          /(?:^|[\s:])(?:\*|✱)(?:\s|$)|\b(?:required|erforderlich|pflichtfeld)\b|\(required\)/iu.test(
+            ownLabel.textContent,
+          )
+        );
+      };
 
       const groupLabelFor = (element: Element) => {
         const fieldset = element.closest("fieldset");

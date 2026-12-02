@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Application Process</title>
+  </head>
+  <body>
+    <!-- Shape recorded from a live onlyfy application form, with an invented tenant and ids. -->
+    <form class="space-y-6">
+      <section>
+        <h2>Introduce yourself</h2>
+        <div>
+          <label for="_r_1_-form-item">Salutation*</label>
+          <button id="_r_1_-form-item" type="button">Select title...</button>
+        </div>
+        <div>
+          <label for="_r_3_-form-item">First name*</label>
+          <input
+            id="_r_3_-form-item"
+            name="personal_details[first_name]"
+            type="text"
+            required
+          />
+        </div>
+        <div>
+          <label for="_r_4_-form-item">Last name*</label>
+          <input
+            id="_r_4_-form-item"
+            name="personal_details[last_name]"
+            type="text"
+            required
+          />
+        </div>
+        <div>
+          <label for="_r_7_-form-item">E-mail address*</label>
+          <input
+            id="_r_7_-form-item"
+            name="personal_details[email]"
+            type="email"
+            required
+          />
+        </div>
+        <div>
+          <label for="_r_8_-form-item">Phone number*</label>
+          <input
+            id="_r_8_-form-item"
+            name="personal_details[phone]"
+            type="tel"
+            required
+          />
+        </div>
+      </section>
+      <section>
+        <h2>Milestones in your life</h2>
+        <div>
+          <label for="cv-upload">CV*</label>
+          <input id="cv-upload" name="cv[cv]" type="file" required />
+        </div>
+      </section>
+      <button type="submit">Send application</button>
+    </form>
+  </body>
+</html>
