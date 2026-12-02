@@ -171,6 +171,134 @@ describeBrowser("§10.2 Breezy fixture suite", () => {
     expect(board.state.submissions).toBe(0);
   });
 
+  test("fills the live form's named base controls and section questions", async () => {
+    const liveFields: readonly AdapterField[] = [
+      {
+        answer: "Jane",
+        fieldName: "cName",
+        fieldType: "text",
+        label: "Full Name",
+        options: [],
+        required: true,
+      },
+      {
+        answer: "jane.doe@example.test",
+        fieldName: "cEmail",
+        fieldType: "email",
+        label: "Email Address",
+        options: [],
+        required: true,
+      },
+      {
+        answer: "+1 555 0100",
+        fieldName: "cPhoneNumber",
+        fieldType: "phone",
+        label: "Phone Number",
+        options: [],
+        required: false,
+      },
+      {
+        answer: "12 Sample Street",
+        fieldName: "cAddress",
+        fieldType: "text",
+        label: "Address",
+        options: [],
+        required: false,
+      },
+      {
+        answer: "Sampleville, ON",
+        fieldName: "cLocation",
+        fieldType: "select",
+        label: "Which location are you applying for",
+        options: ["Sampleville, ON", "Exampletown, QC"],
+        required: true,
+      },
+      {
+        answer: "Senior sample engineer.",
+        fieldName: "cSummary",
+        fieldType: "textarea",
+        label: "Experience Summary",
+        options: [],
+        required: false,
+      },
+      {
+        answer: "I would like to join the sample team.",
+        fieldName: "cCoverLetter",
+        fieldType: "textarea",
+        label: "Cover Letter",
+        options: [],
+        required: false,
+      },
+      {
+        answer: "Sample language.",
+        fieldName: "section_1723655814799_question_0",
+        fieldType: "text",
+        label: "What is your sample language proficiency?",
+        options: [],
+        required: true,
+      },
+      {
+        answer: "Next sample month",
+        fieldName: "section_1723655814799_question_1",
+        fieldType: "text",
+        label: "What is your desired sample start date?",
+        options: [],
+        required: true,
+      },
+      {
+        answer: "No",
+        fieldName: "section_1723655814799_question_2",
+        fieldType: "radio",
+        label: "Will you require sample sponsorship?",
+        options: ["Yes", "No"],
+        required: true,
+      },
+      {
+        answer: "Remote",
+        fieldName: "section_1723655814799_question_3",
+        fieldType: "select",
+        label: "Which sample arrangement do you prefer?",
+        options: ["On-site", "Remote"],
+        required: true,
+      },
+      {
+        answer: "Job board",
+        fieldName: "section_1723655814799_question_4",
+        fieldType: "text",
+        label: "How did you hear about this sample role?",
+        options: [],
+        required: false,
+      },
+    ];
+
+    const plan: AdapterPlan = {
+      fields: liveFields,
+      resume: {
+        bytes: RESUME_BYTES,
+        fieldName: "cResume",
+        filename: "jane-doe-resume.pdf",
+      },
+      url: `${board.url}/p/105-sample-live-analyst/apply`,
+    };
+
+    const page = await driver.open(plan.url);
+    const filled = await breezyAdapter.fill(page, plan);
+
+    expect(filled.formFound).toBe(true);
+    expect(filled.failures).toEqual([]);
+    expect(filled.filled).toBe(13);
+
+    const verified = await breezyAdapter.verify(page, plan);
+
+    expect(verified.problems).toEqual([]);
+    expect(verified.outcome).toBe("ok");
+    expect(await page.locator("select[name='cLocation']").inputValue()).toBe(
+      "0",
+    );
+    expect(await page.locator("#sample-sponsor-no").isChecked()).toBe(true);
+    expect(board.state.submissions).toBe(0);
+  });
+
   test("opens the posting's /apply URL when the plan carries the posting", async () => {
     const page = await driver.open(`${board.url}/p/101-sample-feature-analyst`);
 

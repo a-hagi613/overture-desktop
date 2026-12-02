@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="application">
+      <form class="single_submit formtastic app" id="new_app" method="post" action="/jobs/sample-live/apps" enctype="multipart/form-data">
+        <fieldset>
+          <div class="form-group">
+            <label for="app_applicant_attributes_firstname">First Name<span aria-hidden="true">*</span></label>
+            <input id="app_applicant_attributes_firstname" name="app[applicant_attributes][firstname]" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="app_applicant_attributes_lastname">Last Name<span aria-hidden="true">*</span></label>
+            <input id="app_applicant_attributes_lastname" name="app[applicant_attributes][lastname]" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="app_applicant_attributes_email">Email<span aria-hidden="true">*</span></label>
+            <input id="app_applicant_attributes_email" name="app[applicant_attributes][email]" type="email" required />
+          </div>
+          <div class="form-group">
+            <label for="app_applicant_attributes_phone">Phone<span aria-hidden="true">*</span></label>
+            <input id="app_applicant_attributes_phone" name="app[applicant_attributes][phone]" type="tel" required />
+          </div>
+          <div class="form-group">
+            <label for="app_applicant_attributes_address">Address</label>
+            <input id="app_applicant_attributes_address" name="app[applicant_attributes][address]" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="app_applicant_attributes_city">City</label>
+            <input id="app_applicant_attributes_city" name="app[applicant_attributes][city]" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="app_has_attachments_attributes_0_attachment">Resume<span aria-hidden="true">*</span></label>
+            <input id="app_has_attachments_attributes_0_attachment" name="app[has_attachments_attributes][0][attachment]" type="file" required />
+          </div>
+          <div class="form-group">
+            <label for="app_has_attachments_attributes_0_name">Resume name</label>
+            <input id="app_has_attachments_attributes_0_name" name="app[has_attachments_attributes][0][name]" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="app_answer_sets_attributes_0_answer_id">Are you legally authorized to work in the sample country?<span aria-hidden="true">*</span></label>
+            <select id="app_answer_sets_attributes_0_answer_id" name="app[answer_sets_attributes][0][answer_id]" required>
+              <option value=""></option>
+              <option value="11">Yes</option>
+              <option value="12">I will require sponsorship</option>
+              <option value="13">No</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="app_answer_sets_attributes_1_answer_text">Please describe your sample experience.<span aria-hidden="true">*</span></label>
+            <textarea id="app_answer_sets_attributes_1_answer_text" name="app[answer_sets_attributes][1][answer_text]" required></textarea>
+          </div>
+        </fieldset>
+        <button type="submit">Submit Application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

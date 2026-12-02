@@ -44,6 +44,18 @@ function select(label: string, options: readonly string[]): FormField {
   };
 }
 
+function numberField(label: string): FormField {
+  return {
+    fieldId: "q_pay",
+    fieldName: "q_pay",
+    fieldType: "number",
+    label,
+    options: [],
+    position: 0,
+    required: true,
+  };
+}
+
 describe("§2.2: an option may not say more than the fact", () => {
   test("a general work-authorisation fact never selects a specific legal status", () => {
     expect(
@@ -93,5 +105,23 @@ describe("§2.2: an option may not say more than the fact", () => {
     });
 
     expect(value).toBeNull();
+  });
+
+  test("a number field takes the number out of a formatted salary fact", () => {
+    expect(
+      formatFactValue({
+        factKey: "salary_expectation",
+        field: numberField("Desired Compensation:"),
+        value: "CAD 120,000 per year",
+      }),
+    ).toBe("120000");
+
+    expect(
+      formatFactValue({
+        factKey: "salary_expectation",
+        field: numberField("Desired Compensation:"),
+        value: "Open to discussion",
+      }),
+    ).toBeNull();
   });
 });

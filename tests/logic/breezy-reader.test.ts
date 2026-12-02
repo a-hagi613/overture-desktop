@@ -82,6 +82,83 @@ describe("§8 step 2 Breezy portal-data reader", () => {
     ]);
   });
 
+  test("reads the live React form's base controls and section question names", async () => {
+    const page = await fixtureFetcher("breezy")(
+      "http://127.0.0.1/p/105-sample-live-analyst/apply",
+    );
+
+    const read = readBreezyFormHtml(page.body);
+
+    expect(read?.questions.slice(0, 8)).toEqual([
+      {
+        fieldName: "cName",
+        fieldType: "text",
+        label: "Full Name",
+        options: [],
+        required: true,
+      },
+      {
+        fieldName: "cEmail",
+        fieldType: "email",
+        label: "Email Address",
+        options: [],
+        required: true,
+      },
+      {
+        fieldName: "cPhoneNumber",
+        fieldType: "phone",
+        label: "Phone Number",
+        options: [],
+        required: false,
+      },
+      {
+        fieldName: "cAddress",
+        fieldType: "text",
+        label: "Address",
+        options: [],
+        required: false,
+      },
+      {
+        fieldName: "cLocation",
+        fieldType: "select",
+        label: "Which location are you applying for",
+        options: ["Sampleville, ON", "Exampletown, QC"],
+        required: true,
+      },
+      {
+        fieldName: "cSummary",
+        fieldType: "textarea",
+        label: "Experience Summary",
+        options: [],
+        required: false,
+      },
+      {
+        fieldName: "cCoverLetter",
+        fieldType: "textarea",
+        label: "Cover Letter",
+        options: [],
+        required: false,
+      },
+      {
+        fieldName: "cResume",
+        fieldType: "file",
+        label: "Resume",
+        options: [],
+        required: true,
+      },
+    ]);
+
+    expect(
+      read?.questions.slice(8).map((question) => question.fieldName),
+    ).toEqual([
+      "section_1723655814799_question_0",
+      "section_1723655814799_question_1",
+      "section_1723655814799_question_2",
+      "section_1723655814799_question_3",
+      "section_1723655814799_question_4",
+    ]);
+  });
+
   test("returns null when the page has no readable payload, so prep falls back", () => {
     expect(
       readBreezyFormHtml("<html><body>not a Breezy page</body></html>"),

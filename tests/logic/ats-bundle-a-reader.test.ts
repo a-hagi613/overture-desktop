@@ -320,7 +320,7 @@ describe("§7.3 Recruitee HTTP reader", () => {
     expect(recruiteeApplyUrl("https://sample.example.com/jobs/1")).toBeNull();
   });
 
-  test("fetches the /c/new page", async () => {
+  test("reads the posting page first, then falls back to /c/new", async () => {
     const requested: string[] = [];
     const body = fixture("recruitee", "standard.html");
 
@@ -333,8 +333,29 @@ describe("§7.3 Recruitee HTTP reader", () => {
       },
     );
 
-    expect(requested).toEqual(["https://sample.recruitee.com/o/6001/c/new"]);
+    expect(requested).toEqual(["https://sample.recruitee.com/o/6001"]);
     expect(read?.questions.length).toBeGreaterThan(3);
+
+    const fallback: string[] = [];
+
+    const old = await fetchRecruiteeForm(
+      "https://sample.recruitee.com/o/6001",
+      async (url) => {
+        fallback.push(url);
+
+        return await Promise.resolve({
+          body: url.endsWith("/c/new") ? body : "<html><body></body></html>",
+          status: 200,
+          url,
+        });
+      },
+    );
+
+    expect(fallback).toEqual([
+      "https://sample.recruitee.com/o/6001",
+      "https://sample.recruitee.com/o/6001/c/new",
+    ]);
+    expect(old?.questions.length).toBeGreaterThan(3);
   });
 });
 

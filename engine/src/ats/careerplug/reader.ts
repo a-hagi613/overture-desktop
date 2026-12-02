@@ -11,7 +11,7 @@ import { createPortalHtmlReader } from "../portal/reader.ts";
 
 /** The one CareerPlug application form. */
 export const CAREERPLUG_FORM_SELECTOR =
-  "form#new_application, form[data-testid='application-form']";
+  "form#new_application, form#new_app, form[data-testid='application-form']";
 
 /** CareerPlug's HTTP form read, keyed by its own path. */
 export const careerplugReader = createPortalHtmlReader({ path: "careerplug" });

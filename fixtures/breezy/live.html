@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="position">
+      <form class="ng-pristine ng-invalid ng-invalid-required" method="post" action="/p/105-sample-live-analyst/apply">
+        <div class="section">
+          <input id="resume_required" type="hidden" value="required" />
+          <input id="main-attachment" name="cResume" type="file" required />
+          <h3><span>Full Name</span><span class="required" title="Required">*</span></h3>
+          <input name="cName" type="text" placeholder="Full Name" required />
+          <h3><span>Email Address</span><span class="required" title="Required">*</span></h3>
+          <input name="cEmail" type="email" placeholder="Email Address" required />
+          <h3><span>Phone Number</span></h3>
+          <input name="cPhoneNumber" type="text" placeholder="Phone Number" />
+          <h3><span>Address</span></h3>
+          <input id="fullAddress" name="cAddress" type="text" />
+          <div class="preferred-location">
+            <h3><span>Which location are you applying for</span><span class="required" title="Required">*</span></h3>
+            <select name="cLocation" required>
+              <option value="?"></option>
+              <option value="0">Sampleville, ON</option>
+              <option value="1">Exampletown, QC</option>
+            </select>
+          </div>
+        </div>
+        <div class="section">
+          <h3><span>Experience Summary</span></h3>
+          <textarea name="cSummary"></textarea>
+          <h3><span>Cover Letter</span></h3>
+          <textarea name="cCoverLetter"></textarea>
+        </div>
+        <div class="questionnaire-section" data-section="1723655814799">
+          <ul>
+            <li class="question">
+              <h3><span>What is your sample language proficiency?</span><span class="required" title="Required">*</span></h3>
+              <input name="section_1723655814799_question_0" type="text" required />
+            </li>
+            <li class="question">
+              <h3><span>What is your desired sample start date?</span><span class="required" title="Required">*</span></h3>
+              <input name="section_1723655814799_question_1" type="text" required />
+            </li>
+            <li class="question">
+              <h3><span>Will you require sample sponsorship?</span><span class="required" title="Required">*</span></h3>
+              <ul class="options">
+                <li class="option"><input id="sample-sponsor-yes" name="section_1723655814799_question_2" type="radio" value="Yes" required /><label for="sample-sponsor-yes"><span>Yes</span></label></li>
+                <li class="option"><input id="sample-sponsor-no" name="section_1723655814799_question_2" type="radio" value="No" /><label for="sample-sponsor-no"><span>No</span></label></li>
+              </ul>
+            </li>
+            <li class="question">
+              <h3><span>Which sample arrangement do you prefer?</span><span class="required" title="Required">*</span></h3>
+              <select name="section_1723655814799_question_3" required>
+                <option value=""></option>
+                <option value="On-site">On-site</option>
+                <option value="Remote">Remote</option>
+              </select>
+            </li>
+            <li class="question">
+              <h3><span>How did you hear about this sample role?</span></h3>
+              <input name="section_1723655814799_question_4" type="text" />
+            </li>
+          </ul>
+        </div>
+        <input id="eeoc" type="hidden" value="true" />
+        <input id="form_token" type="hidden" value="sample-form-token" />
+        <button type="submit">Submit Application</button>
+      </form>
+    </main>
+    <script id="portal-data" type="application/json">
+      {
+        "data": {
+          "application_form": {
+            "name": "required",
+            "email_address": "required",
+            "phone_number": "optional",
+            "address": "optional",
+            "preferred_location": "required",
+            "summary": "optional",
+            "cover_letter": "optional",
+            "resume": "required"
+          },
+          "position": {
+            "locations": [
+              { "name": "Sampleville, ON" },
+              { "name": "Exampletown, QC" }
+            ]
+          },
+          "questions": [
+            {
+              "_id": 1723655814799,
+              "questions": [
+                {
+                  "_id": "a5116db68049",
+                  "text": "What is your sample language proficiency?",
+                  "type": { "id": "text", "name": "Text" },
+                  "required": true
+                },
+                {
+                  "_id": "881b1b28c57d",
+                  "text": "What is your desired sample start date?",
+                  "type": { "id": "text", "name": "Text" },
+                  "required": true
+                },
+                {
+                  "_id": "8dfa168bcce7",
+                  "text": "Will you require sample sponsorship?",
+                  "options": [{ "text": "Yes" }, { "text": "No" }],
+                  "type": { "id": "multiplechoice", "name": "Multiple Choice" },
+                  "required": true
+                },
+                {
+                  "_id": "7a62c2edef09",
+                  "text": "Which sample arrangement do you prefer?",
+                  "options": [{ "text": "On-site" }, { "text": "Remote" }],
+                  "type": { "id": "dropdown", "name": "Dropdown List" },
+                  "required": true
+                },
+                {
+                  "_id": "84d73a586d17",
+                  "text": "How did you hear about this sample role?",
+                  "type": { "id": "text", "name": "Text" },
+                  "required": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    </script>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
