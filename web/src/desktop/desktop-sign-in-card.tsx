@@ -54,20 +54,23 @@ export function DesktopSignInCard({
       </div>
       <div className="flex flex-col gap-3">
         <Button
-          ariaBusy={busy}
+          ariaBusy={pending}
           className="w-full"
-          disabled={busy}
+          disabled={pending}
           onClick={onGoogle}
           variant="secondary"
         >
           <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-pdf ring-1 ring-border">
-            {waiting ? <BusyIndicator /> : <GoogleMark />}
+            {busy ? <BusyIndicator /> : <GoogleMark />}
           </span>
-          {waiting ? desktopSignInCopy.waiting : copy.signIn.google}
+          {copy.signIn.google}
         </Button>
         {waiting ? (
           <output className="text-center text-sm leading-relaxed text-muted-foreground">
-            {desktopSignInCopy.browser}
+            <span className="block font-semibold text-foreground">
+              {desktopSignInCopy.waiting}
+            </span>
+            <span className="block">{desktopSignInCopy.browser}</span>
           </output>
         ) : null}
         {error === null ? null : (

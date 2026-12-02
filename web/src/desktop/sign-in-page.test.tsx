@@ -56,7 +56,7 @@ describe("desktop sign-in (§11.1)", () => {
     expect(html).not.toContain('type="email"');
   });
 
-  test("waiting for the browser says what to do instead of looking stuck", () => {
+  test("waiting for the browser says what to do and still allows a retry", () => {
     const html = renderToStaticMarkup(
       <DesktopSignInCard
         error={null}
@@ -68,7 +68,8 @@ describe("desktop sign-in (§11.1)", () => {
 
     expect(html).toContain(desktopSignInCopy.waiting);
     expect(html).toContain(desktopSignInCopy.browser);
-    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain(copy.signIn.google);
+    expect(html).not.toContain('disabled=""');
   });
 
   test("a refused start shows the adapter's own explanation", () => {
