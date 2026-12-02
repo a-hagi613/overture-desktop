@@ -133,6 +133,43 @@ async function handleRequest(
     return;
   }
 
+  if (path === "/apply/account-done") {
+    state.formLoads += 1;
+    html(response, readFixture("account-done.html"));
+
+    return;
+  }
+
+  if (path === "/apply/account-verify") {
+    html(response, readFixture("account-verify.html"));
+
+    return;
+  }
+
+  if (path === "/apply/verify-code") {
+    html(response, readFixture("verify-code.html"));
+
+    return;
+  }
+
+  if (path === "/apply/account-exists") {
+    html(response, readFixture("account-exists.html"));
+
+    return;
+  }
+
+  if (path === "/apply/account-locked") {
+    html(response, readFixture("account-locked.html"));
+
+    return;
+  }
+
+  if (path === "/apply/sign-in") {
+    html(response, readFixture("sign-in.html"));
+
+    return;
+  }
+
   if (path === "/apply/confirmation") {
     state.confirmationLoads += 1;
     html(response, readFixture("confirmation.html"));

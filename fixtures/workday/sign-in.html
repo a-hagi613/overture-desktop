@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sign In — Sample Company</title>
+  </head>
+  <body class="wd-apply">
+    <main id="mainContent">
+      <div data-automation-id="signInPage" id="signInPage">
+        <h1 data-automation-id="pageHeader">Sign In</h1>
+        <div class="css-form">
+          <div class="css-row">
+            <label for="email">Email Address</label>
+            <input
+              id="email"
+              name="email"
+              data-automation-id="email"
+              type="email"
+              autocomplete="email"
+            />
+          </div>
+          <div class="css-row">
+            <label for="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              data-automation-id="password"
+              type="password"
+              autocomplete="current-password"
+            />
+          </div>
+        </div>
+        <button type="button" data-automation-id="signInSubmitButton">
+          Sign In
+        </button>
+      </div>
+    </main>
+    <script>
+      document
+        .querySelector('[data-automation-id="signInSubmitButton"]')
+        .addEventListener("click", () => {
+          document.querySelector("#mainContent").innerHTML =
+            '<div data-automation-id="applyFlowPage" id="applyFlowPage">' +
+            '<h1 data-automation-id="pageHeader">My Information</h1>' +
+            '<div class="css-form"><div class="css-row">' +
+            '<label for="legalNameSection_firstName">Given Name</label>' +
+            '<input id="legalNameSection_firstName" name="legalNameSection_firstName" ' +
+            'data-automation-id="legalNameSection_firstName" type="text" required />' +
+            "</div></div></div>";
+        });
+    </script>
+  </body>
+</html>

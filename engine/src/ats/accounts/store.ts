@@ -61,6 +61,22 @@ export interface AtsAccountStore {
     email: string;
     password: string;
   }) => AtsAccount;
+  /**
+   * Atomically claims one tenant with a freshly sealed password.
+   *
+   * The `(ats, tenant)` unique index is the creation claim (`docs/design/workday-sf-accounts.md` §4.2): the first
+   * insert wins and every later one loses, so two requests can never start two creations. Unlike `put`, a lost
+   * claim never replaces the existing row's password.
+   *
+   * @param input The family, tenant, user's email and generated password.
+   * @returns The claimed account without its password, or null when the tenant is already claimed.
+   */
+  claim: (input: {
+    ats: AccountFamily;
+    tenant: string;
+    email: string;
+    password: string;
+  }) => AtsAccount | null;
   /** The account for one tenant, without the password. */
   get: (ats: AccountFamily, tenant: string) => AtsAccount | null;
   /** Every stored account, without passwords, newest first. */
@@ -108,6 +124,26 @@ export function createAtsAccountStore(dependencies: {
   const { database, vault, clock } = dependencies;
 
   return {
+    claim: (input) => {
+      const id = accountRowId(input.ats, input.tenant);
+
+      const [row] = database.db
+        .insert(atsAccounts)
+        .values({
+          ats: input.ats,
+          createdAt: clock.now().toISOString(),
+          email: vault.seal(TABLE, id, input.email),
+          id,
+          lastLoginAt: null,
+          password: vault.seal(TABLE, id, input.password),
+          tenant: input.tenant,
+        })
+        .onConflictDoNothing()
+        .returning()
+        .all();
+
+      return row === undefined ? null : toAccount(row, vault);
+    },
     get: (ats, tenant) => {
       const row = database.db
         .select()

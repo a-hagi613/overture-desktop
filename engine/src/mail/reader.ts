@@ -13,6 +13,7 @@
 import { ImapAuthError } from "./imap/protocol.ts";
 import type { ImapSession } from "./imap/protocol.ts";
 import { extractVerificationCode, isAtsSender } from "./codes.ts";
+import type { VerificationCode } from "./codes.ts";
 import { parseMessage } from "./message.ts";
 
 /** Where to connect and as whom. The app password is the one secret here; it is never logged. */
@@ -36,6 +37,11 @@ export const CODE_SCAN_LIMIT = 10;
 export interface VerificationCodeReader {
   /** The code or verification link sent since `since`, or null when none arrived in time. */
   read: (since: Date) => Promise<string | null>;
+  /**
+   * The same wait, keeping whether the message carried a code or a link so the account flow can follow only an
+   * allowlisted link (`docs/design/workday-sf-accounts.md` §6).
+   */
+  readVerification: (since: Date) => Promise<VerificationCode | null>;
 }
 
 /**
@@ -52,7 +58,7 @@ async function pollOnce(
   connect: (credentials: MailboxCredentials) => Promise<ImapSession>,
   since: Date,
   limit: number,
-): Promise<string | null> {
+): Promise<VerificationCode | null> {
   const session = await connect(credentials);
 
   try {
@@ -68,7 +74,7 @@ async function pollOnce(
      * @param index The position in the newest-first UID list.
      * @returns The code or link, or null when the list holds none.
      */
-    const scan = async (index: number): Promise<string | null> => {
+    const scan = async (index: number): Promise<VerificationCode | null> => {
       const uid = uids[index];
 
       if (uid === undefined) {
@@ -83,7 +89,7 @@ async function pollOnce(
         );
 
         if (found !== null) {
-          return found.value;
+          return found;
         }
       }
 
@@ -127,46 +133,46 @@ export function createVerificationCodeReader(dependencies: {
   const waitMs = dependencies.waitMs ?? CODE_WAIT_MS;
   const limit = dependencies.scanLimit ?? CODE_SCAN_LIMIT;
 
-  return {
-    read: async (since) => {
-      const credentials = dependencies.credentials();
+  const readVerification = async (
+    since: Date,
+  ): Promise<VerificationCode | null> => {
+    const credentials = dependencies.credentials();
 
-      if (credentials === null) {
+    if (credentials === null) {
+      return null;
+    }
+
+    const startedAt = now();
+
+    const attempt = async (): Promise<VerificationCode | null> => {
+      let found: VerificationCode | null = null;
+
+      try {
+        found = await pollOnce(credentials, dependencies.connect, since, limit);
+      } catch (error) {
+        if (error instanceof ImapAuthError) {
+          throw error;
+        }
+      }
+
+      if (found !== null) {
+        return found;
+      }
+
+      if (now() - startedAt + pollMs > waitMs) {
         return null;
       }
 
-      const startedAt = now();
-
-      const attempt = async (): Promise<string | null> => {
-        let found: string | null = null;
-
-        try {
-          found = await pollOnce(
-            credentials,
-            dependencies.connect,
-            since,
-            limit,
-          );
-        } catch (error) {
-          if (error instanceof ImapAuthError) {
-            throw error;
-          }
-        }
-
-        if (found !== null) {
-          return found;
-        }
-
-        if (now() - startedAt + pollMs > waitMs) {
-          return null;
-        }
-
-        await sleep(pollMs);
-
-        return await attempt();
-      };
+      await sleep(pollMs);
 
       return await attempt();
-    },
+    };
+
+    return await attempt();
+  };
+
+  return {
+    read: async (since) => (await readVerification(since))?.value ?? null,
+    readVerification,
   };
 }

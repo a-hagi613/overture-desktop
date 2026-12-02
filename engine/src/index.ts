@@ -20,6 +20,13 @@ import { createStore } from "./core/store.ts";
 import { createMailAccountStore } from "./mail/account.ts";
 import { testMailboxConnection } from "./mail/connection-test.ts";
 import { createMailService, openMailboxSession } from "./mail/service.ts";
+import { createAtsAccountStore } from "./ats/accounts/store.ts";
+import { createTenantAccountService } from "./ats/accounts/service.ts";
+import {
+  createPlaywrightAccountBrowser,
+  createAccountPage,
+} from "./ats/accounts/browser.ts";
+import { readFacts } from "./api/onboarding.ts";
 import { createEngineSourceService } from "./sources/engine-source-service.ts";
 import { createFreehireJobSource } from "./sources/freehire-client.ts";
 import { createCityLookup } from "./sources/place-catalog.ts";
@@ -134,6 +141,8 @@ async function startFromStdin(): Promise<void> {
   const store = createStore({ database, vault, clock, timeZone });
 
   const mailAccount = createMailAccountStore({ database, vault });
+  const mailService = createMailService({ account: mailAccount });
+  const accountStore = createAtsAccountStore({ clock, database, vault });
 
   const closableStates = new Set(
     APPLICATION_STATES.slice(0, APPLICATION_STATES.indexOf("submitting")),
@@ -295,6 +304,32 @@ async function startFromStdin(): Promise<void> {
             ? adapter.formSelector
             : null;
         },
+        // Prep may sign in with a stored tenant account and read the form; it never creates one (§12.1).
+        signIn: async ({ ats, page, tenant }) => {
+          if (ats !== "workday" && ats !== "successfactors") {
+            return false;
+          }
+
+          const account = accountStore.get(ats, tenant);
+          const password = accountStore.passwordFor(ats, tenant);
+
+          if (account === null || password === null) {
+            return false;
+          }
+
+          const outcome = await createAccountPage(page, ats).signIn({
+            email: account.email,
+            password,
+          });
+
+          if (outcome !== "created") {
+            return false;
+          }
+
+          accountStore.markLogin(ats, tenant);
+
+          return true;
+        },
       }),
     }),
     send: async (url, init) => await fetch(url, init),
@@ -332,6 +367,82 @@ async function startFromStdin(): Promise<void> {
   // §6: recovery must release a quota claim whose submit was never clicked before it requeues anything.
   await submit.recover();
 
+  const sources = createEngineSourceService(search, {
+    clock,
+    // §17: a poll that Health does not hear about leaves the screen saying "never polled".
+    onPoll: (result, at) => {
+      health.recordPoll(result, at);
+    },
+  });
+
+  // §4.2–§8, #158: the consent gate and the Workday/SuccessFactors account flow. Nothing here runs without a
+  // stored consent for one job, so the UI slice is the only caller. The account action is desktop-only.
+  const accountService = createTenantAccountService({
+    browser: createPlaywrightAccountBrowser(
+      async (url) => await driver.open(url),
+    ),
+    clock,
+    database,
+    email: () => {
+      const { email } = readFacts({ database, vault });
+
+      return email !== undefined && email.trim() !== "" ? email : null;
+    },
+    mail: {
+      wait: async (since) =>
+        mailService.readVerification === undefined
+          ? null
+          : await mailService.readVerification(since),
+    },
+    person: {
+      liveView: async ({ applicationId, waitMs }) => {
+        await live.begin(applicationId, driver);
+
+        const deadline = Date.now() + waitMs;
+
+        /**
+         * Waits until the person takes the wheel and hands it back, or the deadline passes.
+         *
+         * @param until The instant to stop waiting.
+         * @param taken Whether a take-over has already been seen.
+         * @returns True when the person took over and handed back.
+         */
+        const waitForHandBack = async (
+          until: number,
+          taken: boolean,
+        ): Promise<boolean> => {
+          if (Date.now() >= until) {
+            return false;
+          }
+
+          if (live.takenOver()) {
+            return await waitForHandBack(until, true);
+          }
+
+          if (taken) {
+            return true;
+          }
+
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 1000);
+          });
+
+          return await waitForHandBack(until, taken);
+        };
+
+        try {
+          return await waitForHandBack(deadline, false);
+        } finally {
+          await live.end("done");
+        }
+      },
+      // The UI slice supplies the paste box; until then the honest fallback is code_not_found with Live view.
+      requestCode: async () => await Promise.resolve(null),
+    },
+    recheck: async (jobId) => await sources.recheck(jobId),
+    store: accountStore,
+  });
+
   const scheduler = createScheduler({
     prune: () => {
       try {
@@ -353,15 +464,9 @@ async function startFromStdin(): Promise<void> {
       }
     },
     services: createServices({
-      mail: createMailService({ account: mailAccount }),
+      mail: mailService,
       prep,
-      sources: createEngineSourceService(search, {
-        clock,
-        // §17: a poll that Health does not hear about leaves the screen saying "never polled".
-        onPoll: (result, at) => {
-          health.recordPoll(result, at);
-        },
-      }),
+      sources,
       submit,
     }),
     clock,
@@ -381,6 +486,7 @@ async function startFromStdin(): Promise<void> {
   });
 
   const server = startEngineServer({
+    accounts: accountService,
     auth,
     pairing,
     database,

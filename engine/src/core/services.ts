@@ -52,6 +52,15 @@ export interface SubmitService {
 /** Verification-code reading from the user's mailbox (package P13). */
 export interface MailService {
   readCode: (since: Date) => Promise<string | null>;
+  /**
+   * The same wait, keeping whether the message carried a code or a link, so the Workday/SuccessFactors account
+   * flow can follow only an allowlisted link (`docs/design/workday-sf-accounts.md` §6).
+   */
+  readVerification?:
+    | ((
+        since: Date,
+      ) => Promise<{ kind: "code" | "link"; value: string } | null>)
+    | undefined;
 }
 
 /** Whether the apply browser is running and usable (`§4.1`). */

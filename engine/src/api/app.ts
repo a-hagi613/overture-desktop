@@ -12,6 +12,8 @@ import { z } from "zod";
 
 import {
   AnswersPatchRequestSchema,
+  AccountCreateRequestSchema,
+  AccountCreateResponseSchema,
   MailAccountTestResultSchema,
   MailAccountUpdateSchema,
   MailAccountViewSchema,
@@ -48,7 +50,11 @@ import {
   SettingsSchema,
   TodaySummarySchema,
 } from "@overture/shared/api";
-import type { Place, SearchProfile } from "@overture/shared/api";
+import type {
+  ApplicationDetail,
+  Place,
+  SearchProfile,
+} from "@overture/shared/api";
 import {
   BillingCheckoutRequestSchema,
   BillingResponseSchema,
@@ -75,6 +81,9 @@ import type { Clock } from "../core/clock.ts";
 import type { EngineStore } from "../core/store.ts";
 import type { EngineDatabase } from "../db/open.ts";
 import type { Vault } from "../db/crypto.ts";
+import { AccountGateError } from "../ats/accounts/consent.ts";
+import { AccountFlowError } from "../ats/accounts/flow.ts";
+import type { TenantAccountService } from "../ats/accounts/service.ts";
 import { buildDiagnosticsBundle } from "../obs/diagnostics.ts";
 import type { DiagnosticsDependencies } from "../obs/diagnostics.ts";
 import type { HealthService } from "../obs/health.ts";
@@ -166,6 +175,8 @@ export interface EngineApiDependencies {
   pairing?: PairingController;
   /** The user's mailbox (`§12`); omitted in a unit test that does not exercise it. */
   mail?: MailApiDependencies | undefined;
+  /** Workday/SuccessFactors account creation (`§4.3`); omitted in a build without the flow. */
+  accounts?: TenantAccountService | undefined;
 }
 
 /** What the mailbox routes read, save and check (`§12`). */
@@ -235,6 +246,84 @@ function matchesQueryOf(params: URLSearchParams): MatchesQueryInput {
   }
 
   return query;
+}
+
+/**
+ * Adds the additive account block to a detail the UI reads.
+ *
+ * The application service knows nothing about accounts, so the route asks the account service for the job's
+ * state; a build without the flow (a unit test) leaves the field absent.
+ *
+ * @param dependencies The API dependencies.
+ * @param detail The application detail.
+ * @returns The detail with `account` when the flow is wired.
+ */
+function withAccount(
+  dependencies: EngineApiDependencies,
+  detail: ApplicationDetail,
+): ApplicationDetail {
+  if (dependencies.accounts === undefined) {
+    return detail;
+  }
+
+  return { ...detail, account: dependencies.accounts.view(detail.id) };
+}
+
+/**
+ * Turns a typed account refusal into its status and code, and adds `Retry-After` for a rate limit.
+ *
+ * @param context The request.
+ * @param error The thrown refusal.
+ * @returns The response, or rethrows an unknown error.
+ */
+function accountRefusal(
+  context: Context,
+  error: AccountFlowError | AccountGateError,
+) {
+  if (error instanceof AccountGateError) {
+    return context.json(errorBody(error.code, error.code), 422);
+  }
+
+  if (error.retryAfterMs !== undefined) {
+    context.header(
+      "Retry-After",
+      String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))),
+    );
+  }
+
+  let status: 409 | 422 | 429 = 422;
+
+  if (error.code === "account_rate_limited") {
+    status = 429;
+  } else if (
+    error.code === "account_not_discovered" ||
+    error.code === "account_exists" ||
+    error.code === "account_in_flight"
+  ) {
+    status = 409;
+  }
+
+  return context.json(errorBody(error.code, error.code), status);
+}
+
+/**
+ * Lets one background account run finish and records a value-free failure.
+ *
+ * @param run The run the route started.
+ * @param logger The logger that records the failure name.
+ */
+async function reportAccountFailure(
+  run: Promise<unknown>,
+  logger: Logger,
+): Promise<void> {
+  try {
+    await run;
+  } catch (error) {
+    // A page URL can carry a verification token, so only the error's name is recorded, never its message.
+    logger.error("account.flow_failed", {
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
 }
 
 async function readJsonBody(
@@ -684,10 +773,62 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
   app.get("/api/v1/applications/:id", (context) =>
     context.json(
       ApplicationDetailSchema.parse(
-        dependencies.applications.detail(context.req.param("id")),
+        withAccount(
+          dependencies,
+          dependencies.applications.detail(context.req.param("id")),
+        ),
       ),
     ),
   );
+
+  app.post("/api/v1/applications/:id/account", async (context) => {
+    if (dependencies.accounts === undefined) {
+      return context.json(
+        errorBody(
+          "account_unavailable",
+          "this build does not wire the account flow",
+        ),
+        503,
+      );
+    }
+
+    const parsed = AccountCreateRequestSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(context, "consent must be create-account");
+    }
+
+    if (parsed.data.acceptTerms !== true) {
+      return context.json(
+        errorBody("terms_not_accepted", "terms_not_accepted"),
+        422,
+      );
+    }
+
+    try {
+      const { run } = dependencies.accounts.request(context.req.param("id"), {
+        termsUrl: parsed.data.termsUrl,
+      });
+
+      void reportAccountFailure(run, dependencies.logger);
+
+      return context.json(
+        AccountCreateResponseSchema.parse({ state: "creating" }),
+        202,
+      );
+    } catch (error) {
+      if (
+        error instanceof AccountFlowError ||
+        error instanceof AccountGateError
+      ) {
+        return accountRefusal(context, error);
+      }
+
+      throw error;
+    }
+  });
 
   app.post("/api/v1/applications/:id/approve", async (context) => {
     const parsed = ApproveRequestSchema.safeParse(await readJsonBody(context));
@@ -698,9 +839,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
 
     return context.json(
       ApplicationDetailSchema.parse(
-        dependencies.applications.approve(
-          context.req.param("id"),
-          parsed.data.answersHash,
+        withAccount(
+          dependencies,
+          dependencies.applications.approve(
+            context.req.param("id"),
+            parsed.data.answersHash,
+          ),
         ),
       ),
     );
@@ -716,9 +860,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
 
     return context.json(
       ApplicationDetailSchema.parse(
-        dependencies.applications.reject(
-          context.req.param("id"),
-          parsed.data.reason,
+        withAccount(
+          dependencies,
+          dependencies.applications.reject(
+            context.req.param("id"),
+            parsed.data.reason,
+          ),
         ),
       ),
     );
@@ -735,9 +882,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
 
     return context.json(
       ApplicationDetailSchema.parse(
-        dependencies.applications.patchAnswers(
-          context.req.param("id"),
-          parsed.data.answers,
+        withAccount(
+          dependencies,
+          dependencies.applications.patchAnswers(
+            context.req.param("id"),
+            parsed.data.answers,
+          ),
         ),
       ),
     );
@@ -757,9 +907,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
 
     return context.json(
       ApplicationDetailSchema.parse(
-        dependencies.applications.resolveNeedsYou(
-          context.req.param("id"),
-          parsed.data.resolution,
+        withAccount(
+          dependencies,
+          dependencies.applications.resolveNeedsYou(
+            context.req.param("id"),
+            parsed.data.resolution,
+          ),
         ),
       ),
     );
