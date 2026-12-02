@@ -14,9 +14,9 @@ import { z } from "zod";
 const ConfirmBodySchema = z.object({ code: z.string().optional() });
 
 /**
- * A desktop pairs a phone from the Settings card, in a real browser, against a stubbed engine (`docs/SPEC.md` §13).
- * The engine's pairing routes are answered by `page.route` fixtures that follow the same state the engine keeps. No
- * server, phone or account is involved, and every name here is fake.
+ * The desktop pairs a phone from its own pairing route, in a real browser, against a stubbed engine
+ * (`docs/SPEC.md` §13). The engine's pairing routes are answered by `page.route` fixtures that follow the same state
+ * the engine keeps. No server, phone or account is involved, and every name here is fake.
  */
 
 const ENGINE = "http://127.0.0.1:4777";
@@ -95,12 +95,6 @@ async function handleEngine(route: Route, seed: PairingSeed): Promise<void> {
 
   if (method === "OPTIONS") {
     await answer(route, 204, {});
-
-    return;
-  }
-
-  if (pathname === "/api/v1/me" && method === "GET") {
-    await answer(route, 401, { error: "signed_out" });
 
     return;
   }
@@ -213,7 +207,7 @@ function reportPage(page: Page): void {
 }
 
 /**
- * Logs the headings the Settings page renders, once it has loaded.
+ * Logs the headings the pairing route renders, once it has loaded.
  * @param page The page.
  * @returns Nothing.
  */
@@ -224,7 +218,7 @@ async function logHeadings(page: Page): Promise<void> {
 }
 
 /**
- * Opens Settings at one width and theme, starts a pairing, and saves the card as a screenshot.
+ * Opens the pairing route at one width and theme, starts a pairing, and saves the card as a screenshot.
  * @param page The page.
  * @param seed The engine state; reset to none first.
  * @param theme The theme to store before the reload.
@@ -239,24 +233,20 @@ async function captureCard(
 ): Promise<void> {
   seed.state = "none";
   await page.setViewportSize({ width, height: 900 });
-  await page.goto("/settings");
-  await page.evaluate((value: string) => {
+  await page.addInitScript((value: string) => {
     globalThis.localStorage.setItem("overture.theme", value);
   }, theme);
-  await page.reload();
+  await page.goto("/desktop/pair");
   await page.getByRole("button", { name: "Pair a phone" }).click();
   await expect(
     page.getByRole("img", { name: "Pairing code for your phone" }),
   ).toBeVisible();
-  await page
-    .getByRole("heading", { name: "Phone" })
-    .locator("..")
-    .screenshot({
-      path: join(SCREENSHOT_DIR, `phone-pairing-${theme}-${width}.png`),
-    });
+  await page.getByRole("region", { name: "Phone" }).screenshot({
+    path: join(SCREENSHOT_DIR, `phone-pairing-${theme}-${width}.png`),
+  });
 }
 
-test.describe("phone pairing in Settings", () => {
+test.describe("phone pairing on the desktop", () => {
   test("a desktop pairs a phone: the QR shows, a wrong code keeps nothing, the right code keeps the pairing", async ({
     page,
   }) => {
@@ -268,9 +258,9 @@ test.describe("phone pairing in Settings", () => {
       await handleEngine(route, seed);
     });
 
-    await page.goto("/settings");
+    await page.goto("/desktop/pair");
 
-    const card = page.getByRole("heading", { name: "Phone" });
+    const card = page.getByRole("region", { name: "Phone" });
 
     try {
       await expect(card).toBeVisible();
@@ -279,10 +269,15 @@ test.describe("phone pairing in Settings", () => {
       throw error;
     }
 
+    await expect(card).toContainText(
+      "Pair your phone to see today's progress from anywhere.",
+    );
+
     await page.getByRole("button", { name: "Pair a phone" }).click();
     await expect(
       page.getByRole("img", { name: "Pairing code for your phone" }),
     ).toBeVisible();
+    await expect(page.getByText("Waiting for your phone…")).toBeVisible();
 
     seed.state = "confirm";
 
@@ -317,7 +312,7 @@ test.describe("phone pairing in Settings", () => {
       await handleEngine(route, seed);
     });
 
-    await page.goto("/settings");
+    await page.goto("/desktop/pair");
 
     try {
       await expect(

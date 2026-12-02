@@ -5,12 +5,24 @@ import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { z } from "zod";
 
-import type { ApplicationDetail } from "@overture/shared";
+import { ONBOARDED_PROGRESS, SIGNED_IN_ME } from "./shell-gate.ts";
+
+import type {
+  ApplicationDetail,
+  ApplicationSummary,
+  DashboardResponse,
+  FactsResponseSchema,
+  HealthResponse,
+  MeResponse,
+  OnboardingProgress,
+  SearchProfilesSchema,
+} from "@overture/shared";
 
 /**
- * The P9 application detail (`docs/SPEC.md` §10.6, §10.7): a confirmed application shows its dossier, and the
- * Live view can take the wheel and hand it back. The engine is answered by `page.route`/`routeWebSocket`
- * fixtures; every value is fake and nothing is submitted.
+ * A submitted application in the copied Overture Tracker sheet, and the desktop Live view (`docs/SPEC.md` §10.6,
+ * §10.7): the sheet shows what the engine recorded for the application, and the Live view can take the wheel and
+ * hand it back. The engine is answered by `page.route`/`routeWebSocket` fixtures; every value is fake and nothing
+ * is submitted.
  */
 
 const ENGINE = "http://127.0.0.1:4777";
@@ -24,24 +36,6 @@ const SCREENSHOT_DIR = join(
 );
 
 const ISO = "2026-12-02T10:00:00.000Z";
-
-const DOSSIER = [
-  "Dossier for Sample Company — Platform Engineer",
-  `Submitted ${ISO}`,
-  "ATS greenhouse · tenant sampleco · posting 7006005001",
-  "Form https://job-boards.greenhouse.io/embed/job_app?for=sampleco&token=7006005001",
-  "Confirmation seen",
-  "",
-  "Answers",
-  "- First Name [first_name] (required, source: fact): Jane",
-  "- Email [email] (required, source: fact): jane.doe@example.test",
-  "",
-  "Files",
-  "- jane-doe-resume.pdf (48 bytes)",
-  "",
-  "Screenshots",
-  "- before submit: app-one/shot.enc (2048 bytes, taken 2026-12-02T10:00:00.000Z)",
-].join("\n");
 
 const DETAIL: ApplicationDetail = {
   id: "app-one",
@@ -67,8 +61,21 @@ const DETAIL: ApplicationDetail = {
       source: "fact",
       value: "Jane",
     },
+    {
+      fieldId: "email",
+      flagged: false,
+      label: "Email",
+      required: true,
+      source: "fact",
+      value: "jane.doe@example.test",
+    },
   ],
-  documents: [{ body: DOSSIER, kind: "dossier" }],
+  documents: [
+    {
+      body: "Dossier for Sample Company — Platform Engineer",
+      kind: "dossier",
+    },
+  ],
   timeline: [
     { at: ISO, id: "ev-1", kind: "state", summary: "submitting -> submitted" },
     { at: ISO, id: "ev-2", kind: "state", summary: "submitted -> confirmed" },
@@ -89,7 +96,14 @@ const LiveMessageSchema = z.object({
 
 type JsonBody =
   | ApplicationDetail
-  | Readonly<Record<string, string | number | boolean | null>>;
+  | ApplicationSummary[]
+  | DashboardResponse
+  | HealthResponse
+  | MeResponse
+  | OnboardingProgress
+  | z.output<typeof FactsResponseSchema>
+  | z.output<typeof SearchProfilesSchema>
+  | Readonly<Record<string, string>>;
 
 async function json(
   route: Route,
@@ -104,7 +118,8 @@ async function json(
 }
 
 /**
- * Serves the detail and echoes Live view take-over/hand-back, so the panel's controls can be exercised.
+ * Serves the shell, the board and the detail, and echoes Live view take-over/hand-back, so the panel's controls can
+ * be exercised.
  * @param page The page under test.
  */
 async function mockEngine(page: Page): Promise<void> {
@@ -113,6 +128,84 @@ async function mockEngine(page: Page): Promise<void> {
 
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ headers: CORS_HEADERS, status: 204 });
+
+      return;
+    }
+
+    if (url.pathname === "/api/v1/me") {
+      await json(route, 200, SIGNED_IN_ME);
+
+      return;
+    }
+
+    if (url.pathname === "/api/v1/onboarding") {
+      await json(route, 200, ONBOARDED_PROGRESS);
+
+      return;
+    }
+
+    if (url.pathname === "/api/v1/facts") {
+      await json(route, 200, { facts: {} });
+
+      return;
+    }
+
+    if (url.pathname === "/api/v1/search-profiles") {
+      await json(route, 200, { profiles: [] });
+
+      return;
+    }
+
+    if (url.pathname === "/api/v1/dashboard") {
+      await json(route, 200, {
+        now: ISO,
+        timeZone: "UTC",
+        setup: { readyToSend: true, missing: [] },
+        sending: { running: false, pauseReason: null },
+        today: {
+          sent: 1,
+          confirmed: 1,
+          ready: 0,
+          needsYou: 0,
+          inProgress: 0,
+          dailyCap: 10,
+          remaining: 9,
+        },
+        ranges: {
+          "7D": {
+            days: 7,
+            points: [{ day: "2026-12-02", confirmed: 1, sent: 1 }],
+          },
+          "30D": {
+            days: 30,
+            points: [{ day: "2026-12-02", confirmed: 1, sent: 1 }],
+          },
+          "90D": {
+            days: 90,
+            points: [{ day: "2026-12-02", confirmed: 1, sent: 1 }],
+          },
+        },
+      });
+
+      return;
+    }
+
+    if (url.pathname === "/api/v1/applications") {
+      await json(route, 200, [
+        {
+          ats: DETAIL.ats,
+          company: DETAIL.company,
+          id: DETAIL.id,
+          jobId: DETAIL.jobId,
+          needsYouReason: null,
+          place: DETAIL.place,
+          score: DETAIL.score,
+          state: DETAIL.state,
+          stateChangedAt: DETAIL.stateChangedAt,
+          submittedAt: DETAIL.submittedAt,
+          title: DETAIL.title,
+        },
+      ]);
 
       return;
     }
@@ -165,22 +258,33 @@ async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
   }, theme);
 }
 
-test.describe("submitted application detail (P9)", () => {
-  test("shows the dossier and lets the user take the Live view wheel", async ({
+test.describe("submitted application detail and Live view (#182)", () => {
+  test("the Tracker sheet shows the submitted answers and the Live view takes the wheel", async ({
     page,
   }) => {
     await mockEngine(page);
-    await page.goto("/applications/app-one");
+    await page.goto("/tracker?application=app-one");
 
+    const sheet = page.getByRole("dialog", { name: "Application detail" });
+    await expect(sheet).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Platform Engineer" }),
+      sheet.getByRole("heading", { name: "Platform Engineer" }),
     ).toBeVisible();
-    await expect(page.getByText("Confirmation seen")).toBeVisible();
     await expect(
-      page.getByText("jane-doe-resume.pdf (48 bytes)"),
+      sheet.getByRole("region", { name: "Job" }).getByText("Sample Company", {
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(page.getByText("No dossier yet")).toHaveCount(0);
-    await expect(page.getByTestId("timeline-event")).toHaveCount(3);
+    await expect(sheet.getByText("Sent", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Scored 88")).toBeVisible();
+
+    await sheet.getByRole("tab", { name: "Answers" }).click();
+    await expect(sheet.getByText("First Name")).toBeVisible();
+    await expect(sheet.getByText("Jane", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("jane.doe@example.test")).toBeVisible();
+
+    await page.goto("/live?applicationId=app-one");
+    await expect(page.getByTestId("live-frame")).toBeVisible();
 
     await page.getByRole("button", { name: "Take over" }).click();
     await expect(page.getByRole("button", { name: "Hand back" })).toBeVisible();
@@ -204,8 +308,16 @@ test.describe("submitted application detail (P9)", () => {
           width: viewport.width,
         });
         await mockEngine(page);
-        await page.goto("/applications/app-one");
-        await expect(page.getByText("Confirmation seen")).toBeVisible();
+        await page.goto("/tracker?application=app-one");
+        await expect(
+          page.getByRole("dialog", { name: "Application detail" }),
+        ).toBeVisible();
+        await expect(
+          page
+            .getByRole("dialog", { name: "Application detail" })
+            .getByRole("region", { name: "Job" })
+            .getByText("Sample Company", { exact: true }),
+        ).toBeVisible();
         await page.screenshot({
           fullPage: true,
           path: join(
