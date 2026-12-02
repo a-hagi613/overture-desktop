@@ -1,0 +1,14 @@
+{
+  "id": "job-4521",
+  "ats": "greenhouse",
+  "tenant": "exampleco",
+  "postingId": "4521",
+  "applyUrl": "https://boards.greenhouse.io/exampleco/jobs/4521",
+  "title": "Senior Backend Engineer",
+  "company": "Example Logistics",
+  "place": "Ottawa, Canada",
+  "countryCode": "CA",
+  "currency": "CAD",
+  "workplace": "onsite",
+  "description": "Example Logistics builds billing software for freight companies. You will own the billing platform, work in Go and Postgres, and mentor two engineers. Applicants must be legally authorized to work in Canada. This role does not offer visa sponsorship. An active security clearance is required for this position. A valid driver's licence is required to visit customer sites. This position requires living in Vancouver and working from our Vancouver office three days a week.\n\nAbout you: five or more years building backend services, a good eye for data modelling, and care for correctness."
+}
