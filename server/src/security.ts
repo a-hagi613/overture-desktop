@@ -22,7 +22,13 @@ export const BASE_SECURITY_HEADERS = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
-const NO_STORE_PATHS = ["/v1/", "/api/auth/", "/desktop/"] as const;
+const NO_STORE_PATHS = [
+  "/v1/",
+  "/api/auth/",
+  "/desktop/",
+  "/sign-in",
+  "/account",
+] as const;
 
 /**
  * Adds the security headers and the right cache policy to one response.
