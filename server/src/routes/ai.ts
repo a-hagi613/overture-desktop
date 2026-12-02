@@ -17,6 +17,7 @@ import {
 import { anthropicConfig, monthlyAiBudgetMicros } from "../env.ts";
 import type { ServerEnv } from "../env.ts";
 import {
+  batchModelsPriced,
   budgetDecision,
   estimateBatchCostMicros,
   estimateCostMicros,
@@ -242,6 +243,12 @@ export function aiRoutes(context: AccountContext): Hono<{
 
     if (raw === null) {
       return fail(c, 400, "invalid_json");
+    }
+
+    // A batch whose models the rate card does not know would be estimated at zero and never refused: refuse it
+    // before it reaches Anthropic rather than let it bypass the month's budget (§11.3).
+    if (!batchModelsPriced(raw)) {
+      return fail(c, 400, "invalid_request");
     }
 
     const spend = monthSpendMicros(
