@@ -19,7 +19,8 @@ const REPO = join(import.meta.dirname, "..", "..");
 export const ENGINE_TOKEN = "m1-review-approve-spec-token-0123456789";
 
 /** The loopback origin the UI dev server runs on. */
-export const UI_ORIGIN = "http://127.0.0.1:5173";
+/** The web dev server origin; `OVERTURE_E2E_WEB_PORT` moves it off the shared default 5173 (see playwright.config.ts). */
+export const UI_ORIGIN = `http://127.0.0.1:${process.env.OVERTURE_E2E_WEB_PORT ?? "5173"}`;
 
 /** The one stdout object that says the engine is listening. */
 const EngineReadySchema = z.object({

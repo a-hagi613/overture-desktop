@@ -132,7 +132,9 @@ export async function startRecoveryEngine(options: {
       dbPath: options.dbPath,
       port: 0,
       serverOrigin: options.serverOrigin,
-      shellOrigins: ["http://127.0.0.1:5173"],
+      shellOrigins: [
+        `http://127.0.0.1:${process.env.OVERTURE_E2E_WEB_PORT ?? "5173"}`,
+      ],
       version: "0.1.0",
     }),
   );
