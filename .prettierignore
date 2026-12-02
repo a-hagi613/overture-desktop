@@ -40,3 +40,4 @@ web/src/lib/top-layer-host.ts
 web/src/lib/tracker-lanes.ts
 web/src/lib/turnstile.ts
 web/src/lib/use-modal-sheet.ts
+web/shared/

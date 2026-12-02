@@ -23,10 +23,14 @@ import {
 } from "@overture/shared";
 import type { FactValues, ResumeReview, SearchProfile } from "@overture/shared";
 
+import {
+  KEY_DETAIL_FACT_KEYS,
+  type KeyDetailFactKey,
+} from "../../shared/key-details.ts";
+
 import { useMe } from "./desktop-sign-in.ts";
 import { engineClient } from "./engine.ts";
 import type { EngineClient } from "./engine-client.ts";
-import { GAP_FACT_KEYS } from "./gap-facts.ts";
 import {
   fetchTargetsWith,
   saveSkipCompaniesWith,
@@ -327,7 +331,7 @@ export interface OnboardingState {
 /** One pre-filled gap field on the "Fill the gaps" step. */
 export interface KeyDetailField {
   confirmed: boolean;
-  key: string;
+  key: KeyDetailFactKey;
   label: string;
   source: "resume" | "user" | "review" | "import" | null;
   value: string;
@@ -445,7 +449,7 @@ const gapsSchema: z.ZodType<OnboardingGaps> = z.object({
   fields: z.array(
     z.object({
       confirmed: z.boolean(),
-      key: z.string(),
+      key: z.enum(KEY_DETAIL_FACT_KEYS),
       label: z.string(),
       source: z.enum(["resume", "user", "review", "import"]).nullable(),
       value: z.string(),
@@ -740,7 +744,9 @@ export async function fetchOnboardingGaps(
   );
 
   return gapsSchema.parse({
-    fields: GAP_FACT_KEYS.map((key) => {
+    // Overture's gap screen asks the 13 key-detail facts (shared/key-details.ts); the desktop-only EEO and start-date
+    // facts in GAP_FACT_KEYS have no key-detail row and are not part of this response.
+    fields: KEY_DETAIL_FACT_KEYS.map((key) => {
       const value = facts.facts[key] ?? "";
       const source = sources.get(key);
 
