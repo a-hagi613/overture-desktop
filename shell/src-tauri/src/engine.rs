@@ -318,6 +318,9 @@ fn probe_ui(port: u16) -> Option<(u16, String)> {
     Some((status, content_type))
 }
 
+/// How long the main thread has to create the window and start loading the engine.
+const WINDOW_LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+
 fn create_and_load(
     app: &AppHandle,
     url: &str,
@@ -341,7 +344,7 @@ fn create_and_load(
     .map_err(|error| format!("could not reach the main thread: {error}"))?;
 
     receiver
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(WINDOW_LOAD_TIMEOUT)
         .map_err(|error| format!("the window did not load the engine: {error}"))?
 }
 
