@@ -21,6 +21,7 @@ import {
   companies,
   events,
   jobs,
+  postings,
 } from "@overture/shared/db/desktop-schema";
 import { isAts } from "@overture/shared/ats";
 import {
@@ -39,6 +40,7 @@ import type { EngineDatabase } from "../db/open.ts";
 import { patchAnswers, readAnswers, readDocuments } from "./answers.ts";
 import type { AnswerEdit } from "./answers.ts";
 import { hashAnswers } from "./answers-hash.ts";
+import { orderReady } from "../prep/score.ts";
 import type { Clock } from "./clock.ts";
 import type { EventBus } from "./event-bus.ts";
 
@@ -154,6 +156,31 @@ function selectRow(dependencies: ApplicationDependencies, id: string) {
   }
 
   return row;
+}
+
+/**
+ * When a job went up, read from the postings that pointed at it.
+ * @param dependencies The database.
+ * @param jobId The job.
+ * @returns The newest `posted_at` any posting gave, or null.
+ */
+function postedAtOfJob(
+  dependencies: ApplicationDependencies,
+  jobId: string,
+): string | null {
+  let newest: string | null = null;
+
+  for (const row of dependencies.database.db
+    .select({ postedAt: postings.postedAt })
+    .from(postings)
+    .where(eq(postings.jobId, jobId))
+    .all()) {
+    if (row.postedAt !== null && (newest === null || row.postedAt > newest)) {
+      newest = row.postedAt;
+    }
+  }
+
+  return newest;
 }
 
 function selectJob(dependencies: ApplicationDependencies, jobId: string) {
@@ -449,11 +476,22 @@ export function createApplicationService(
               .where(eq(applications.state, state))
               .all();
 
-      return rows
-        .map((row) => summaryOf(dependencies, row))
-        .toSorted((left, right) =>
-          right.stateChangedAt.localeCompare(left.stateChangedAt),
-        );
+      const summaries = rows.map((row) => summaryOf(dependencies, row));
+
+      // The review queue is ordered by score, then by the freshest posting (§8 step 6, §9); every other lane keeps
+      // the newest state change first.
+      if (state === "ready") {
+        return orderReady(
+          summaries.map((summary) => ({
+            ...summary,
+            postedAt: postedAtOfJob(dependencies, summary.jobId),
+          })),
+        ).map(({ postedAt: _postedAt, ...summary }) => summary);
+      }
+
+      return summaries.toSorted((left, right) =>
+        right.stateChangedAt.localeCompare(left.stateChangedAt),
+      );
     },
 
     detail: (id) => detailOf(dependencies, selectRow(dependencies, id)),

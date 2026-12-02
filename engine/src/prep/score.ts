@@ -1,10 +1,10 @@
 /**
  * Scoring the ready queue (`docs/SPEC.md` §8 step 6).
  *
- * One Haiku batch grades every `ready` card on how well the posting fits the candidate. The model returns four
- * anchored sub-scores and this module adds them, so the stored 0–100 number is computed in code. A score only
- * orders the review queue: nothing here rejects, skips or hides a job, and a card the batch did not answer keeps
- * a null score and stays in the queue.
+ * One Haiku call per `ready` card grades how well the posting fits the candidate. The model returns four anchored
+ * sub-scores and this module adds them, so the stored 0–100 number is computed in code. A score only orders the
+ * review queue: nothing here rejects, skips or hides a job, and a card the model did not answer keeps a null score
+ * and stays in the queue.
  *
  * Ported from Overture `0f52307d:src/server/matching/{score-schema,prompts/score-v1}.ts`.
  */
@@ -12,7 +12,7 @@
 import { z } from "zod";
 
 import { extractJsonObject } from "../ai/client.ts";
-import type { AiBatchRequest, AiClient } from "../ai/client.ts";
+import type { AiClient } from "../ai/client.ts";
 
 /** The prompt version is part of the stored score, so a prompt edit is a rescore. */
 export const SCORE_SCORER_VERSION = "score-v1";
@@ -167,12 +167,23 @@ export function scoreRequestFor(input: {
 }
 
 /**
+ * How many scoring calls may be in flight at once. Prep prepares a few cards per wake and a backfill can prepare
+ * many, so the calls run in parallel without turning one wake into a burst the model refuses.
+ */
+export const SCORE_CONCURRENCY = 3;
+
+/** How many unscored ready cards one retry pass re-asks the model about. */
+export const SCORE_RETRIES_PER_PASS = 5;
+
+/**
  * Scores every ready card for the review queue (`§8` step 6).
  *
- * The batch route is used when the model client has one. A direct development key has no batch route at all, and a
- * batch that cannot be submitted would leave every card unscored forever, so that case falls back to one Haiku call
- * per card with the same rubric. A batch that *was* submitted and simply has no results yet is never re-asked: that
- * would pay for the same scoring twice.
+ * One Haiku call per card, in parallel up to `SCORE_CONCURRENCY`, so a card is ready with its score in the same
+ * preparation that built it. A call that fails leaves that card's score null and the card reviewable; the next
+ * preparation pass asks again. A spent monthly budget pauses every later call, because the client refuses them.
+ *
+ * Owner-approved deviation from §8 step 6, which says "Haiku batch": no Anthropic batch is submitted, because a
+ * batch answers hours later and the card has to be reviewable at once.
  *
  * @param input The AI client, the candidate and the jobs.
  * @returns A score per job the model answered. Missing jobs keep a null score and stay in the queue.
@@ -183,96 +194,11 @@ export async function scoreCards(input: {
   jobs: readonly ScoreJobInput[];
 }): Promise<Map<string, number>> {
   const scores = new Map<string, number>();
+  const queue = [...input.jobs];
 
-  if (input.jobs.length === 0) {
-    return scores;
-  }
-
-  const requests = input.jobs.map((job, index) =>
-    scoreRequestFor({
-      customId: `score-${String(index)}`,
-      candidate: input.candidate,
-      job,
-    }),
-  );
-
-  const batchId = await submitBatch(input.ai, requests);
-
-  if (batchId === null) {
-    return await scoreOneByOne(input);
-  }
-
-  try {
-    const results = await input.ai.batchResults(batchId);
-
-    for (const result of results) {
-      if (!result.ok || result.text === null) {
-        continue;
-      }
-
-      const index = Number(result.customId.replace("score-", ""));
-      const job = input.jobs[index];
-      const reply = parseScoreReply(result.text);
-
-      if (job !== undefined && reply !== null) {
-        scores.set(job.id, scoreOf(reply));
-      }
-    }
-  } catch {
-    // A batch that cannot be read leaves every card unscored; the queue keeps its order and nothing is skipped.
-  }
-
-  return scores;
-}
-
-/**
- * Submits the whole queue as one batch.
- * @param ai The AI client.
- * @param requests The scoring requests.
- * @returns The batch id, or null when this client cannot submit one.
- */
-async function submitBatch(
-  ai: AiClient,
-  requests: readonly ScoreRequest[],
-): Promise<string | null> {
-  const members: AiBatchRequest[] = requests.map((request) => ({
-    customId: request.customId,
-    maxTokens: request.maxTokens,
-    purpose: request.purpose,
-    system: request.system,
-    user: request.user,
-  }));
-
-  try {
-    const submission = await ai.batch(members);
-
-    return submission.id;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The per-card path, for a model client without a batch route.
- * @param input The AI client, the candidate and the jobs.
- * @returns A score per job the model answered.
- */
-async function scoreOneByOne(input: {
-  ai: AiClient;
-  candidate: ScoreCandidateInput;
-  jobs: readonly ScoreJobInput[];
-}): Promise<Map<string, number>> {
-  const scores = new Map<string, number>();
-
-  const scoreAt = async (index: number): Promise<void> => {
-    const job = input.jobs[index];
-
-    if (job === undefined) {
-      return;
-    }
-
+  const askOne = async (job: ScoreJobInput): Promise<void> => {
     const request = scoreRequestFor({
-      customId: `score-${String(index)}`,
+      customId: `score-${job.id}`,
       candidate: input.candidate,
       job,
     });
@@ -291,13 +217,29 @@ async function scoreOneByOne(input: {
         scores.set(job.id, scoreOf(parsed));
       }
     } catch {
-      // The card keeps a null score and stays in the queue.
+      // A card the model could not grade keeps a null score and stays in the queue; the next pass asks again.
     }
-
-    await scoreAt(index + 1);
   };
 
-  await scoreAt(0);
+  const worker = async (): Promise<void> => {
+    // The budget is checked before every call, so a 429 stops the rest of this pass instead of repeating it.
+    if (input.ai.pauseState().paused) {
+      return;
+    }
+
+    const job = queue.shift();
+
+    if (job === undefined) {
+      return;
+    }
+
+    await askOne(job);
+    await worker();
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(SCORE_CONCURRENCY, queue.length) }, worker),
+  );
 
   return scores;
 }
@@ -306,30 +248,42 @@ async function scoreOneByOne(input: {
 export interface ReadyCard {
   id: string;
   score: number | null;
+  /** When the posting went up; breaks a tie so equally scored cards show the freshest first. */
+  postedAt?: string | null;
+}
+
+function postedAtOf(card: ReadyCard): number {
+  const at =
+    card.postedAt === undefined || card.postedAt === null
+      ? Date.parse("")
+      : Date.parse(card.postedAt);
+
+  return Number.isFinite(at) ? at : 0;
 }
 
 /**
- * Orders the ready queue by score, highest first, keeping every card.
+ * Orders the ready queue: highest score first, unscored cards last, and a tie by the newest posting.
  *
- * An unscored card sorts last, and equal scores keep their arrival order, so ordering never hides or drops a job.
+ * An unscored card is never hidden or dropped; it sorts after the scored ones until a later pass grades it (`§8`
+ * step 6). Equal scores and equal dates keep their arrival order.
  *
  * @param cards The ready cards.
  * @returns A new array, ordered.
  */
 export function orderReady<T extends ReadyCard>(cards: readonly T[]): T[] {
   return cards.toSorted((left, right) => {
-    if (left.score === right.score) {
-      return 0;
+    if (left.score !== right.score) {
+      if (left.score === null) {
+        return 1;
+      }
+
+      if (right.score === null) {
+        return -1;
+      }
+
+      return right.score - left.score;
     }
 
-    if (left.score === null) {
-      return 1;
-    }
-
-    if (right.score === null) {
-      return -1;
-    }
-
-    return right.score - left.score;
+    return postedAtOf(right) - postedAtOf(left);
   });
 }

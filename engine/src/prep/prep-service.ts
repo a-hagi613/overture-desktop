@@ -7,7 +7,7 @@
  * `ready` or `needs_you`.
  */
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import type { QuestionBank } from "./question-bank.ts";
 import { memoryQuestionBank } from "./question-bank.ts";
@@ -18,6 +18,7 @@ import { createDiscoveryQueue } from "./discovery.ts";
 import { readStoredResume } from "./stored-resume.ts";
 import type { FormReader } from "./form.ts";
 import type { HttpSend } from "./http.ts";
+import { SCORE_RETRIES_PER_PASS, scoreCards } from "./score.ts";
 import { prepare } from "./prepare.ts";
 import type { PrepareInput } from "./prepare.ts";
 import { createFactSource } from "./answer-plan.ts";
@@ -336,5 +337,70 @@ export function createPrepService(
     return await prepareApplication(applicationId);
   };
 
-  return { prepare: prepareApplication, prepareNext };
+  /**
+   * Re-asks the model for the ready cards a failed call left unscored (`§8` step 6). Scoring only orders the review
+   * queue, so a card is reviewable meanwhile; this is the retry, not a second pass over scored cards.
+   * @returns How many cards were scored.
+   */
+  const scoreUnscored = async (): Promise<number> => {
+    if (dependencies.ai === null || dependencies.ai.pauseState().paused) {
+      return 0;
+    }
+
+    const unscored = dependencies.database.db
+      .select({ id: applications.id, jobId: applications.jobId })
+      .from(applications)
+      .where(and(eq(applications.state, "ready"), isNull(applications.score)))
+      .limit(SCORE_RETRIES_PER_PASS)
+      .all();
+
+    if (unscored.length === 0) {
+      return 0;
+    }
+
+    const scoreInputs = unscored.flatMap((row) => {
+      const job = loadJob(dependencies, row.jobId);
+
+      if (job === null) {
+        return [];
+      }
+
+      return [
+        {
+          id: row.id,
+          job: {
+            company: companyNameOf(dependencies, job.companyId, job.tenant),
+            description: "",
+            id: row.id,
+            location: job.place ?? "",
+            title: job.title,
+          },
+        },
+      ];
+    });
+
+    const scores = await scoreCards({
+      ai: dependencies.ai,
+      candidate: { resume: resumeText(), targets: "" },
+      jobs: scoreInputs.map((entry) => entry.job),
+    });
+
+    for (const entry of scoreInputs) {
+      const score = scores.get(entry.id);
+
+      if (score === undefined) {
+        continue;
+      }
+
+      dependencies.database.db
+        .update(applications)
+        .set({ score: Math.round(score) })
+        .where(eq(applications.id, entry.id))
+        .run();
+    }
+
+    return scores.size;
+  };
+
+  return { prepare: prepareApplication, prepareNext, scoreUnscored };
 }
