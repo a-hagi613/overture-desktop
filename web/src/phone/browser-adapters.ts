@@ -56,48 +56,52 @@ export function indexedDbPairingStore(): PhoneStore {
     read: async () => {
       const database = await openDatabase();
 
-      const value = await new Promise<unknown>((resolve, reject) => {
-        const request = database
-          .transaction(STORE_NAME, "readonly")
-          .objectStore(STORE_NAME)
-          .get(PAIRING_KEY);
+      try {
+        const value = await new Promise<unknown>((resolve, reject) => {
+          const request = database
+            .transaction(STORE_NAME, "readonly")
+            .objectStore(STORE_NAME)
+            .get(PAIRING_KEY);
 
-        request.addEventListener("success", () => {
-          resolve(request.result);
+          request.addEventListener("success", () => {
+            resolve(request.result);
+          });
+
+          request.addEventListener("error", () => {
+            reject(request.error ?? new Error("the pairing could not be read"));
+          });
         });
 
-        request.addEventListener("error", () => {
-          reject(request.error ?? new Error("the pairing could not be read"));
-        });
-      });
+        // A value that does not match the stored shape is treated as no pairing, never as a guessed one.
+        const parsed = StoredPairingSchema.safeParse(value);
 
-      database.close();
-
-      // A value that does not match the stored shape is treated as no pairing, never as a guessed one.
-      const parsed = StoredPairingSchema.safeParse(value);
-
-      return parsed.success ? parsed.data : null;
+        return parsed.success ? parsed.data : null;
+      } finally {
+        database.close();
+      }
     },
     write: async (pairing: PhonePairing) => {
       const database = await openDatabase();
 
-      await new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction(STORE_NAME, "readwrite");
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction(STORE_NAME, "readwrite");
 
-        transaction.objectStore(STORE_NAME).put(pairing, PAIRING_KEY);
+          transaction.objectStore(STORE_NAME).put(pairing, PAIRING_KEY);
 
-        transaction.addEventListener("complete", () => {
-          resolve();
+          transaction.addEventListener("complete", () => {
+            resolve();
+          });
+
+          transaction.addEventListener("error", () => {
+            reject(
+              transaction.error ?? new Error("the pairing could not be saved"),
+            );
+          });
         });
-
-        transaction.addEventListener("error", () => {
-          reject(
-            transaction.error ?? new Error("the pairing could not be saved"),
-          );
-        });
-      });
-
-      database.close();
+      } finally {
+        database.close();
+      }
     },
   };
 }
