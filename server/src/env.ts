@@ -48,6 +48,12 @@ export interface ServerEnv {
   GOOGLE_USERINFO_URL?: string;
   BETTER_AUTH_SECRET?: string;
   ADMIN_TOKEN?: string;
+  /** VAPID public key (uncompressed P-256, base64url). A secret of the Worker (`§4.2`). */
+  VAPID_PUBLIC_KEY?: string;
+  /** VAPID private scalar (base64url). A secret of the Worker (`§4.2`). */
+  VAPID_PRIVATE_KEY?: string;
+  /** VAPID contact subject, `mailto:` or `https:`. */
+  VAPID_SUBJECT?: string;
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE_URL?: string;
   AI_MONTHLY_BUDGET_MICROS?: string;

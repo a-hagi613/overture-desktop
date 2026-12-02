@@ -116,6 +116,13 @@ export const PushRequestSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
+/** `POST /v1/push` answers with how many subscriptions were reached, dropped as gone, or refused. */
+export const PushResponseSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  gone: z.number().int().nonnegative(),
+  refused: z.number().int().nonnegative(),
+});
+
 export const PushSubscribeRequestSchema = z.object({
   endpoint: z.url(),
   p256dh: z.string().min(1),
