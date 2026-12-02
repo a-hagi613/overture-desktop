@@ -95,15 +95,26 @@ jobs:
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           STRIPE_PRICE_WEEK: ${{ secrets.STRIPE_PRICE_WEEK }}
           STRIPE_PRICE_MONTH: ${{ secrets.STRIPE_PRICE_MONTH }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          # Prefer an explicit subject; the public site URL is a valid VAPID subject and uses no personal address.
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || vars.PUBLIC_ORIGIN }}
         run: |
           set -euo pipefail
-          # Stripe price ids are Worker variables, not secrets: Stripe already knows the amount they charge.
+          # Stripe price ids and VAPID are Worker variables, not secrets: Stripe already knows the amount they
+          # charge, and a VAPID public key is public by design. A secret with the same name fails the deploy
+          # (Cloudflare code 10053), so these are never published with `secret put`.
           vars=()
           for name in STRIPE_PUBLISHABLE_KEY STRIPE_PRICE_WEEK STRIPE_PRICE_MONTH; do
             if [ -n "${!name:-}" ]; then
               vars+=(--var "$name:${!name}")
             fi
           done
+          if [ -n "${VAPID_PUBLIC_KEY:-}" ]; then
+            vars+=(--var "VAPID_PUBLIC_KEY:$VAPID_PUBLIC_KEY")
+          fi
+          if [ -n "${VAPID_SUBJECT:-}" ]; then
+            vars+=(--var "VAPID_SUBJECT:$VAPID_SUBJECT")
+          fi
           bunx wrangler deploy --config wrangler.jsonc --var PUBLIC_ORIGIN:"$PUBLIC_ORIGIN" "${vars[@]}"
 
       - name: Publish the Worker secrets
@@ -119,6 +130,7 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           put() {
@@ -130,10 +142,14 @@ jobs:
           put BETTER_AUTH_SECRET "$BETTER_AUTH_SECRET"
           put ADMIN_TOKEN "$ADMIN_TOKEN"
           # Stripe is optional: an unset secret keeps billing off and the routes answer 503.
-          # The publishable key is a plain Worker variable (set in the deploy step); a secret with the same
-          # name is rejected by Cloudflare (code 10053).
+          # The publishable and VAPID public keys are plain Worker variables (set in the deploy step); a secret
+          # with the same name is rejected by Cloudflare (code 10053).
           for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
             if [ -n "${!name:-}" ]; then
               put "$name" "${!name}"
             fi
           done
+          # VAPID is optional too: without the pair, /v1/push/config answers null and push stays off.
+          if [ -n "${VAPID_PRIVATE_KEY:-}" ]; then
+            put VAPID_PRIVATE_KEY "$VAPID_PRIVATE_KEY"
+          fi
