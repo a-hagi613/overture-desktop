@@ -26,12 +26,14 @@ function fixture(options: FixtureOptions = {}) {
   mkdirSync(assets);
 
   const routes = [
+    "home",
+    "applications",
+    "ready",
     "review",
-    "board",
-    "needs-you",
-    "health",
-    "settings",
-    "onboarding-step",
+    "matches",
+    "profile-account",
+    "onboarding",
+    "health-page",
   ];
 
   const entry = "index-test.js";
@@ -67,7 +69,7 @@ describe("§20 bundle budget guard", () => {
   });
 
   test("an entry bundle that grows past the first-paint budget fails", () => {
-    const { indexPath, assetsDir } = fixture({ entryBytes: 800 * 1024 });
+    const { indexPath, assetsDir } = fixture({ entryBytes: 1500 * 1024 });
 
     expect(
       inspectBundle(indexPath, assetsDir).problems.some((problem) =>
@@ -77,10 +79,10 @@ describe("§20 bundle budget guard", () => {
   });
 
   test("a route that stops being split fails", () => {
-    const { indexPath, assetsDir } = fixture({ missing: "board" });
+    const { indexPath, assetsDir } = fixture({ missing: "ready" });
 
     expect(inspectBundle(indexPath, assetsDir).problems).toContain(
-      "the board route has no split chunk",
+      "the ready route has no split chunk",
     );
   });
 });
