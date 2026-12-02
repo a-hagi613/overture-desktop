@@ -372,6 +372,12 @@ describe("design-scale-guard", () => {
       expect(findOffScaleDesignToken(className)).toBeNull();
     }
   });
+
+  test("bun run verify runs the design-scale guard, so off-scale type cannot land", () => {
+    const verify = readFileSync(join(root, "scripts", "verify.ts"), "utf8");
+
+    expect(verify).toContain('"scripts/design-scale-guard.ts"');
+  });
 });
 
 describe("check-copy-dist", () => {

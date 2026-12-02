@@ -26,7 +26,9 @@ export function PlanCard(props: {
       }`}
     >
       <p className="text-sm font-semibold text-foreground">{props.name}</p>
-      <p className="mt-1 font-serif text-2xl text-foreground">{props.price}</p>
+      <p className="mt-1 font-serif text-card-title text-foreground">
+        {props.price}
+      </p>
       <p className="mt-2 text-xs text-muted-foreground">{props.detail}</p>
       {props.action === undefined || props.action === null ? null : (
         <div className="mt-3">{props.action}</div>

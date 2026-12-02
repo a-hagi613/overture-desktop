@@ -20,9 +20,7 @@ export function SettingsRoute() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="font-serif text-[44px] leading-tight">
-          {copy.settings.heading}
-        </h1>
+        <h1 className="text-workspace-title">{copy.settings.heading}</h1>
       </header>
       <Suspense fallback={<LoadingNote label={copy.loading.settings} />}>
         <SettingsSections />

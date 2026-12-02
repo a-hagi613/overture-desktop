@@ -70,10 +70,7 @@ export function ReviewCard(props: ReviewCardProps) {
           </span>
           <div>
             <p className="text-sm text-muted-foreground">{detail.company}</p>
-            <h2
-              className="font-serif text-[28px] leading-tight"
-              id="review-title"
-            >
+            <h2 className="font-serif text-card-title" id="review-title">
               {detail.title}
             </h2>
           </div>

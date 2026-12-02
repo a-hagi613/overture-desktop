@@ -33,7 +33,10 @@ export function DiagnosticsSection() {
 
   return (
     <Card ariaLabelledBy="diagnostics-title" className="space-y-4 p-6">
-      <h2 className="font-sans text-lg font-semibold" id="diagnostics-title">
+      <h2
+        className="font-sans text-panel-title font-semibold"
+        id="diagnostics-title"
+      >
         {copy.settings.diagnosticsHeading}
       </h2>
       <p className="text-sm text-muted-foreground">

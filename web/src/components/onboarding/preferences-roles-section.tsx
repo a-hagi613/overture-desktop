@@ -33,7 +33,10 @@ export function PreferencesRolesSection({
 
   return (
     <section aria-labelledby="roles-heading" className="space-y-3">
-      <h2 className="font-sans text-lg font-semibold" id="roles-heading">
+      <h2
+        className="font-sans text-panel-title font-semibold"
+        id="roles-heading"
+      >
         {copy.preferences.rolesHeading}
       </h2>
       <RolePicker onChange={onChange} selected={roles} />

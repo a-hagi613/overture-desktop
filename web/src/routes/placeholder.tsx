@@ -9,10 +9,7 @@ import { copy } from "../lib/copy.ts";
 export function PlaceholderRoute({ name }: { name: string }) {
   return (
     <section aria-labelledby="placeholder-title" className="space-y-3">
-      <h1
-        className="font-serif text-[44px] leading-tight"
-        id="placeholder-title"
-      >
+      <h1 className="text-workspace-title" id="placeholder-title">
         {name}
       </h1>
       <p className="text-sm leading-relaxed text-muted-foreground">

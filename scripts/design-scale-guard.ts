@@ -2,9 +2,8 @@
  * The design-scale guard: every text element uses one of the nine Ember typography tokens, and spacing stays on the
  * 4px scale (`DESIGN.md` §3–§4). An arbitrary `text-[28px]` or `p-[13px]` is caught here before it ships.
  *
- * Ported from Overture `0f52307d:scripts/design-scale-guard.ts`, repointed at `web/src`. It is deliberately not wired
- * into `bun run verify` yet: existing screens still use raw sizes, so the check would fail on `main`. Run it with
- * `bun run scripts/design-scale-guard.ts` while migrating a screen.
+ * Ported from Overture `0f52307d:scripts/design-scale-guard.ts`, repointed at `web/src`. It runs in `bun run verify`
+ * (`scripts/verify.ts`), so a raw size or an off-scale spacing value fails the gate.
  */
 
 import { readFileSync, readdirSync } from "node:fs";

@@ -39,9 +39,7 @@ export function ApplicationDetailRoute() {
       </Link>
       <header>
         <p className="text-sm text-muted-foreground">{detail.data.company}</p>
-        <h1 className="font-serif text-[44px] leading-tight">
-          {detail.data.title}
-        </h1>
+        <h1 className="text-workspace-title">{detail.data.title}</h1>
         <p className="text-sm text-muted-foreground">{detail.data.state}</p>
       </header>
 

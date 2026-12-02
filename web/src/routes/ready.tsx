@@ -25,9 +25,7 @@ export function ReadyRoute() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-serif text-[44px] leading-tight">
-        {reviewCopy.ready.heading}
-      </h1>
+      <h1 className="text-workspace-title">{reviewCopy.ready.heading}</h1>
       {ready.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {reviewCopy.ready.empty}

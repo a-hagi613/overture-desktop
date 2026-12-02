@@ -32,8 +32,8 @@ and `DESIGN.md` by a wave-end documentation PR, not worked around in a component
 bun run scripts/design-scale-guard.ts
 ```
 
-It is **not** wired into `bun run verify` yet: screens ported in Wave 1 still use raw sizes, so the check would fail
-on `main`. When `web/src` is clean, add it to `scripts/verify.ts` in the same PR that clears the last finding.
+It runs in `bun run verify` (`scripts/verify.ts`, check `design-scale`). A raw size or an off-scale spacing value fails
+the gate, so run the guard before you push a UI change.
 
 ## Installed skills
 

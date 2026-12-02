@@ -38,7 +38,10 @@ export function PreferencesEmployersSection({
 
   return (
     <section aria-labelledby="employers-heading" className="space-y-3">
-      <h2 className="font-sans text-lg font-semibold" id="employers-heading">
+      <h2
+        className="font-sans text-panel-title font-semibold"
+        id="employers-heading"
+      >
         {copy.preferences.employersHeading}
       </h2>
       <div className="space-y-2">

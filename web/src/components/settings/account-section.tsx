@@ -24,7 +24,10 @@ export function AccountSection() {
   if (me.isError && isSignedOut(me.error)) {
     return (
       <Card ariaLabelledBy="account-title" className="space-y-3 p-6">
-        <h2 className="font-sans text-lg font-semibold" id="account-title">
+        <h2
+          className="font-sans text-panel-title font-semibold"
+          id="account-title"
+        >
           {copy.settings.accountHeading}
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -57,7 +60,10 @@ export function AccountSection() {
 
   return (
     <Card ariaLabelledBy="account-title" className="space-y-3 p-6">
-      <h2 className="font-sans text-lg font-semibold" id="account-title">
+      <h2
+        className="font-sans text-panel-title font-semibold"
+        id="account-title"
+      >
         {copy.settings.accountHeading}
       </h2>
       <p className="text-sm">{user.name ?? user.email}</p>
