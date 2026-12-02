@@ -65,9 +65,32 @@ Vendored skills live in `.agents/skills/` (pinned in `skills-lock.json`): `tauri
 - Tauri desktop testing by agents: Linux debug build under a virtual display with the `dev-mcp` feature and the Tauri
   MCP server; the UI can also be opened in a browser against a seeded engine.
 
-## UI work
+## UI work: copy Overture, never rebuild it
 
-- `DESIGN.md` is the visual source of truth; Overture's screens are the reference. Port, don't redesign.
+The desktop UI **is** Overture's web UI. Owner rule (2026-12-02): "the exact same component, exact same design system
+as the previous Overture application. Literally, just copy the code. Don't reinvent your own stuff."
+
+- **Copy the code, byte for byte.** Overture `origin/main` at `0f52307d`, `src/web/**` (`components/`, `components/ui/`,
+  `routes/`, `lib/`, `styles.css`), lives at the same paths under `web/src/`. Copy files with `cp` or `git show`, not by
+  retyping, and keep every import, class and variant. A copied file that differs from Overture is a defect.
+- **Only the data layer is ours.** Overture's data-access modules (`lib/*-api.ts`, `auth-client.ts`, `identity.ts`,
+  `live-events.ts`, `route-guard.ts`) are rewritten to return the same exported names and shapes from the local engine
+  or the overture-next server. Pages and components never change to fit the data; the adapter changes.
+- **Never hand-roll a component, style or primitive.** Compose every screen, desktop-only ones included (Health, Live
+  view, pairing, recovery, the update banner, account panels), from the copied `web/src/components/ui/*` primitives and
+  Overture's components. This is `DESIGN.md` §3, "Single-source shadcn/ui & 21st.dev component system", and §8, and
+  Overture's ADR 0037. If a primitive is missing, copy Overture's. If Overture has none, ask the orchestrator: a new
+  primitive needs the owner.
+- **Hide, don't rebuild.** A screen the desktop cannot power yet (Inbox, Calendar, Notifications) is switched off in
+  `web/src/lib/desktop-features.ts`. Its Overture code stays untouched.
+- **`DESIGN.md` is Overture's file, unchanged.** It stays byte-identical to Overture's; desktop rules live here and in
+  `.claude/rules/ui.md`.
+- **Enforced as errors:** `scripts/overture-parity-guard.ts` (in `bun run verify`) fails when a copied file differs
+  from its Overture hash or a component file appears outside the allow-list. Overture's
+  `overture/no-raw-design-styles` lint rule fails on raw colours, inline design styles, extra CSS imports and off-scale
+  tokens. Changing the parity manifest or the allow-list needs the owner.
+- **Review by code, not only by picture.** Reviewers diff UI files against Overture `0f52307d` before looking at
+  screenshots.
 - Every changed user flow has a Playwright E2E test walking the real UI from a fresh user (onboarding, review,
   settings, Needs you).
 - Attach 390 px and 1280 px screenshots (light + dark) to the PR and run `design:design-critique` on them.
