@@ -7,15 +7,14 @@ import type { EngineClient } from "./engine-client.ts";
 export interface OvertureConfig {
   engineBaseUrl: string;
   engineToken: string;
+  /** The account server the engine talks to; injected for display and diagnostics, never for a bearer call. */
   serverOrigin: string;
-  serverToken: string;
 }
 
 const DEFAULT_CONFIG: OvertureConfig = {
   engineBaseUrl: "http://127.0.0.1:4777",
   engineToken: "",
   serverOrigin: "http://127.0.0.1:8787",
-  serverToken: "",
 };
 
 const InjectedConfigSchema = z
@@ -23,7 +22,6 @@ const InjectedConfigSchema = z
     engineBaseUrl: z.string().min(1),
     engineToken: z.string(),
     serverOrigin: z.string().min(1),
-    serverToken: z.string(),
   })
   .partial();
 
@@ -45,12 +43,10 @@ export function readConfig(): OvertureConfig {
     engineBaseUrl: injected.engineBaseUrl ?? DEFAULT_CONFIG.engineBaseUrl,
     engineToken: injected.engineToken ?? DEFAULT_CONFIG.engineToken,
     serverOrigin: injected.serverOrigin ?? DEFAULT_CONFIG.serverOrigin,
-    serverToken: injected.serverToken ?? DEFAULT_CONFIG.serverToken,
   };
 }
 
 let engine: EngineClient | null = null;
-let server: EngineClient | null = null;
 
 /**
  * @returns The one engine client for this window (`docs/SPEC.md` §15).
@@ -66,20 +62,4 @@ export function engineClient(): EngineClient {
   }
 
   return engine;
-}
-
-/**
- * @returns The client for the Overture server's account routes, such as `/v1/me` (`docs/SPEC.md` §15).
- */
-export function serverClient(): EngineClient {
-  if (server === null) {
-    const config = readConfig();
-
-    server = createEngineClient({
-      baseUrl: config.serverOrigin,
-      token: config.serverToken,
-    });
-  }
-
-  return server;
 }

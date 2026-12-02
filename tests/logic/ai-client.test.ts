@@ -108,13 +108,16 @@ function recorder(reply: (call: Call) => Response) {
   return { calls, send };
 }
 
-function serverClient(reply: (call: Call) => Response) {
+function serverClient(
+  reply: (call: Call) => Response,
+  token: () => string | null = () => "device-token",
+) {
   const recorded = recorder(reply);
 
   const client = createAiClient({
     send: recorded.send,
     serverUrl: "https://app.example.test",
-    deviceToken: "device-token",
+    deviceToken: token,
     direct: null,
   });
 
@@ -122,6 +125,42 @@ function serverClient(reply: (call: Call) => Response) {
 }
 
 describe("§11.3 AI client: server pass-through", () => {
+  test("reads the device token per call, so a sign-in takes effect without a restart", async () => {
+    let token: string | null = null;
+
+    const { calls, client } = serverClient(
+      () => Response.json(messageBody("hello")),
+      () => token,
+    );
+
+    let failure: unknown;
+
+    try {
+      await client.message({
+        purpose: "interactive",
+        maxTokens: 500,
+        user: "hi",
+      });
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeInstanceOf(AiUnavailableError);
+    expect(calls).toHaveLength(0);
+
+    token = "device-token-after-sign-in";
+
+    await client.message({
+      purpose: "interactive",
+      maxTokens: 500,
+      user: "hi",
+    });
+
+    expect(calls[0]?.headers["authorization"]).toBe(
+      "Bearer device-token-after-sign-in",
+    );
+  });
+
   test("posts a message to the Worker with the device bearer token", async () => {
     const { calls, client } = serverClient(() =>
       Response.json(messageBody("hello")),
@@ -215,7 +254,7 @@ describe("§11.3 AI client: server pass-through", () => {
         throw new Error("connection refused");
       },
       serverUrl: "https://app.example.test",
-      deviceToken: "device-token",
+      deviceToken: () => "device-token",
       direct: null,
     });
 
@@ -253,7 +292,7 @@ describe("§11.3 AI client: server pass-through", () => {
         throw new Error("must not send");
       },
       serverUrl: "https://app.example.test",
-      deviceToken: null,
+      deviceToken: () => null,
       direct: null,
     });
 
@@ -468,7 +507,7 @@ describe("§11.3 direct Anthropic fallback is opt-in", () => {
     const client = createAiClient({
       send,
       serverUrl: "https://app.example.test",
-      deviceToken: "device-token",
+      deviceToken: () => "device-token",
       direct: { apiKey: "sk-test" },
     });
 
@@ -498,7 +537,7 @@ describe("§11.3 direct Anthropic fallback is opt-in", () => {
       config: aiConfigFromEnvironment({}),
       send,
       serverUrl: "https://app.example.test",
-      deviceToken: "device-token",
+      deviceToken: () => "device-token",
     });
 
     await client.message({ purpose: "prep_score", maxTokens: 10, user: "x" });
@@ -511,7 +550,7 @@ describe("§11.3 direct Anthropic fallback is opt-in", () => {
       config: { kind: "direct", apiKey: "sk-test" },
       send: direct.send,
       serverUrl: "https://app.example.test",
-      deviceToken: "device-token",
+      deviceToken: () => "device-token",
     });
 
     await directClient.message({

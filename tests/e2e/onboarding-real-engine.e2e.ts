@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,19 +9,23 @@ import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
 import { z } from "zod";
 
+import { challengeFor } from "../../engine/src/auth/pkce.ts";
 import { GAP_FACT_KEYS } from "../../web/src/lib/gap-facts.ts";
-import { OnboardingProgressSchema } from "@overture/shared";
+import {
+  AuthSignInResponseSchema,
+  OnboardingProgressSchema,
+} from "@overture/shared";
 import type { FactKey } from "@overture/shared";
 import type { OnboardingProgress } from "../../web/src/lib/onboarding-flow.ts";
 
 /**
  * A brand-new user walks onboarding Steps 1–5 in a real browser against a **real engine** (`docs/SPEC.md` §7.0,
  * §11.1, §20): a fresh data directory, the engine's own onboarding/facts/resume/preferences/matches/recovery and
- * settings routes, and the built UI the engine serves (`web/dist`). Only two things are stand-ins:
- *
- * - the Overture server's `/v1/me`, because the Google round trip needs the owner's real Google account, and
- * - FreeHire, served by a loopback fixture through `OVERTURE_E2E_FIXTURE_SERVICES=1`, so CI does not depend on a
- *   second live service.
+ * settings routes, and the built UI the engine serves (`web/dist`). The Google round trip needs the owner's real
+ * account, so the spec stands a loopback **Overture account server** in front of it and walks the same HTTP the
+ * Worker does: `/desktop/sign-in` → the engine's loopback callback → `/v1/desktop/token`, with the real PKCE
+ * verifier check. FreeHire is a loopback fixture too (`OVERTURE_E2E_FIXTURE_SERVICES=1`); the browser opener is a
+ * no-op in that mode, so no window opens.
  *
  * Everything the person types stays fake, and the resume is the committed PII-free fixture. Nothing is submitted.
  */
@@ -28,7 +33,6 @@ import type { OnboardingProgress } from "../../web/src/lib/onboarding-flow.ts";
 const REPO = join(import.meta.dirname, "..", "..");
 const PDF = join(REPO, "fixtures/documents/prep-sample-resume.pdf");
 const SCREENSHOT_DIR = join(REPO, "test-results", "screenshots");
-const SERVER = "http://127.0.0.1:8787";
 const TOKEN = "e2e-engine-token-0123456789abcdef0123456789";
 const PASSPHRASE = "correct horse battery";
 
@@ -84,6 +88,8 @@ interface FixtureServer {
 interface EngineProcess {
   url: string;
   dataDir: string;
+  /** Everything the engine wrote to stdout and stderr, for the no-token-in-logs assertion. */
+  logs: () => string;
   stop: () => void;
 }
 
@@ -180,12 +186,191 @@ async function startFreehireFixture(): Promise<FixtureServer> {
   };
 }
 
+/** The stand-in Overture account server: the same routes and PKCE check the Worker runs (`§11.1`). */
+interface AccountServer {
+  url: string;
+  token: () => string | null;
+  setMeStatus: (status: number) => void;
+  stop: () => void;
+}
+
+/**
+ * Reads one request body as text.
+ * @param request The request.
+ * @returns Its body.
+ */
+async function readBody(request: IncomingMessage): Promise<string> {
+  const decoder = new TextDecoder();
+  let body = "";
+
+  for await (const chunk of request) {
+    body += decoder.decode(z.instanceof(Uint8Array).parse(chunk), {
+      stream: true,
+    });
+  }
+
+  return body + decoder.decode();
+}
+
+/**
+ * Serves the account server's three desktop routes against a loopback origin.
+ * @returns The origin and the hooks the test needs.
+ */
+async function startAccountServer(): Promise<AccountServer> {
+  let challenge = "";
+  let code = "";
+  let deviceToken: string | null = null;
+  let meStatus = 200;
+
+  async function handle(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+
+    if (url.pathname === "/desktop/sign-in" && request.method === "GET") {
+      const state = url.searchParams.get("state") ?? "";
+      const port = Number(url.searchParams.get("port") ?? "0");
+
+      challenge = url.searchParams.get("challenge") ?? "";
+      code = `code-${String(Date.now())}`;
+
+      if (state === "" || challenge === "" || port < 1) {
+        response.writeHead(400);
+        response.end("invalid sign-in request");
+
+        return;
+      }
+
+      const target = new URL(`http://127.0.0.1:${String(port)}/auth/callback`);
+
+      target.searchParams.set("code", code);
+      target.searchParams.set("state", state);
+      response.writeHead(302, {
+        "cache-control": "no-store",
+        location: target.toString(),
+      });
+      response.end();
+
+      return;
+    }
+
+    if (url.pathname === "/v1/desktop/token" && request.method === "POST") {
+      const body = z
+        .object({ code: z.string(), verifier: z.string() })
+        .parse(JSON.parse(await readBody(request)));
+
+      if (
+        body.code !== code ||
+        challenge === "" ||
+        (await challengeFor(body.verifier)) !== challenge
+      ) {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "invalid_grant" }));
+
+        return;
+      }
+
+      deviceToken = `device-token-${String(Date.now())}`;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          expiresAt: "2027-03-01T00:00:00.000Z",
+          token: deviceToken,
+        }),
+      );
+
+      return;
+    }
+
+    if (url.pathname === "/v1/me" && request.method === "GET") {
+      if (meStatus !== 200) {
+        response.writeHead(meStatus, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "signed_out" }));
+
+        return;
+      }
+
+      if (request.headers.authorization !== `Bearer ${String(deviceToken)}`) {
+        response.writeHead(401, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "signed_out" }));
+
+        return;
+      }
+
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          aiBudgetLeftMicros: 1_000_000,
+          limits: {
+            applications: null,
+            dailyCap: null,
+            dailyLimitEditable: true,
+            periodDays: null,
+          },
+          plan: "owner",
+          usedPeriod: 0,
+          usedToday: 0,
+          user: {
+            email: "alex@example.test",
+            id: "user_fixture",
+            name: "Alex Example",
+          },
+        }),
+      );
+
+      return;
+    }
+
+    response.writeHead(404);
+    response.end("not found");
+  }
+
+  const server = createServer((request, response) => {
+    void (async () => {
+      try {
+        await handle(request, response);
+      } catch {
+        response.writeHead(500);
+        response.end("error");
+      }
+    })();
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const parsed = z
+    .object({ port: z.number().int().positive() })
+    .safeParse(server.address());
+
+  if (!parsed.success) {
+    throw new Error("the account fixture did not bind a port");
+  }
+
+  return {
+    setMeStatus: (status) => {
+      meStatus = status;
+    },
+    stop: () => {
+      server.close();
+    },
+    token: () => deviceToken,
+    url: `http://127.0.0.1:${String(parsed.data.port)}`,
+  };
+}
+
 /**
  * Starts a real engine on a fresh data directory, serving the built UI, and waits for its ready line.
  * @param freehireOrigin The loopback FreeHire fixture origin.
+ * @param accountOrigin The loopback Overture account server origin.
  * @returns The engine origin and a stop function.
  */
-async function startEngine(freehireOrigin: string): Promise<EngineProcess> {
+async function startEngine(
+  freehireOrigin: string,
+  accountOrigin: string,
+): Promise<EngineProcess> {
   const dataDir = mkdtempSync(join(tmpdir(), "overture-onboarding-e2e-"));
   const environment: Record<string, string> = {};
 
@@ -219,6 +404,7 @@ async function startEngine(freehireOrigin: string): Promise<EngineProcess> {
       dbPath: join(dataDir, "overture.sqlite"),
       parentPid: process.pid,
       port: 0,
+      serverOrigin: accountOrigin,
       version: "0.1.0",
     }),
   );
@@ -247,6 +433,7 @@ async function startEngine(freehireOrigin: string): Promise<EngineProcess> {
         clearTimeout(timer);
         resolve({
           dataDir,
+          logs: () => `${output}${errors}`,
           stop: () => {
             child.kill();
           },
@@ -266,18 +453,16 @@ async function startEngine(freehireOrigin: string): Promise<EngineProcess> {
 }
 
 /**
- * Installs the shell's config injection and the two server stand-ins on a context.
+ * Installs the shell's config injection, the only thing the Tauri webview receives before it loads.
  * @param context The browser context.
  * @param engine The real engine's origin and token.
- * @returns A mutable sign-in state the test flips after the browser step.
+ * @param serverOrigin The loopback account server origin.
  */
 async function injectShell(
   context: BrowserContext,
   engine: EngineTarget,
-): Promise<{ signedIn: boolean; signInRequests: string[] }> {
-  const signInRequests: string[] = [];
-  const state = { signInRequests, signedIn: false };
-
+  serverOrigin: string,
+): Promise<void> {
   await context.addInitScript(
     ({ config }) => {
       Object.defineProperty(globalThis, "overture", {
@@ -290,66 +475,10 @@ async function injectShell(
       config: {
         engineBaseUrl: engine.url,
         engineToken: engine.token,
-        serverOrigin: SERVER,
-        serverToken: "",
+        serverOrigin,
       },
     },
   );
-
-  await context.route(`${SERVER}/**`, async (route) => {
-    const url = new URL(route.request().url());
-
-    if (url.pathname === "/desktop/sign-in") {
-      state.signInRequests.push(url.toString());
-      await route.fulfill({
-        body: "<html><body>Google sign-in stand-in</body></html>",
-        contentType: "text/html",
-        status: 200,
-      });
-
-      return;
-    }
-
-    if (url.pathname === "/v1/me") {
-      if (!state.signedIn) {
-        await route.fulfill({
-          body: JSON.stringify({ error: "signed_out" }),
-          contentType: "application/json",
-          status: 401,
-        });
-
-        return;
-      }
-
-      await route.fulfill({
-        body: JSON.stringify({
-          aiBudgetLeftMicros: 1_000_000,
-          limits: {
-            applications: null,
-            dailyCap: null,
-            dailyLimitEditable: true,
-            periodDays: null,
-          },
-          plan: "owner",
-          usedPeriod: 0,
-          usedToday: 0,
-          user: {
-            email: "alex@example.test",
-            id: "user_fixture",
-            name: "Alex Example",
-          },
-        }),
-        contentType: "application/json",
-        status: 200,
-      });
-
-      return;
-    }
-
-    await route.fulfill({ body: "not found", status: 404 });
-  });
-
-  return state;
 }
 
 /**
@@ -447,17 +576,20 @@ test.describe.configure({ mode: "serial" });
 test.describe("a fresh user against a real engine", () => {
   let engineProcess: EngineProcess | null = null;
   let freehire: FixtureServer | null = null;
+  let account: AccountServer | null = null;
   let engine: EngineTarget;
 
   test.beforeAll(async () => {
     freehire = await startFreehireFixture();
-    engineProcess = await startEngine(freehire.url);
+    account = await startAccountServer();
+    engineProcess = await startEngine(freehire.url, account.url);
     engine = { token: TOKEN, url: engineProcess.url };
   });
 
   test.afterAll(() => {
     engineProcess?.stop();
     freehire?.stop();
+    account?.stop();
   });
 
   test("completes onboarding Steps 1–5, resumes, saves the recovery file and changes Settings", async ({
@@ -469,7 +601,7 @@ test.describe("a fresh user against a real engine", () => {
     await useTheme(page, "light");
     await page.setViewportSize({ height: 900, width: 1280 });
 
-    const state = await injectShell(context, engine);
+    await injectShell(context, engine, account?.url ?? "");
 
     await runSteps(0, [
       // Step 1 — sign in. The system browser leaves for the server with PKCE values; the server stand-in says
@@ -500,15 +632,20 @@ test.describe("a fresh user against a real engine", () => {
           path: join(SCREENSHOT_DIR, "real-sign-in-1280-light.png"),
         });
 
-        await page.getByTestId("google-sign-in").click();
-        await expect
-          .poll(() => state.signInRequests.length, { timeout: 10_000 })
-          .toBe(1);
+        const started = page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" &&
+            response.url().endsWith("/api/v1/auth/sign-in"),
+        );
 
-        const signIn = new URL(state.signInRequests[0] ?? "");
+        await page.getByTestId("google-sign-in").click();
+
+        const signIn = new URL(
+          AuthSignInResponseSchema.parse(await (await started).json()).url,
+        );
 
         expect(`${signIn.origin}${signIn.pathname}`).toBe(
-          `${SERVER}/desktop/sign-in`,
+          `${account?.url ?? ""}/desktop/sign-in`,
         );
         expect(signIn.searchParams.get("state")).toMatch(
           /^[A-Za-z0-9_-]{32}$/u,
@@ -516,12 +653,41 @@ test.describe("a fresh user against a real engine", () => {
         expect(signIn.searchParams.get("challenge")).toMatch(
           /^[A-Za-z0-9_-]{43}$/u,
         );
-        expect(signIn.searchParams.get("port")).toBe("47831");
+        expect(signIn.searchParams.get("port")).toBe(new URL(engine.url).port);
         await expect(
           page.getByText("Waiting for you to finish in your browser."),
         ).toBeVisible();
 
-        state.signedIn = true;
+        // Walk the browser's side: the account server redirects to the engine's loopback callback, which
+        // exchanges the code with the PKCE verifier it kept and stores the device token.
+        const redirect = await fetch(signIn, { redirect: "manual" });
+
+        expect(redirect.status).toBe(302);
+
+        const callback = new URL(redirect.headers.get("location") ?? "");
+
+        expect(callback.origin).toBe(engine.url);
+        expect(callback.pathname).toBe("/auth/callback");
+        expect(callback.searchParams.get("state")).toBe(
+          signIn.searchParams.get("state"),
+        );
+
+        const pageResponse = await fetch(callback);
+        const pageBody = await pageResponse.text();
+
+        expect(pageResponse.status).toBe(200);
+        expect(pageBody).toContain("You can close this tab");
+        expect(pageBody).not.toContain(account?.token() ?? "no-token");
+
+        const me = await fetch(`${engine.url}/api/v1/me`, {
+          headers: { authorization: `Bearer ${engine.token}` },
+        });
+
+        const meBody = await me.text();
+
+        expect(me.status).toBe(200);
+        expect(meBody).not.toContain(account?.token() ?? "no-token");
+        expect(meBody).not.toContain("device-token");
 
         await page.waitForURL(/\/onboarding\/resume$/u, { timeout: 20_000 });
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
@@ -723,12 +889,33 @@ test.describe("a fresh user against a real engine", () => {
             { timeout: 10_000 },
           )
           .toEqual({ dailyLimit: 5, keepAwake: !wasOn });
+
+        expect((await progress(engine)).signedIn).toBe(true);
+
+        // Signing out forgets the device token; the account card says so and /v1/me is signed out.
+        await page.getByTestId("sign-out").click();
+        await expect(
+          page.getByText("You are not signed in on this computer."),
+        ).toBeVisible();
+        expect(
+          (
+            await fetch(`${engine.url}/api/v1/me`, {
+              headers: { authorization: `Bearer ${engine.token}` },
+            })
+          ).status,
+        ).toBe(401);
       },
     ]);
 
     const state2 = await progress(engine);
 
-    expect(state2.signedIn).toBe(true);
+    // The device token lives in the engine's sealed store; it never reaches the UI or the logs.
+    expect(engineProcess?.logs() ?? "").not.toContain(
+      account?.token() ?? "no-token",
+    );
+    expect(engineProcess?.logs() ?? "").not.toContain("device-token");
+    // Signing out also clears the onboarding flag, so the next launch asks for sign-in again.
+    expect(state2.signedIn).toBe(false);
     expect(state2.resumeUploaded).toBe(true);
     expect(state2.gapsDone).toBe(true);
     expect(state2.preferencesSaved).toBe(true);
@@ -740,8 +927,8 @@ test.describe("a fresh user against a real engine", () => {
   }) => {
     const context = await browser.newContext();
 
-    await injectShell(context, engine);
-    await context.route(`${SERVER}/v1/me`, async (route) => {
+    await injectShell(context, engine, account?.url ?? "");
+    await context.route("**/api/v1/me", async (route) => {
       await route.fulfill({ body: "down", status: 503 });
     });
 

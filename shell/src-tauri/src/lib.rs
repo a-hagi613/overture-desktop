@@ -4,6 +4,7 @@
 //! the compiled Bun engine on an ephemeral loopback port, hands it a one-time token and the key over stdin, waits for
 //! its health route, loads it in the window, and kills the whole process group on exit.
 
+mod config;
 mod engine;
 mod keepawake;
 mod keychain;
@@ -53,13 +54,15 @@ pub struct ShellRuntime {
 pub fn run() {
     let builder = tauri::Builder::default()
         // Single instance must be the first plugin (`docs/SPEC.md` §4.1): a second launch focuses the first window.
-        .plugin(tauri_plugin_single_instance::init(|app, _arguments, _directory| {
-            if let Some(window) = app.get_webview_window(SHELL_WINDOW_LABEL) {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }));
+        .plugin(tauri_plugin_single_instance::init(
+            |app, _arguments, _directory| {
+                if let Some(window) = app.get_webview_window(SHELL_WINDOW_LABEL) {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            },
+        ));
 
     #[cfg(feature = "dev-mcp")]
     let builder = builder.plugin(tauri_plugin_mcp_bridge::init_with_config(

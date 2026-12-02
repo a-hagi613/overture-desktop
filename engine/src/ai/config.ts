@@ -32,7 +32,7 @@ export interface AiClientSetup {
   config: AiEnvironmentConfig;
   send: AiSend;
   serverUrl: string;
-  deviceToken: string | null;
+  deviceToken: () => string | null;
 }
 
 /**

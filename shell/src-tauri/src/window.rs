@@ -14,6 +14,7 @@ pub fn build_main(
     app: &AppHandle,
     url: Option<&str>,
     token: Option<&str>,
+    server_origin: Option<&str>,
     reveal: bool,
     title: Option<&str>,
 ) -> Result<(), String> {
@@ -29,7 +30,11 @@ pub fn build_main(
         .visible(false);
 
     if let (Some(url), Some(token)) = (url, token) {
-        builder = builder.initialization_script(injection_script(url, token)?);
+        builder = builder.initialization_script(injection_script(
+            url,
+            token,
+            server_origin.unwrap_or(crate::config::DEFAULT_SERVER_ORIGIN),
+        )?);
     }
 
     let window = builder
@@ -41,8 +46,7 @@ pub fn build_main(
     }
 
     if let Some(url) = url {
-        let parsed =
-            tauri::Url::parse(url).map_err(|error| format!("bad engine URL: {error}"))?;
+        let parsed = tauri::Url::parse(url).map_err(|error| format!("bad engine URL: {error}"))?;
 
         window
             .navigate(parsed)
@@ -71,20 +75,22 @@ pub fn show_fallback(app: &AppHandle, title: &str) {
     let title = title.to_string();
 
     let _ = app.run_on_main_thread(move || {
-        if let Err(error) = build_main(&handle, None, None, true, Some(&title)) {
+        if let Err(error) = build_main(&handle, None, None, None, true, Some(&title)) {
             eprintln!("overture: could not show the fallback window: {error}");
         }
     });
 }
 
-fn injection_script(url: &str, token: &str) -> Result<String, String> {
-    let base_url =
-        serde_json::to_string(url).map_err(|error| format!("could not encode the engine URL: {error}"))?;
+fn injection_script(url: &str, token: &str, server_origin: &str) -> Result<String, String> {
+    let base_url = serde_json::to_string(url)
+        .map_err(|error| format!("could not encode the engine URL: {error}"))?;
     let engine_token = serde_json::to_string(token)
         .map_err(|error| format!("could not encode the engine token: {error}"))?;
+    let server_origin = serde_json::to_string(server_origin)
+        .map_err(|error| format!("could not encode the account server: {error}"))?;
 
     Ok(format!(
-        "Object.defineProperty(globalThis, \"overture\", {{ value: {{ engineBaseUrl: {base_url}, engineToken: {engine_token} }}, writable: false, configurable: false }});"
+        "Object.defineProperty(globalThis, \"overture\", {{ value: {{ engineBaseUrl: {base_url}, engineToken: {engine_token}, serverOrigin: {server_origin} }}, writable: false, configurable: false }});"
     ))
 }
 
@@ -93,11 +99,17 @@ mod tests {
     use super::injection_script;
 
     #[test]
-    fn injects_the_origin_and_token_as_json_literals() {
-        let script = injection_script("http://127.0.0.1:51423", "a1b2").expect("script");
+    fn injects_the_origin_token_and_account_server_as_json_literals() {
+        let script = injection_script(
+            "http://127.0.0.1:51423",
+            "a1b2",
+            "https://overture-next.example.workers.dev",
+        )
+        .expect("script");
 
         assert!(script.contains("engineBaseUrl: \"http://127.0.0.1:51423\""));
         assert!(script.contains("engineToken: \"a1b2\""));
+        assert!(script.contains("serverOrigin: \"https://overture-next.example.workers.dev\""));
         assert!(script.contains("Object.defineProperty(globalThis, \"overture\""));
     }
 }

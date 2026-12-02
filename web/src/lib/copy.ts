@@ -201,6 +201,10 @@ export const copy = {
     loadFailed: "Settings did not load.",
     accountHeading: "Account and plan",
     accountLoadFailed: "Your account did not load. Check the connection.",
+    accountSignedOut: "You are not signed in on this computer.",
+    signInAgain: "Sign in again",
+    signOut: "Sign out",
+    signOutFailed: "Signing out did not go through. Try again.",
     usedToday: (count: number) => `Used today ${String(count)}`,
     usedPeriod: (count: number, limit: number) =>
       ` · this period ${String(count)} of ${String(limit)}`,

@@ -558,6 +558,26 @@ export const ONBOARDING_ENGINE_ROUTES = [
   { method: "POST", path: "/api/v1/recovery/import" },
 ] as const;
 
+/** `POST /api/v1/auth/sign-in` on the engine: the system browser was opened at this URL (`§11.1`). */
+export const AuthSignInResponseSchema = z.object({
+  ok: z.literal(true),
+  url: z.url(),
+});
+
+/** `POST /api/v1/auth/sign-out` on the engine: the device token was forgotten. */
+export const AuthSignOutResponseSchema = z.object({ ok: z.literal(true) });
+
+/**
+ * The desktop sign-in routes (`§11.1`), kept beside the onboarding list so the engine and the UI share one
+ * declaration. `GET /auth/callback` is not here: it is a browser navigation on the engine's loopback origin,
+ * never an `/api/*` call, and it carries no bearer token.
+ */
+export const AUTH_ENGINE_ROUTES = [
+  { method: "POST", path: "/api/v1/auth/sign-in" },
+  { method: "POST", path: "/api/v1/auth/sign-out" },
+  { method: "GET", path: "/api/v1/me" },
+] as const;
+
 /** The messages the Live view socket accepts from the shell (`§10.6`). */
 export const LiveClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("take-over"), applicationId: IdSchema }),
