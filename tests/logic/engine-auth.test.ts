@@ -78,6 +78,41 @@ function fakeServer(): FakeServer {
           : Response.json({ error: "invalid_grant" }, { status: 400 });
       }
 
+      if (url.endsWith("/v1/billing")) {
+        return Response.json({
+          cancelAtPeriodEnd: false,
+          currentPeriodEnd: null,
+          enabled: true,
+          hasCustomer: false,
+          plan: "trial",
+          plans: [
+            {
+              applications: 50,
+              available: true,
+              kind: "week",
+              periodDays: 7,
+              priceUsd: 9.99,
+            },
+            {
+              applications: 250,
+              available: true,
+              kind: "month",
+              periodDays: 30,
+              priceUsd: 29.99,
+            },
+          ],
+          status: null,
+        });
+      }
+
+      if (url.endsWith("/v1/billing/checkout")) {
+        return Response.json({ url: "https://checkout.stripe.test/session" });
+      }
+
+      if (url.endsWith("/v1/billing/portal")) {
+        return Response.json({ url: "https://billing.stripe.test/session" });
+      }
+
       if (url.endsWith("/v1/me")) {
         if (meStatus !== 200) {
           return Response.json({ error: "signed_out" }, { status: meStatus });
@@ -384,6 +419,51 @@ describe("the engine's /v1/me proxy", () => {
 
     expect(testSetup.tokenStore.get()).toBeNull();
     expect(await testSetup.service.me()).toEqual({ kind: "signed_out" });
+  });
+});
+
+describe("the engine's billing proxy (§11.2)", () => {
+  test("reads the plan and opens Checkout in the system browser", async () => {
+    const testSetup = setup();
+
+    testSetup.tokenStore.set(TOKEN);
+
+    const outcome = await testSetup.service.billing();
+
+    expect(outcome).toMatchObject({
+      billing: { enabled: true, plan: "trial" },
+      kind: "ok",
+    });
+
+    const opened = await testSetup.service.startCheckout("week");
+
+    expect(opened.url).toBe("https://checkout.stripe.test/session");
+    expect(testSetup.opened).toContain("https://checkout.stripe.test/session");
+
+    const checkoutCall = testSetup.server.calls.find((call) =>
+      call.url.endsWith("/v1/billing/checkout"),
+    );
+
+    expect(checkoutCall?.init.body).toBe(JSON.stringify({ plan: "week" }));
+    expect(new Headers(checkoutCall?.init.headers).get("authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+  });
+
+  test("is signed out without a device token", async () => {
+    const testSetup = setup();
+
+    expect(await testSetup.service.billing()).toEqual({ kind: "signed_out" });
+
+    let caught: unknown;
+
+    try {
+      await testSetup.service.startCheckout("week");
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toMatchObject({ code: "signed_out" });
   });
 });
 

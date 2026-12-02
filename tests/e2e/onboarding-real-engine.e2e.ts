@@ -322,6 +322,45 @@ async function startAccountServer(): Promise<AccountServer> {
       return;
     }
 
+    if (url.pathname === "/v1/billing" && request.method === "GET") {
+      if (request.headers.authorization !== `Bearer ${String(deviceToken)}`) {
+        response.writeHead(401, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "signed_out" }));
+
+        return;
+      }
+
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          cancelAtPeriodEnd: false,
+          currentPeriodEnd: null,
+          enabled: true,
+          hasCustomer: false,
+          plan: "trial",
+          plans: [
+            {
+              applications: 50,
+              available: true,
+              kind: "week",
+              periodDays: 7,
+              priceUsd: 9.99,
+            },
+            {
+              applications: 250,
+              available: true,
+              kind: "month",
+              periodDays: 30,
+              priceUsd: 29.99,
+            },
+          ],
+          status: null,
+        }),
+      );
+
+      return;
+    }
+
     response.writeHead(404);
     response.end("not found");
   }
@@ -592,7 +631,7 @@ test.describe("a fresh user against a real engine", () => {
     account?.stop();
   });
 
-  test("completes onboarding Steps 1–5, resumes, saves the recovery file and changes Settings", async ({
+  test("completes onboarding Steps 1–6, resumes, saves the recovery file and changes Settings", async ({
     context,
     page,
   }) => {
@@ -826,7 +865,54 @@ test.describe("a fresh user against a real engine", () => {
         await page.getByTestId("preferences-submit").click();
       },
 
-      // Step 5 — the first matches, then Start.
+      // Step 5 — the plan: the trial plus Overture's Weekly and Monthly prices, all 390/1280 light and dark.
+      async () => {
+        await expect(page).toHaveURL(/\/onboarding\/plan$/u);
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expectLabelledForm(page);
+        await expect(
+          page.getByText("Free trial", { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByText("$9.99", { exact: true })).toBeVisible();
+        await expect(page.getByText("$29.99", { exact: true })).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.setViewportSize({ height: 900, width: 1280 });
+        await page.screenshot({
+          fullPage: true,
+          path: join(SCREENSHOT_DIR, "real-plan-1280-light.png"),
+        });
+        await page.getByRole("button", { name: "Use dark theme" }).click();
+        await page.screenshot({
+          fullPage: true,
+          path: join(SCREENSHOT_DIR, "real-plan-1280-dark.png"),
+        });
+        await page.getByRole("button", { name: "Use light theme" }).click();
+
+        await page.setViewportSize({ height: 844, width: 390 });
+        await expectNoHorizontalOverflow(page);
+        await page.screenshot({
+          fullPage: true,
+          path: join(SCREENSHOT_DIR, "real-plan-390-light.png"),
+        });
+
+        // The theme toggle hides below `md`; the phone screenshot applies the same `dark` class the toggle sets.
+        await page.evaluate(() => {
+          globalThis.document.documentElement.classList.add("dark");
+        });
+        await page.screenshot({
+          fullPage: true,
+          path: join(SCREENSHOT_DIR, "real-plan-390-dark.png"),
+        });
+        await page.evaluate(() => {
+          globalThis.document.documentElement.classList.remove("dark");
+        });
+        await page.setViewportSize({ height: 900, width: 1280 });
+
+        await page.getByTestId("plan-continue").click();
+      },
+
+      // Step 6 — the first matches, then Start.
       async () => {
         await expect(page).toHaveURL(/\/onboarding\/matches$/u);
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
@@ -919,6 +1005,7 @@ test.describe("a fresh user against a real engine", () => {
     expect(state2.resumeUploaded).toBe(true);
     expect(state2.gapsDone).toBe(true);
     expect(state2.preferencesSaved).toBe(true);
+    expect(state2.planChosen).toBe(true);
     expect(state2.started).toBe(true);
   });
 

@@ -1,7 +1,7 @@
 /**
  * The onboarding and recovery route contracts (`docs/SPEC.md` §7.0, §14.1).
  *
- * The web onboarding screens are built against these twelve routes, so every one is exercised here against a real
+ * The web onboarding screens are built against these fourteen routes, so every one is exercised here against a real
  * migrated database: progress, facts, resume reading, places, roles, matches and the passphrase recovery file.
  */
 
@@ -167,9 +167,25 @@ afterEach(async () => {
   }
 });
 
-describe("the thirteen onboarding routes", () => {
+describe("the fourteen onboarding routes", () => {
   test("registers exactly the shared route list", () => {
-    expect(ONBOARDING_ENGINE_ROUTES).toHaveLength(13);
+    expect(ONBOARDING_ENGINE_ROUTES).toHaveLength(14);
+  });
+
+  test("records the plan step", async () => {
+    const { server } = setup();
+
+    const marked = await call(server, "/api/v1/onboarding/plan", {
+      method: "POST",
+    });
+
+    expect(await marked.json()).toEqual({ ok: true });
+
+    expect(
+      OnboardingProgressSchema.parse(
+        await (await call(server, "/api/v1/onboarding")).json(),
+      ).planChosen,
+    ).toBe(true);
   });
 
   test("records the sign-in the server confirmed, and keeps it across a restart", async () => {
@@ -206,6 +222,7 @@ describe("the thirteen onboarding routes", () => {
 
     expect(before).toEqual({
       gapsDone: false,
+      planChosen: false,
       preferencesSaved: false,
       resumeUploaded: false,
       signedIn: false,

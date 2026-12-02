@@ -46,21 +46,23 @@ export { readStoredResume } from "../prep/stored-resume.ts";
 /** The settings key the onboarding flags live under. */
 export const ONBOARDING_STATE_KEY = "onboarding.state";
 
-/** The four progress flags the engine records; `preferencesSaved` is derived from the saved profiles. */
+/** The progress flags the engine records; `preferencesSaved` is derived from the saved profiles. */
 export interface OnboardingFlags {
   signedIn: boolean;
   resumeUploaded: boolean;
   gapsDone: boolean;
+  planChosen: boolean;
   started: boolean;
 }
 
-/** The five-step progress the onboarding screens resume from. */
+/** The six-step progress the onboarding screens resume from. */
 export interface OnboardingProgress extends OnboardingFlags {
   preferencesSaved: boolean;
 }
 
 const StoredOnboardingSchema = z.object({
   gapsDone: z.boolean().optional(),
+  planChosen: z.boolean().optional(),
   resumeUploaded: z.boolean().optional(),
   signedIn: z.boolean().optional(),
   started: z.boolean().optional(),
@@ -68,6 +70,7 @@ const StoredOnboardingSchema = z.object({
 
 const DEFAULT_FLAGS: OnboardingFlags = {
   gapsDone: false,
+  planChosen: false,
   resumeUploaded: false,
   signedIn: false,
   started: false,
@@ -130,6 +133,7 @@ function readFlags(database: EngineDatabase): OnboardingFlags {
 
     return {
       gapsDone: parsed.data.gapsDone === true,
+      planChosen: parsed.data.planChosen === true,
       resumeUploaded: parsed.data.resumeUploaded === true,
       signedIn: parsed.data.signedIn === true,
       started: parsed.data.started === true,

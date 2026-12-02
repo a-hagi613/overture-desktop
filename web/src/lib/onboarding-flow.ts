@@ -1,8 +1,10 @@
 /**
- * The five onboarding steps and where a returning user resumes (`docs/SPEC.md` §7.0).
+ * The onboarding steps and where a returning user resumes (`docs/SPEC.md` §7.0).
  *
- * The flow is the same as Overture's minus billing: there is no plan or payment step, because plans are set by
- * invite. Progress comes from the engine, so leaving and coming back lands on the same step.
+ * Sign-in, resume, gaps and preferences are Overture's flow. The plan step then mirrors Overture's onboarding
+ * plan choice: the trial is what every invited account starts on, and a paid plan opens Stripe Checkout in the
+ * system browser and returns to the app. Progress comes from the engine, so leaving and coming back lands on the
+ * same step.
  */
 
 export const ONBOARDING_STEPS = [
@@ -10,6 +12,7 @@ export const ONBOARDING_STEPS = [
   "resume",
   "gaps",
   "preferences",
+  "plan",
   "matches",
 ] as const;
 
@@ -21,6 +24,7 @@ export interface OnboardingProgress {
   resumeUploaded: boolean;
   gapsDone: boolean;
   preferencesSaved: boolean;
+  planChosen: boolean;
   started: boolean;
 }
 
@@ -50,6 +54,10 @@ export function resumeStepFor(
 
   if (!progress.preferencesSaved) {
     return "preferences";
+  }
+
+  if (!progress.planChosen) {
+    return "plan";
   }
 
   return "matches";

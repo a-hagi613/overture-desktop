@@ -192,6 +192,75 @@ describe("§11.1 web sign-in state and account pages", () => {
     expect(page).toContain('href="/sign-in"');
   });
 
+  test("the account page offers Stripe plans and escapes nothing Stripe controls", () => {
+    const page = accountPage({
+      billing: {
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: null,
+        enabled: true,
+        hasCustomer: false,
+        notice: "success",
+        plans: [
+          {
+            applications: 50,
+            available: true,
+            kind: "week",
+            periodDays: 7,
+            priceUsd: 9.99,
+          },
+          {
+            applications: 250,
+            available: true,
+            kind: "month",
+            periodDays: 30,
+            priceUsd: 29.99,
+          },
+        ],
+        status: null,
+      },
+      email: "person@example.com",
+      name: null,
+      plan: "trial",
+      usedPeriod: 0,
+      usedToday: 0,
+    });
+
+    expect(page).toContain("Plan &amp; billing");
+    expect(page).toContain("$9.99");
+    expect(page).toContain("$29.99");
+    expect(page).toContain('action="/account/billing/checkout"');
+    expect(page).toContain("Payment received");
+  });
+
+  test("the account page says billing is off when Stripe is unset", () => {
+    const page = accountPage({
+      billing: {
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: null,
+        enabled: false,
+        hasCustomer: false,
+        notice: null,
+        plans: [
+          {
+            applications: 50,
+            available: false,
+            kind: "week",
+            periodDays: 7,
+            priceUsd: 9.99,
+          },
+        ],
+        status: null,
+      },
+      email: "person@example.com",
+      name: null,
+      plan: "trial",
+      usedPeriod: 0,
+      usedToday: 0,
+    });
+
+    expect(page).toContain("Billing is not set up on this server yet.");
+  });
+
   test("the owner account page has no daily cap and no period cap", () => {
     const page = accountPage({
       name: null,

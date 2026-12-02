@@ -8,7 +8,11 @@
 import { z } from "zod";
 
 import { IdSchema, IsoDateTimeSchema } from "./api.ts";
-import { PlanKindSchema, PlanLimitsSchema } from "./plans.ts";
+import {
+  PaidPlanKindSchema,
+  PlanKindSchema,
+  PlanLimitsSchema,
+} from "./plans.ts";
 
 /** The desktop sign-in start page, opened in the system browser with PKCE (`§11.1`). */
 export const DESKTOP_SIGN_IN_PATH = "/desktop/sign-in";
@@ -44,6 +48,51 @@ export const MeResponseSchema = z.object({
 });
 
 export type MeResponse = z.infer<typeof MeResponseSchema>;
+
+/** One purchasable plan as the plan screens print it (`§11.2`). */
+export const BillingPlanOptionSchema = z.object({
+  kind: PaidPlanKindSchema,
+  priceUsd: z.number().positive(),
+  applications: z.number().int().positive(),
+  periodDays: z.number().int().positive(),
+  /** Whether this deployment has a Stripe price id for the plan. */
+  available: z.boolean(),
+});
+
+export const BillingResponseSchema = z.object({
+  /** False when Stripe secrets or price ids are missing; checkout is then skipped cleanly. */
+  enabled: z.boolean(),
+  plan: PlanKindSchema,
+  /** The Stripe subscription status, or null when the account never subscribed. */
+  status: z.string().nullable(),
+  currentPeriodEnd: IsoDateTimeSchema.nullable(),
+  cancelAtPeriodEnd: z.boolean(),
+  /** Whether the account already has a Stripe customer, so the portal can open. */
+  hasCustomer: z.boolean(),
+  plans: z.array(BillingPlanOptionSchema),
+});
+
+export type BillingResponse = z.infer<typeof BillingResponseSchema>;
+
+/** `POST /v1/billing/checkout`: the plan the person chose. */
+export const BillingCheckoutRequestSchema = z.object({
+  plan: PaidPlanKindSchema,
+});
+
+/** `POST /v1/billing/checkout` and `/portal`: the hosted Stripe page to open. */
+export const BillingUrlResponseSchema = z.object({ url: z.url() });
+
+/** The engine's answer after it opened that page in the system browser. */
+export const BillingOpenResponseSchema = z.object({
+  ok: z.literal(true),
+  url: z.url(),
+});
+
+/** `POST /v1/billing/webhook`: Stripe's acknowledgement body (the event itself is signature-checked). */
+export const BillingWebhookResponseSchema = z.object({
+  received: z.literal(true),
+  duplicate: z.boolean().optional(),
+});
 
 /** `POST /v1/quota/claim`; idempotent per application id (`§11.2`). */
 export const QuotaClaimRequestSchema = z.object({
@@ -177,6 +226,10 @@ export const SERVER_ROUTES = [
   { method: "GET", path: "/desktop/sign-in" },
   { method: "POST", path: "/v1/desktop/token" },
   { method: "GET", path: "/v1/me" },
+  { method: "GET", path: "/v1/billing" },
+  { method: "POST", path: "/v1/billing/checkout" },
+  { method: "POST", path: "/v1/billing/portal" },
+  { method: "POST", path: "/v1/billing/webhook" },
   { method: "POST", path: "/v1/quota/claim" },
   { method: "POST", path: "/v1/quota/release" },
   { method: "POST", path: "/v1/ai/messages" },

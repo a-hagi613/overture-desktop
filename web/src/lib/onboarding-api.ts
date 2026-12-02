@@ -82,6 +82,25 @@ export function useOnboardingProgress() {
 }
 
 /**
+ * @returns A mutation that records the plan step as seen and chosen.
+ */
+export function useMarkPlanChosen() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () =>
+      engineClient().request(
+        "POST",
+        onboardingPath("/api/v1/onboarding/plan"),
+        OnboardingStartResponseSchema,
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: progressKey });
+    },
+  });
+}
+
+/**
  * @returns The confirmed facts the engine holds.
  */
 export function useFacts() {
@@ -228,6 +247,7 @@ export function progressOrDefault(
       resumeUploaded: false,
       gapsDone: false,
       preferencesSaved: false,
+      planChosen: false,
       started: false,
     }
   );

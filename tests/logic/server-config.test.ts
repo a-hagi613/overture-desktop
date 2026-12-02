@@ -138,8 +138,8 @@ describe("§4.2 the overture-next Worker configuration", () => {
   });
 });
 
-describe("§14.2 the AccountDO stores exactly the eight tables", () => {
-  test("the shared schema lists eight tables", () => {
+describe("§14.2 the AccountDO stores exactly the billing tables", () => {
+  test("the shared schema lists the eight §14.2 tables plus the Stripe event log", () => {
     expect(
       SERVER_TABLES.map((table) => getTableConfig(table).name).toSorted(),
     ).toEqual([
@@ -150,6 +150,7 @@ describe("§14.2 the AccountDO stores exactly the eight tables", () => {
       "push_subscriptions",
       "quota_claims",
       "sessions",
+      "stripe_events",
       "users",
     ]);
   });
@@ -220,6 +221,11 @@ describe("§20 the deploy workflow", () => {
       "BETTER_AUTH_SECRET",
       "ADMIN_TOKEN",
       "PUBLIC_ORIGIN",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_PUBLISHABLE_KEY",
+      "STRIPE_PRICE_WEEK",
+      "STRIPE_PRICE_MONTH",
+      "STRIPE_WEBHOOK_SECRET",
     ]) {
       expect(workflow).toContain(name);
     }

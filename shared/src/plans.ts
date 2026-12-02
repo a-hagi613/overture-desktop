@@ -1,9 +1,10 @@
 /**
  * Plans and the daily/period application cap (`docs/SPEC.md` §11.2).
  *
- * Ported from Overture's `src/shared/plans.ts` minus pricing and Stripe: a desktop plan is a number of
- * applications per period plus a daily cap, and the owner plan is limited only by the owner's own setting.
- * The server is the only writer of the plan; the engine caches what `GET /v1/me` returned.
+ * Ported from Overture's `src/shared/plans.ts`: a desktop plan is a number of applications per period plus a
+ * daily cap, and the owner plan is limited only by the owner's own setting. The two paid plans also carry the
+ * price Stripe charges (all amounts in US dollars). The server is the only writer of the plan; the engine caches
+ * what `GET /v1/me` returned.
  */
 
 import { z } from "zod";
@@ -13,6 +14,24 @@ export const PLAN_KINDS = ["trial", "week", "month", "owner"] as const;
 export const PlanKindSchema = z.enum(PLAN_KINDS);
 
 export type PlanKind = z.infer<typeof PlanKindSchema>;
+
+/** The plans a person can buy with Stripe Checkout. */
+export const PAID_PLAN_KINDS = ["week", "month"] as const;
+
+export const PaidPlanKindSchema = z.enum(PAID_PLAN_KINDS);
+
+export type PaidPlanKind = z.infer<typeof PaidPlanKindSchema>;
+
+/**
+ * What one paid period costs, copied from Overture's public price list.
+ *
+ * The Stripe price ids are configuration, not price amounts: Stripe is the source of the charge and these
+ * numbers are what the plan screens print (`PLAN_PRICES_USD` never decides an amount Stripe collects).
+ */
+export const PLAN_PRICES_USD = {
+  month: 29.99,
+  week: 9.99,
+} as const satisfies Record<PaidPlanKind, number>;
 
 /** No plan may allow more than this many applications in one day (§11.2). */
 export const DAILY_APPLICATION_CAP = 10;
@@ -193,4 +212,33 @@ export function parsePlanKind(value: string): PlanKind | null {
   const parsed = PlanKindSchema.safeParse(value);
 
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Whether a plan is one Stripe Checkout can sell.
+ * @param kind The plan.
+ * @returns True for `week` and `month`.
+ */
+export function isPaidPlan(kind: PlanKind): kind is PaidPlanKind {
+  return kind === "week" || kind === "month";
+}
+
+/**
+ * The dollars one paid period costs, or null for a plan Stripe does not sell.
+ * @param kind The plan.
+ * @returns The price in US dollars.
+ */
+export function planPriceUsd(kind: PlanKind): number | null {
+  return isPaidPlan(kind) ? PLAN_PRICES_USD[kind] : null;
+}
+
+/**
+ * Formats a dollar amount the way the plan screens print it: whole dollars stay whole, cents stay cents.
+ * @param amount The price in US dollars.
+ * @returns The formatted amount.
+ */
+export function formatUsd(amount: number): string {
+  return Number.isInteger(amount)
+    ? `$${String(amount)}`
+    : `$${amount.toFixed(2)}`;
 }

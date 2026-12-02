@@ -10,6 +10,7 @@ import { Hono } from "hono";
 
 import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes } from "./routes/ai.ts";
+import { billingRoutes } from "./routes/billing.ts";
 import { desktopAuthRoutes } from "./routes/desktop-auth.ts";
 import { meRoutes } from "./routes/me.ts";
 import { pairingRoutes } from "./routes/pairing.ts";
@@ -45,6 +46,7 @@ export function createAccountApp(context: AccountContext): Hono<{
 
   app.route("/", desktopAuthRoutes(context));
   app.route("/", meRoutes(context));
+  app.route("/", billingRoutes(context));
   app.route("/", quotaRoutes(context));
   app.route("/", aiRoutes(context));
   app.route("/", pairingRoutes(context));
