@@ -208,6 +208,49 @@ describe("§8 step 6: batch scoring orders the queue only", () => {
     expect(cards.map((card) => card.id)).toEqual(["a", "b", "c", "d"]);
   });
 
+  test("scores with one Haiku call per card when the batch route is not there", async () => {
+    const asked: string[] = [];
+
+    const direct: AiClient = {
+      batch: async () => {
+        await Promise.resolve();
+
+        throw new Error(
+          "batches go through the server; a direct development key has no batch route",
+        );
+      },
+      batchResults: async () => await Promise.resolve([]),
+      message: async (request) => {
+        const reply = await Promise.resolve(
+          request.user.includes("Registered Nurse")
+            ? replyFor(WRONG_FIELD, ["wrong_field"])
+            : replyFor(TOP, []),
+        );
+
+        asked.push(request.user);
+
+        return {
+          model: "claude-haiku-5-5",
+          text: reply,
+          tokensIn: 10,
+          tokensOut: 10,
+        };
+      },
+      pauseState: () => ({ paused: false, reason: null }),
+      resume: () => undefined,
+    };
+
+    const scores = await scoreCards({
+      ai: direct,
+      candidate,
+      jobs: jobs.slice(0, 2),
+    });
+
+    expect(asked).toHaveLength(2);
+    expect(scores.get("job-a")).toBe(100);
+    expect(scores.get("job-b")).toBe(4);
+  });
+
   test("an unavailable model leaves every score null and the order unchanged", async () => {
     const failing: AiClient = {
       ...batchClient([]),
