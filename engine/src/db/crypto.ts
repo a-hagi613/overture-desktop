@@ -189,51 +189,16 @@ export function openValue(
 /**
  * Whether a stored value has the sealed `v1.<nonce>.<ciphertext>.<tag>` structure.
  *
- * The backfill and the read-compat path use this, not the stricter validation: a value that starts with the
- * version and has four parts is intended to be sealed, so a damaged one is left for `open` to reject instead of
- * being re-sealed as if it were plaintext.
+ * The backfill and the read-compat path use this, not a strict validation: a value that starts with the version
+ * and has four parts is intended to be sealed, so a damaged one is left for `open` to reject instead of being
+ * re-sealed as if it were plaintext.
+ *
  * @param stored The value read from SQLite.
  * @returns True when the value has the sealed prefix and four parts.
  */
 export function looksSealed(stored: string): boolean {
   return (
     stored.startsWith(`${SEALED_VERSION}.`) && stored.split(".").length === 4
-  );
-}
-
-/**
- * Whether a stored value is a well-formed sealed value: a 12-byte nonce and a 16-byte tag in base64url.
- * @param stored The value read from SQLite.
- * @returns True for a value `openValue` can attempt to open.
- */
-export function isSealedValue(stored: string): boolean {
-  if (!looksSealed(stored)) {
-    return false;
-  }
-
-  const parts = stored.split(".");
-
-  const [, noncePart, ciphertextPart, tagPart] = parts;
-
-  if (
-    noncePart === undefined ||
-    ciphertextPart === undefined ||
-    tagPart === undefined
-  ) {
-    return false;
-  }
-
-  if (
-    ![noncePart, ciphertextPart, tagPart].every((part) =>
-      /^[A-Za-z0-9_-]*$/u.test(part),
-    )
-  ) {
-    return false;
-  }
-
-  return (
-    Buffer.from(noncePart, "base64url").byteLength === NONCE_BYTES &&
-    Buffer.from(tagPart, "base64url").byteLength === TAG_BYTES
   );
 }
 
