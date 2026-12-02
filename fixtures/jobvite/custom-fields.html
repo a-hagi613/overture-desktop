@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company</title>
+  </head>
+  <body class="jv-page">
+    <main>
+      <h1>Sample Data Analyst</h1>
+
+      <form name="scopeData.applyForm" id="applyForm" class="jv-form jv-application" method="POST" action="/acme/job/JV-1002/apply">
+        <div class="jv-field">
+          <label for="input-aNPjYfw1">First Name</label>
+          <input id="input-aNPjYfw1" name="input-aNPjYfw1" type="text" required />
+        </div>
+        <div class="jv-field">
+          <label for="input-aV0qYfw2">Highest education</label>
+          <select id="input-aV0qYfw2" name="input-aV0qYfw2">
+            <option value="">Select</option>
+            <option value="College Diploma">College Diploma</option>
+            <option value="Bachelor's Degree">Bachelor's Degree</option>
+            <option value="Master's Degree">Master's Degree</option>
+          </select>
+        </div>
+        <fieldset class="jv-field">
+          <legend>Which arrangement do you prefer?</legend>
+          <label for="arr_remote"><input id="arr_remote" name="aQ4kYfwW" type="radio" value="Remote" />Remote</label>
+          <label for="arr_office"><input id="arr_office" name="aQ4kYfwW" type="radio" value="Office" />Office</label>
+        </fieldset>
+        <fieldset class="jv-field">
+          <legend>Which tools do you use?</legend>
+          <label for="tools_ts"><input id="tools_ts" name="aZ9kYfwL" type="checkbox" value="TypeScript" />TypeScript</label>
+          <label for="tools_sql"><input id="tools_sql" name="aZ9kYfwL" type="checkbox" value="SQL" />SQL</label>
+          <label for="tools_figma"><input id="tools_figma" name="aZ9kYfwL" type="checkbox" value="Figma" />Figma</label>
+        </fieldset>
+        <div class="jv-field">
+          <label for="input-aA1kYfwM">Anything else we should know?</label>
+          <textarea id="input-aA1kYfwM" name="input-aA1kYfwM" rows="4"></textarea>
+        </div>
+        <button type="submit">Submit</button>
+      </form>
+
+      <section id="attachResume" class="jv-attach">
+        <label for="file-input-0">Resume</label>
+        <input id="file-input-0" name="file-input-0" type="file" accept=".pdf,.doc,.docx" />
+        <ul id="attachResume-list"></ul>
+      </section>
+    </main>
+
+    <script>
+      angular.module("preloadedData", []).constant("preloadedData", {
+        applyFields: [
+          {"fieldType":"Name","name":"First Name","required":true,"fieldId":-1,"viewFieldEId":"aNPjYfw1"},
+          {"fieldType":"DropDown","name":"Highest education","required":false,"fieldId":-7,"viewFieldEId":"aV0qYfw2","values":[{"key":"College Diploma","value":"College Diploma"},{"key":"Bachelor's Degree","value":"Bachelor's Degree"},{"key":"Master's Degree","value":"Master's Degree"}]},
+          {"fieldType":"Radio","name":"Which arrangement do you prefer?","required":true,"fieldId":148381,"viewFieldEId":"aQ4kYfwW","values":[{"key":"Remote","value":"Remote"},{"key":"Office","value":"Office"}]},
+          {"fieldType":"CheckBox","name":"Which tools do you use?","required":false,"fieldId":148382,"viewFieldEId":"aZ9kYfwL","values":[{"key":"TypeScript","value":"TypeScript"},{"key":"SQL","value":"SQL"},{"key":"Figma","value":"Figma"}]},
+          {"fieldType":"TextArea","name":"Anything else we should know?","required":false,"fieldId":148383,"viewFieldEId":"aA1kYfwM"}
+        ]
+      });
+    </script>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

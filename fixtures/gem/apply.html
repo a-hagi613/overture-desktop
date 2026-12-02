@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="gem-job-board">
+      <h1>Sample Feature Analyst</h1>
+      <p>Toronto, Ontario</p>
+
+      <form id="gem-application-form" method="post" action="/samplecompany/101/apply" enctype="multipart/form-data">
+        <div class="form-field">
+          <label for="first_name">First Name<span aria-hidden="true">*</span></label>
+          <input id="first_name" name="first_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="last_name">Last Name<span aria-hidden="true">*</span></label>
+          <input id="last_name" name="last_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span aria-hidden="true">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="phone_number">Phone</label>
+          <input id="phone_number" name="phone_number" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="hear_about_us">How did you hear about us?</label>
+          <select id="hear_about_us" name="hear_about_us">
+            <option value="">Select...</option>
+            <option value="Job board">Job board</option>
+            <option value="LinkedIn">LinkedIn</option>
+            <option value="Referral">Referral</option>
+          </select>
+        </div>
+        <fieldset class="form-field">
+          <legend>Are you legally authorised to work in Canada?<span aria-hidden="true">*</span></legend>
+          <label for="work_auth_yes"><input id="work_auth_yes" name="work_auth" type="radio" value="Yes" required />Yes</label>
+          <label for="work_auth_no"><input id="work_auth_no" name="work_auth" type="radio" value="No" />No</label>
+        </fieldset>
+        <fieldset class="form-field">
+          <legend>Which tools do you use?</legend>
+          <label for="skills_ts"><input id="skills_ts" name="skills" type="checkbox" value="TypeScript" />TypeScript</label>
+          <label for="skills_sql"><input id="skills_sql" name="skills" type="checkbox" value="SQL" />SQL</label>
+          <label for="skills_figma"><input id="skills_figma" name="skills" type="checkbox" value="Figma" />Figma</label>
+        </fieldset>
+        <div class="form-field">
+          <label for="resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-field">
+          <label for="privacy_consent"
+            ><input id="privacy_consent" name="privacy_consent" type="checkbox" required /> I agree to the privacy
+            policy</label
+          >
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

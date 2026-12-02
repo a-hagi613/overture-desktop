@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company - Career Page</title>
+  </head>
+  <body class="resumator-jobboard-page">
+    <main>
+      <div id="resumator-application-form">
+        <form
+          action="/apply/U2FtcGxlRGF0YTI/Sample-Data-Analyst"
+          method="POST"
+          id="form_submit_new_resume"
+          enctype="multipart/form-data"
+        >
+          <div class="form-group">
+            <label id="resumator-firstname-label" for="resumator-firstname-value" class="control-label"
+              >First Name<i class="asterisk">*</i></label
+            >
+            <input type="text" id="resumator-firstname-value" name="resumator-firstname-value" class="form-control" />
+          </div>
+
+          <div class="form-group">
+            <fieldset>
+              <legend>Are you legally authorised to work in Canada?<i class="asterisk">*</i></legend>
+              <label for="work_auth_yes"
+                ><input id="work_auth_yes" name="resumator-questionnaire[1433410]" type="radio" value="Yes" />Yes</label
+              >
+              <label for="work_auth_no"
+                ><input id="work_auth_no" name="resumator-questionnaire[1433410]" type="radio" value="No" />No</label
+              >
+            </fieldset>
+          </div>
+
+          <div class="form-group" data-show-when="resumator-questionnaire[1433410]:Yes" hidden>
+            <label for="visa_type" class="control-label">Which visa type do you hold?</label>
+            <input type="text" id="visa_type" name="resumator-questionnaire[1433411]" class="form-control" />
+          </div>
+
+          <div class="form-group">
+            <fieldset>
+              <legend>Which tools do you use?</legend>
+              <label for="skills_ts"
+                ><input id="skills_ts" name="resumator-questionnaire[1433412]" type="checkbox" value="TypeScript" />TypeScript</label
+              >
+              <label for="skills_sql"
+                ><input id="skills_sql" name="resumator-questionnaire[1433412]" type="checkbox" value="SQL" />SQL</label
+              >
+              <label for="skills_figma"
+                ><input id="skills_figma" name="resumator-questionnaire[1433412]" type="checkbox" value="Figma" />Figma</label
+              >
+            </fieldset>
+          </div>
+
+          <div id="resumator-resume" class="form-group">
+            <label id="resumator-resume-label" for="resumator-resume-value" class="control-label"
+              >Resume<i class="asterisk">*</i></label
+            >
+            <input type="file" id="resumator-resume-value" name="resumator-resume-value" />
+          </div>
+
+          <a href="#" id="resumator-submit-resume" class="btn btn-primary">Submit Application</a>
+        </form>
+      </div>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
