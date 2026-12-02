@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>My Information — Sample Company</title>
+  </head>
+  <body class="wd-apply">
+    <main id="mainContent">
+      <div data-automation-id="applyFlowPage" id="applyFlowPage">
+        <h1 data-automation-id="pageHeader">My Information</h1>
+        <div data-automation-id="progressBar">1 of 4</div>
+        <div class="css-form">
+          <div class="css-row">
+            <label for="legalNameSection_firstName"
+              >Given Name<span aria-hidden="true">*</span></label
+            >
+            <input
+              id="legalNameSection_firstName"
+              name="legalNameSection_firstName"
+              data-automation-id="legalNameSection_firstName"
+              type="text"
+              autocomplete="given-name"
+              aria-required="true"
+              required
+            />
+          </div>
+          <div class="css-row">
+            <label for="legalNameSection_lastName"
+              >Family Name<span aria-hidden="true">*</span></label
+            >
+            <input
+              id="legalNameSection_lastName"
+              name="legalNameSection_lastName"
+              data-automation-id="legalNameSection_lastName"
+              type="text"
+              autocomplete="family-name"
+              aria-required="true"
+              required
+            />
+          </div>
+          <div class="css-row">
+            <label for="email">Email Address<span aria-hidden="true">*</span></label>
+            <input
+              id="email"
+              name="email"
+              data-automation-id="email"
+              type="email"
+              autocomplete="email"
+              aria-required="true"
+              required
+            />
+          </div>
+          <div class="css-row">
+            <label for="phoneNumber">Phone Number</label>
+            <input
+              id="phoneNumber"
+              name="phoneNumber"
+              data-automation-id="phoneNumber"
+              type="tel"
+              autocomplete="tel"
+            />
+          </div>
+          <div class="css-row">
+            <label for="addressSection_addressLine1"
+              >Address Line 1<span aria-hidden="true">*</span></label
+            >
+            <input
+              id="addressSection_addressLine1"
+              name="addressSection_addressLine1"
+              data-automation-id="addressSection_addressLine1"
+              type="text"
+              autocomplete="address-line1"
+              aria-required="true"
+              required
+            />
+          </div>
+          <div class="css-row">
+            <label for="country" id="country-label">Country</label>
+            <input
+              id="country"
+              name="country"
+              data-automation-id="country"
+              type="text"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="country-listbox"
+              aria-labelledby="country-label"
+              autocomplete="off"
+            />
+            <ul id="country-listbox" role="listbox" hidden>
+              <li role="option" data-value="CA">Canada</li>
+              <li role="option" data-value="US">United States of America</li>
+              <li role="option" data-value="GB">United Kingdom</li>
+            </ul>
+          </div>
+          <div class="css-row">
+            <label for="resume">Resume/CV<span aria-hidden="true">*</span></label>
+            <input
+              id="resume"
+              name="resume"
+              data-automation-id="resume"
+              type="file"
+              accept=".pdf,.doc,.docx,.txt"
+              aria-required="true"
+              required
+            />
+          </div>
+          <fieldset class="css-row">
+            <legend>
+              Are you legally authorized to work in the country of this
+              role?<span aria-hidden="true">*</span>
+            </legend>
+            <label class="css-radio-label">
+              <input
+                id="question_authorizedToWork_yes"
+                name="question_authorizedToWork"
+                data-automation-id="question_authorizedToWork"
+                type="radio"
+                value="Yes"
+                required
+              />
+              Yes
+            </label>
+            <label class="css-radio-label">
+              <input
+                id="question_authorizedToWork_no"
+                name="question_authorizedToWork"
+                data-automation-id="question_authorizedToWork"
+                type="radio"
+                value="No"
+              />
+              No
+            </label>
+          </fieldset>
+          <div class="css-row">
+            <label for="question_website">Portfolio or website</label>
+            <input
+              id="question_website"
+              name="question_website"
+              data-automation-id="question_website"
+              type="url"
+            />
+          </div>
+          <div class="css-row">
+            <label for="question_howDidYouHear">How did you hear about us?</label>
+            <textarea
+              id="question_howDidYouHear"
+              name="question_howDidYouHear"
+              data-automation-id="question_howDidYouHear"
+              rows="3"
+            ></textarea>
+          </div>
+        </div>
+        <div class="css-actions">
+          <button type="button" data-automation-id="bottom-navigation-next">
+            Save and Continue
+          </button>
+        </div>
+      </div>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

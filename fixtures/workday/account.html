@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Create Account — Sample Company</title>
+  </head>
+  <body class="wd-apply">
+    <main id="mainContent">
+      <div data-automation-id="createAccountPage" id="createAccountPage">
+        <h1 data-automation-id="pageHeader">Create Account</h1>
+        <p>
+          Sample Company requires an account before you can apply. Use your
+          email address and a password you keep.
+        </p>
+        <div class="css-form">
+          <div class="css-row">
+            <label for="email">Email Address<span aria-hidden="true">*</span></label>
+            <input
+              id="email"
+              name="email"
+              data-automation-id="email"
+              type="email"
+              autocomplete="email"
+              aria-required="true"
+              required
+            />
+          </div>
+          <div class="css-row">
+            <label for="password">Password<span aria-hidden="true">*</span></label>
+            <input
+              id="password"
+              name="password"
+              data-automation-id="password"
+              type="password"
+              autocomplete="new-password"
+              aria-required="true"
+              required
+            />
+          </div>
+          <div class="css-row">
+            <label for="verifyPassword"
+              >Verify New Password<span aria-hidden="true">*</span></label
+            >
+            <input
+              id="verifyPassword"
+              name="verifyPassword"
+              data-automation-id="verifyPassword"
+              type="password"
+              autocomplete="new-password"
+              aria-required="true"
+              required
+            />
+          </div>
+        </div>
+        <div class="css-actions">
+          <button type="button" data-automation-id="createAccountSubmitButton">
+            Create Account
+          </button>
+        </div>
+      </div>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

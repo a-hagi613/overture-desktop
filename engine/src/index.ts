@@ -15,6 +15,9 @@ import { createEventBus } from "./core/event-bus.ts";
 import { createScheduler } from "./core/scheduler.ts";
 import { createServices } from "./core/services.ts";
 import { createStore } from "./core/store.ts";
+import { createMailAccountStore } from "./mail/account.ts";
+import { testMailboxConnection } from "./mail/connection-test.ts";
+import { createMailService, openMailboxSession } from "./mail/service.ts";
 import { createEngineSourceService } from "./sources/engine-source-service.ts";
 import { createFreehireJobSource } from "./sources/freehire-client.ts";
 import { createCityLookup } from "./sources/place-catalog.ts";
@@ -82,6 +85,8 @@ async function startFromStdin(): Promise<void> {
     config.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const store = createStore({ database, vault, clock, timeZone });
+
+  const mailAccount = createMailAccountStore({ database, vault });
 
   const closableStates = new Set(
     APPLICATION_STATES.slice(0, APPLICATION_STATES.indexOf("submitting")),
@@ -195,6 +200,7 @@ async function startFromStdin(): Promise<void> {
 
   const scheduler = createScheduler({
     services: createServices({
+      mail: createMailService({ account: mailAccount }),
       prep,
       sources: createEngineSourceService(search),
     }),
@@ -235,6 +241,14 @@ async function startFromStdin(): Promise<void> {
             ]
           : [],
       ),
+    mail: {
+      account: mailAccount,
+      testConnection: async (credentials) =>
+        await testMailboxConnection({
+          connect: openMailboxSession,
+          credentials,
+        }),
+    },
     recovery: {
       databasePath: config.dbPath,
       masterKey: key,

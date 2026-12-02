@@ -1,0 +1,16 @@
+{
+  "jobPostingInfo": {
+    "jobPostingId": "3f0c1a9e-fixture-0001",
+    "title": "Sample Feature Analyst",
+    "jobDescription": "<p>Work with a sample team on sample features.</p><p>This is fixture text; no real employer or person is involved.</p>",
+    "location": "Toronto, ON",
+    "additionalLocations": ["Montreal, QC"],
+    "postedOn": "Posted 3 Days Ago",
+    "startDate": "2026-01-05",
+    "jobRequisitionId": "JR-000123",
+    "externalUrl": "https://sampleco.wd5.myworkdayjobs.com/en-US/Sample_Careers/job/Toronto-ON/Sample-Feature-Analyst_JR-000123",
+    "canApply": true,
+    "timeType": "Full time",
+    "country": { "descriptor": "Canada", "id": "canada" }
+  }
+}

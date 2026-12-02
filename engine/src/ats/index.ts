@@ -7,8 +7,10 @@ import { leverAdapter } from "./lever/adapter.ts";
 import { personioAdapter } from "./personio/adapter.ts";
 import { recruiteeAdapter } from "./recruitee/adapter.ts";
 import { smartRecruitersAdapter } from "./smartrecruiters/adapter.ts";
+import { successFactorsAdapter } from "./successfactors/adapter.ts";
 import { teamtailorAdapter } from "./teamtailor/adapter.ts";
 import { workableAdapter } from "./workable/adapter.ts";
+import { workdayAdapter } from "./workday/adapter.ts";
 
 import type { QuestionFieldType } from "./greenhouse/forms/types.ts";
 import { applicantproAdapter } from "./applicantpro/adapter.ts";
@@ -136,9 +138,13 @@ export { recruiteeAdapter } from "./recruitee/adapter.ts";
 
 export { smartRecruitersAdapter } from "./smartrecruiters/adapter.ts";
 
+export { successFactorsAdapter } from "./successfactors/adapter.ts";
+
 export { teamtailorAdapter } from "./teamtailor/adapter.ts";
 
 export { workableAdapter } from "./workable/adapter.ts";
+
+export { workdayAdapter } from "./workday/adapter.ts";
 
 /** The adapters that ship today, keyed by family. */
 export const ATS_ADAPTERS: ReadonlyMap<Ats, AtsAdapter> = new Map<
@@ -166,6 +172,8 @@ export const ATS_ADAPTERS: ReadonlyMap<Ats, AtsAdapter> = new Map<
   ["catsone", catsoneAdapter],
   ["onlyfy", onlyfyAdapter],
   ["herp", herpAdapter],
+  ["successfactors", successFactorsAdapter],
+  ["workday", workdayAdapter],
 ]);
 
 /**

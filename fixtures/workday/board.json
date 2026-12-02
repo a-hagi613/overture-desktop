@@ -1,0 +1,19 @@
+{
+  "total": 2,
+  "jobPostings": [
+    {
+      "title": "Sample Feature Analyst",
+      "externalPath": "Toronto-ON/Sample-Feature-Analyst_JR-000123",
+      "locationsText": "Toronto, ON",
+      "postedOn": "Posted 3 Days Ago",
+      "bulletFields": ["JR-000123"]
+    },
+    {
+      "title": "Sample Platform Engineer",
+      "externalPath": "Remote/Sample-Platform-Engineer_JR-000456",
+      "locationsText": "Remote, Canada",
+      "postedOn": "Posted Today",
+      "bulletFields": ["JR-000456"]
+    }
+  ]
+}
