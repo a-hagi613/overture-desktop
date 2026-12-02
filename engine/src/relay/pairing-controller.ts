@@ -19,7 +19,7 @@ import { persistRelayPairing } from "./relay-wiring.ts";
 
 /** Where the pairing stands, as the Settings screen shows it. */
 export type PairingStatus =
-  | { state: "none" }
+  | { state: "none"; paired: boolean }
   | { state: "waiting" }
   | { state: "confirm"; code: string }
   | { state: "expired" };
@@ -65,7 +65,7 @@ export function createPairingController(
       }
 
       if (pending === null) {
-        return { state: "none" };
+        return { state: "none", paired: deps.holder.current() !== null };
       }
 
       const outcome = await completePairing(pending, deps);

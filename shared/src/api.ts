@@ -610,7 +610,7 @@ export const AUTH_ENGINE_ROUTES = [
 
 /** The pairing state the desktop Settings screen shows (`§13`). The code is shown only when the phone has finished. */
 export const PairingStatusResponseSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("none") }),
+  z.object({ state: z.literal("none"), paired: z.boolean() }),
   z.object({ state: z.literal("waiting") }),
   z.object({ state: z.literal("confirm"), code: z.string().regex(/^\d{6}$/u) }),
   z.object({ state: z.literal("expired") }),
