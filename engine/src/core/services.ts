@@ -1,0 +1,95 @@
+/**
+ * The service seams later packages plug into (`docs/SPEC.md` §21, P2 scope).
+ *
+ * P2 owns the engine's core loop but not search, preparation, the browser or submit. Each seam below is a small
+ * interface with a stub implementation, so the scheduler and the routes are exercised end to end today and
+ * packages P3, P4, P8 and P9 replace one stub without touching the loop.
+ */
+
+import type { Ats } from "@overture/shared/ats";
+
+/** What one source poll found (`§7.1`, P3). */
+export interface SourcePollResult {
+  found: number;
+  dropped: number;
+}
+
+/** Whether a re-checked posting is still live (`§6`, `§8`). */
+export type RecheckResult = "alive" | "closed" | "unknown";
+
+/** Search and re-checks (package P3). */
+export interface SourceService {
+  poll: () => Promise<SourcePollResult>;
+  recheck: (jobId: string) => Promise<RecheckResult>;
+}
+
+/** What preparation produced for one application (package P4). */
+export type PrepareResult = "ready" | "needs_you" | "skipped";
+
+/** Preparation, answering and scoring (package P4). */
+export interface PrepService {
+  prepare: (applicationId: string) => Promise<PrepareResult>;
+}
+
+/** What the executor did with the queue (packages P8, P9). */
+export type SubmitResult = "submitted" | "needs_you" | "none";
+
+/** The submit executor (packages P8, P9). */
+export interface SubmitService {
+  runNext: () => Promise<SubmitResult>;
+}
+
+/** Verification-code reading from the user's mailbox (package P13). */
+export interface MailService {
+  readCode: (since: Date) => Promise<string | null>;
+}
+
+/** Whether the apply browser is running and usable (`§4.1`). */
+export interface BrowserService {
+  familyReady: (ats: Ats) => boolean;
+}
+
+/** Every seam the scheduler uses. */
+export interface EngineServices {
+  sources: SourceService;
+  prep: PrepService;
+  submit: SubmitService;
+  mail: MailService;
+  browser: BrowserService;
+}
+
+/**
+ * The default stubs, each reporting "nothing yet" so no state machine rule can be bypassed by an empty seam.
+ * @returns The stub services.
+ */
+export function createStubServices(): EngineServices {
+  return {
+    sources: {
+      poll: async () => await Promise.resolve({ found: 0, dropped: 0 }),
+      recheck: async () => await Promise.resolve("unknown"),
+    },
+    prep: {
+      prepare: async () => await Promise.resolve("skipped"),
+    },
+    submit: {
+      runNext: async () => await Promise.resolve("none"),
+    },
+    mail: {
+      readCode: async () => await Promise.resolve(null),
+    },
+    browser: {
+      familyReady: () => false,
+    },
+  };
+}
+
+/**
+ * Builds the service set, replacing only the seams a package has implemented.
+ * @param overrides The implemented services; omitted ones stay stubs.
+ * @returns The complete service set.
+ */
+export function createServices(
+  overrides: Partial<EngineServices> = {},
+): EngineServices {
+  return { ...createStubServices(), ...overrides };
+}
