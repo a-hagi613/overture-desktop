@@ -13,6 +13,7 @@ import {
   hasFullRunLabel,
   matrixFor,
   parseLabels,
+  readTimings,
 } from "./e2e-ci.ts";
 import type { PlanInput, Reach } from "./e2e-ci.ts";
 
@@ -234,6 +235,95 @@ test("the plan's shards cover exactly the selected files", () => {
   ).toStrictEqual(result.suites.browser.selected);
 });
 
+test("weighs shards by the recorded duration so a slow file is not stacked behind another", () => {
+  const seconds = {
+    "a.test.ts": 100,
+    "b.test.ts": 60,
+    "c.test.ts": 60,
+    "d.test.ts": 40,
+  };
+
+  const shards = assignShards(Object.keys(seconds), 2, seconds);
+
+  expect(shards.map((shard) => shard.load)).toStrictEqual([140, 120]);
+  expect(shards.map((shard) => shard.files)).toStrictEqual([
+    ["a.test.ts", "d.test.ts"],
+    ["b.test.ts", "c.test.ts"],
+  ]);
+});
+
+test("gives a file heavier than everything else its own shard", () => {
+  const seconds = {
+    "heavy.test.ts": 500,
+    "small-a.test.ts": 60,
+    "small-b.test.ts": 60,
+    "small-c.test.ts": 60,
+    "small-d.test.ts": 60,
+  };
+
+  const shards = assignShards(Object.keys(seconds), 2, seconds);
+
+  expect(shards[0]?.files).toStrictEqual(["heavy.test.ts"]);
+  expect(shards[0]?.load).toBe(500);
+  expect(shards[1]?.load).toBe(240);
+});
+
+test("weighs an unrecorded file as the median of the recorded ones", () => {
+  const seconds = { "a.test.ts": 10, "b.test.ts": 20, "c.test.ts": 30 };
+
+  const shards = assignShards(
+    ["a.test.ts", "b.test.ts", "c.test.ts", "new.test.ts"],
+    2,
+    seconds,
+  );
+
+  expect(shards.map((shard) => shard.load)).toStrictEqual([40, 40]);
+  expect(shards[1]?.files).toStrictEqual(["b.test.ts", "new.test.ts"]);
+});
+
+test("is stable and complete with weights", () => {
+  const seconds = { "a.test.ts": 90, "b.test.ts": 10, "c.test.ts": 40 };
+
+  const first = assignShards(
+    ["a.test.ts", "b.test.ts", "c.test.ts"],
+    2,
+    seconds,
+  );
+
+  const second = assignShards(
+    ["c.test.ts", "a.test.ts", "b.test.ts"],
+    2,
+    seconds,
+  );
+
+  const placed = first.flatMap((shard) => shard.files);
+
+  expect(second).toStrictEqual(first);
+  expect(placed.toSorted()).toStrictEqual([
+    "a.test.ts",
+    "b.test.ts",
+    "c.test.ts",
+  ]);
+  expect(new Set(placed).size).toBe(3);
+});
+
+test("readTimings returns the recorded seconds and tolerates a missing file", () => {
+  const directory = mkdtempSync(join(tmpdir(), "overture-timings-"));
+  const path = join(directory, "timings.json");
+
+  writeFileSync(
+    path,
+    JSON.stringify({ version: 1, seconds: { "a.test.ts": 12.5 } }),
+  );
+
+  try {
+    expect(readTimings(path)).toStrictEqual({ "a.test.ts": 12.5 });
+    expect(readTimings(join(directory, "missing.json"))).toStrictEqual({});
+  } finally {
+    rmSync(directory, { force: true, recursive: true });
+  }
+});
+
 test("an explicit shard count applies to both suites", () => {
   const result = plan([".github/workflows/ci.yml"], { shardCount: 1 });
 
@@ -311,6 +401,7 @@ describe("the shard command", () => {
             ],
             shards: [
               {
+                load: 0,
                 shard: 1,
                 files: [
                   "tests/e2e/greenhouse-fixture.e2e.ts",

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "seconds": {
+    "tests/e2e/greenhouse-fixture.e2e.ts": 27.0,
+    "tests/logic/accounts.test.ts": 19.6,
+    "tests/logic/applicantpro-fixture.test.ts": 88.2,
+    "tests/logic/ashby-filler.test.ts": 79.0,
+    "tests/logic/browser-camoufox.test.ts": 9.1,
+    "tests/logic/careerplug-fixture.test.ts": 87.5,
+    "tests/logic/catsone-fixture.test.ts": 84.5,
+    "tests/logic/greenhouse-filler.test.ts": 123.6,
+    "tests/logic/herp-fixture.test.ts": 92.0,
+    "tests/logic/hireology-fixture.test.ts": 97.5,
+    "tests/logic/hiringthing-fixture.test.ts": 81.7,
+    "tests/logic/isolved-hire-fixture.test.ts": 89.2,
+    "tests/logic/join-com-fixture.test.ts": 189.2,
+    "tests/logic/lever-filler.test.ts": 79.0,
+    "tests/logic/manatal-fixture.test.ts": 85.5,
+    "tests/logic/onlyfy-fixture.test.ts": 82.0,
+    "tests/logic/paylocity-fixture.test.ts": 81.9,
+    "tests/logic/personio-filler.test.ts": 79.0,
+    "tests/logic/recruitee-filler.test.ts": 79.0,
+    "tests/logic/smartrecruiters-filler.test.ts": 79.0,
+    "tests/logic/softgarden-fixture.test.ts": 171.0,
+    "tests/logic/successfactors-filler.test.ts": 68.4,
+    "tests/logic/teamtailor-filler.test.ts": 79.0,
+    "tests/logic/workable-filler.test.ts": 79.0,
+    "tests/logic/workday-filler.test.ts": 68.4,
+    "tests/logic/zoho-recruit-fixture.test.ts": 106.1
+  }
+}

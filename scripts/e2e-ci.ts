@@ -13,6 +13,7 @@
  *
  * Commands:
  *   bun run scripts/e2e-ci.ts plan [--base <ref>] [--labels <a,b>] [--shards N] [--out file] [--github-output file]
+ *     [--timings tests/e2e/timings.json]
  *   bun run scripts/e2e-ci.ts shard --plan e2e-plan.json --suite e2e|browser --shard N [--runner bun|playwright]
  */
 
@@ -101,6 +102,8 @@ export interface Reach {
 
 export interface Shard {
   shard: number;
+  /** The measured seconds this shard's files take together (0 when no timings are recorded). */
+  load: number;
   files: string[];
 }
 
@@ -124,6 +127,8 @@ export interface PlanInput {
   /** Every file some test (the gate's `bun test` run or a suite) imports. */
   known: readonly string[];
   shardCount?: number | undefined;
+  /** Recorded seconds per test file (`tests/e2e/timings.json`); unknown files weigh the median. */
+  seconds?: Readonly<Record<string, number>> | undefined;
 }
 
 /**
@@ -368,33 +373,82 @@ export function buildCoverage(): string[] {
 }
 
 /**
- * Splits files into shards, round-robin over the sorted list so the same input always produces the same shards and
- * every file lands in exactly one.
+ * Splits files into shards by recorded duration (longest first into the least loaded shard), with the file name as a
+ * stable tie-break, so the same input and timings always produce the same shards and every file lands in exactly
+ * one. Without timings every file weighs the same and this is the old round-robin balance.
  * @param files The selected files.
  * @param count The requested shard count.
- * @returns Non-empty shards in shard order.
+ * @param seconds Recorded seconds per file; unknown files weigh the median of the known ones.
+ * @returns Non-empty shards in shard order, each with its measured load.
  */
-export function assignShards(files: readonly string[], count: number): Shard[] {
+export function assignShards(
+  files: readonly string[],
+  count: number,
+  seconds: Readonly<Record<string, number>> = {},
+): Shard[] {
   if (files.length === 0) {
     return [];
   }
 
   const size = Math.max(1, Math.min(Math.trunc(count) || 1, files.length));
 
-  const shards = Array.from({ length: size }, (_, index): Shard => ({
+  const known = Object.values(seconds)
+    .filter((value) => value > 0)
+    .toSorted((a, b) => a - b);
+
+  const fallback = known[Math.floor(known.length / 2)] ?? 1;
+
+  const weight = (file: string) => seconds[file] ?? fallback;
+
+  const buckets: Shard[] = Array.from({ length: size }, (_, index) => ({
     shard: index + 1,
+    load: 0,
     files: [],
   }));
 
-  const ordered = [...files].toSorted((left, right) =>
-    left.localeCompare(right),
+  const ordered = [...files].toSorted(
+    (left, right) => weight(right) - weight(left) || left.localeCompare(right),
   );
 
-  for (const [index, file] of ordered.entries()) {
-    shards[index % size]?.files.push(file);
+  for (const file of ordered) {
+    let best = 0;
+
+    for (let index = 1; index < buckets.length; index += 1) {
+      const bucket = buckets[index];
+      const leader = buckets[best];
+
+      if (
+        bucket !== undefined &&
+        leader !== undefined &&
+        bucket.load < leader.load
+      ) {
+        best = index;
+      }
+    }
+
+    const target = buckets[best];
+
+    if (target !== undefined) {
+      target.files.push(file);
+      target.load += weight(file);
+    }
   }
 
-  return shards.filter((shard) => shard.files.length > 0);
+  const shards: Shard[] = [];
+
+  for (const bucket of buckets) {
+    if (bucket.files.length === 0) {
+      continue;
+    }
+
+    shards.push({
+      shard: bucket.shard,
+      load: Math.round(bucket.load * 10) / 10,
+      files: bucket.files.toSorted((left, right) => left.localeCompare(right)),
+    });
+  }
+
+  return shards;
 }
 
 /**
@@ -509,6 +563,7 @@ export function computePlan(input: PlanInput): Plan {
       shards: assignShards(
         files,
         shardCountFor(suite, files, input.shardCount),
+        input.seconds ?? {},
       ),
     };
   };
@@ -579,12 +634,31 @@ function appendOutputs(planBody: Plan, path: string) {
   writeFileSync(path, `${lines.join("\n")}\n`, { flag: "a" });
 }
 
+/**
+ * Reads the recorded durations the shard balance uses.
+ * @param path The timings file, relative to the repository root unless absolute.
+ * @returns Seconds per repository-relative test file; empty when the file is absent.
+ */
+export function readTimings(path: string): Record<string, number> {
+  const file = localPath(path);
+
+  if (!existsSync(file)) {
+    return {};
+  }
+
+  const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const body = timingsSchema.parse(raw);
+
+  return body.seconds;
+}
+
 function planCommand() {
   const base = flagValue("--base");
   const labels = parseLabels(flagValue("--labels") ?? "");
   const requestedShards = flagValue("--shards");
   const output = flagValue("--out") ?? "e2e-plan.json";
   const githubOutput = flagValue("--github-output");
+  const timings = flagValue("--timings") ?? "tests/e2e/timings.json";
   const changed = base === null ? [] : changedFiles(base);
 
   const planBody = computePlan({
@@ -594,6 +668,7 @@ function planCommand() {
     known: buildCoverage(),
     reaches: buildReach(),
     shardCount: requestedShards === null ? undefined : Number(requestedShards),
+    seconds: readTimings(timings),
   });
 
   writeFileSync(localPath(output), `${JSON.stringify(planBody, null, 2)}\n`);
@@ -607,8 +682,14 @@ function planCommand() {
   }
 }
 
+const timingsSchema = z.object({
+  version: z.literal(1),
+  seconds: z.record(z.string(), z.number()),
+});
+
 const shardSchema = z.object({
   files: z.array(z.string()),
+  load: z.number(),
   shard: z.number(),
 });
 
