@@ -260,17 +260,26 @@ describe("sidecar build and packaged smoke scripts", () => {
 
 describe("packaging workflows", () => {
   test("desktop-build builds both installers with tauri-action and runs the smoke test", () => {
+    const desktop = read(".github/workflows/desktop-build.yml");
     const ci = read(".github/workflows/ci.yml");
 
-    expect(ci).toContain("tauri-apps/tauri-action");
-    expect(ci).toContain("scripts/packaged-smoke.ts");
-    expect(ci).toContain("windows-latest");
-    expect(ci).toContain("macos-latest");
-    expect(ci).toContain("bundles: nsis");
-    expect(ci).toContain("bundles: dmg");
-    expect(ci).toMatch(/--bundles \$\{\{ matrix\.bundles \}\}/u);
-    expect(ci).toContain(
+    expect(desktop).toContain("tauri-apps/tauri-action@v0");
+    expect(desktop).toContain("scripts/packaged-smoke.ts");
+    expect(desktop).toContain("windows-latest");
+    expect(desktop).toContain("macos-latest");
+    expect(desktop).toContain("bundles: nsis");
+    expect(desktop).toContain("bundles: dmg");
+    expect(desktop).toMatch(/--bundles \$\{\{ matrix\.bundles \}\}/u);
+    expect(desktop).toContain(
       "cargo test --manifest-path shell/src-tauri/Cargo.toml --lib",
+    );
+    expect(desktop).toContain("workflow_call");
+    expect(desktop).toContain("workflow_dispatch");
+    expect(desktop).toContain("schedule");
+
+    expect(ci).toContain("uses: ./.github/workflows/desktop-build.yml");
+    expect(ci).toContain(
+      "contains(github.event.pull_request.labels.*.name, 'desktop-build')",
     );
   });
 

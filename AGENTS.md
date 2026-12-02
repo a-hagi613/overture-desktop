@@ -79,6 +79,12 @@ Vendored skills live in `.agents/skills/` (pinned in `skills-lock.json`): `tauri
 - Only one open PR may hold the next migration number in `engine/drizzle/`; later ones renumber on rebase.
 - A PR labelled `do-not-auto-merge` waits for the owner. A PR labelled `high-risk` (auth, encryption, submit path,
   server deploy) runs the full E2E suite.
+- Regular PRs skip the Windows/macOS `desktop-build` so they stay fast. Label the **final PR of each milestone/batch
+  (`M0`, `M1`, `M2`, `M3`, `M4`)** with `desktop-build`: that runs both installers and gates `ci-ok`, so the milestone
+  cannot land with a broken installer. To build any branch without a PR, run the **Desktop build** workflow
+  (`workflow_dispatch`).
+- Always put `Closes #<n>` in package PRs, and confirm that completed GitHub issues close promptly once their package
+  lands on `main`.
 
 ```
 Verification

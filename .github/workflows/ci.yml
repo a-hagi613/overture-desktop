@@ -144,89 +144,13 @@ jobs:
       - run: bun run e2e
 
   desktop-build:
-    name: desktop-build (${{ matrix.os }})
-    # Windows and macOS build the real installers and run the packaged smoke test (`docs/SPEC.md` §20). The job runs
-    # on the nightly schedule, on demand, and on pull requests that touch the desktop shell, its packaging scripts or
-    # the engine build; the scope step turns it into a green no-op otherwise. `ci-ok` requires it whenever it runs,
-    # so the no-op keeps a Linux-only pull request fast while the shell still cannot merge with a red desktop build.
-    if: |
-      github.event_name == 'schedule' ||
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'pull_request'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            bundles: nsis
-          - os: macos-latest
-            bundles: dmg
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Decide whether this run builds a desktop installer
-        id: scope
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --name-only "${BASE_SHA}...HEAD" | grep -Eq '^(shell/|engine/(drizzle/|package\.json|tsconfig\.json)|bun\.lock|package\.json|tsconfig\.json|scripts/|\.github/workflows/(ci|release)\.yml)'; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No shell or engine build change in this pull request; the desktop build is a no-op."
-          fi
-      - name: Set up Bun 1.4.5 (oven-sh/setup-bun v2 @ 0c5077e)
-        if: steps.scope.outputs.build == 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Cache the Bun package cache
-        if: steps.scope.outputs.build == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
-      - run: bun install --frozen-lockfile
-        if: steps.scope.outputs.build == 'true'
-      - name: Compile the engine sidecar and stage the migrations resource
-        if: steps.scope.outputs.build == 'true'
-        run: bun run scripts/build-sidecar.ts
-      - name: Rust unit tests for the sidecar contract and keep-awake policy
-        if: steps.scope.outputs.build == 'true'
-        run: cargo test --manifest-path shell/src-tauri/Cargo.toml --lib
-      - name: Build the ${{ matrix.bundles }} installer
-        if: steps.scope.outputs.build == 'true'
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: .
-          tauriScript: bun run tauri
-          args: --bundles ${{ matrix.bundles }}
-      - name: Packaged smoke test
-        if: steps.scope.outputs.build == 'true'
-        run: bun run scripts/packaged-smoke.ts
-      - name: Upload the installer
-        if: steps.scope.outputs.build == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: overture-installer-${{ matrix.os }}
-          path: |
-            shell/src-tauri/target/release/bundle/nsis/*.exe
-            shell/src-tauri/target/release/bundle/dmg/*.dmg
-          if-no-files-found: error
-
+    name: desktop-build
+    # Windows and macOS build the real installers and run the packaged smoke test (`docs/SPEC.md` §20), but only the
+    # final pull request of a milestone/batch carries the `desktop-build` label, so a regular PR skips the 10+ minute
+    # matrix in 0 seconds. The label is part of `pull_request.types`, so adding or removing it re-runs CI. The nightly
+    # Windows/macOS build lives in `desktop-build.yml`'s own schedule, which keeps `main` honest.
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'desktop-build')
+    uses: ./.github/workflows/desktop-build.yml
 
   browser:
     name: browser
@@ -262,8 +186,9 @@ jobs:
   ci-ok:
     name: ci-ok
     # The one required check on main: gate, security, browser and e2e must pass, verification must pass or be
-    # skipped (push, nightly and draft runs have no body to check), and the desktop build must pass whenever it
-    # runs. It is skipped on a push because the nightly run owns the full Windows/macOS build then.
+    # skipped (push, nightly and draft runs have no body to check), and the desktop build must pass or be skipped:
+    # it is skipped for every pull request without the `desktop-build` label, so a regular PR stays fast, while the
+    # final PR of a milestone/batch waits for Windows + macOS and fails here if either installer build fails.
     if: always()
     needs: [gate, security, verification, e2e, browser, desktop-build]
     runs-on: ubuntu-latest
