@@ -27,6 +27,7 @@ import { memoryPlanCache } from "./plan-cache.ts";
 import type { FormReader } from "./form.ts";
 import { readerSupports } from "./form.ts";
 import type { HttpSend } from "./http.ts";
+import type { Logger } from "../obs/logger.ts";
 import { prepare } from "./prepare.ts";
 import type { PrepareInput } from "./prepare.ts";
 import { createFactSource } from "./answer-plan.ts";
@@ -40,6 +41,7 @@ import type { Vault } from "../db/crypto.ts";
 import type { EngineDatabase } from "../db/open.ts";
 import type { PrepService, PrepareResult } from "../core/services.ts";
 import { ATS_VALUES } from "@overture/shared/ats";
+import type { Ats } from "@overture/shared/ats";
 import {
   applications,
   companies,
@@ -53,6 +55,14 @@ import {
   isCurrencyScopedFactKey,
 } from "@overture/shared/facts";
 import type { GuessKey } from "@overture/shared/facts";
+
+/**
+ * How many discovered jobs one `prepareNext` call may claim.
+ *
+ * A claimed job that yields no card (a tenant session wall, a closed posting) must not end the wake, or a run of
+ * such jobs would keep every other family from being prepared; the cap keeps one call bounded.
+ */
+export const JOBS_PER_CALL = 5;
 
 /** Everything the prep seam needs; the reader, transport and AI client are injectable for tests. */
 export interface PrepServiceDependencies {
@@ -76,6 +86,10 @@ export interface PrepServiceDependencies {
   resumeText?: string;
   /** The jobs still waiting for a card; defaults to the database-backed queue. */
   discovery?: DiscoveryQueue;
+  /** Where prep records a value-free reason line; the engine passes its logger. */
+  logger?: Pick<Logger, "info">;
+  /** Counts a family whose form needs a tenant session, so Health shows it (issue #156). */
+  health?: { recordSignInRequired: (ats: Ats) => void };
 }
 
 interface JobRow {
@@ -346,13 +360,6 @@ export function createPrepService(
       return "skipped";
     }
 
-    if (application.state === "discovered") {
-      dependencies.applications.transition(applicationId, {
-        summary: "prep started",
-        to: "prepping",
-      });
-    }
-
     const factValues = factSources(dependencies);
     const copy = postingCopyOf(dependencies, job.id);
     const scorePrefs = scorePreferences();
@@ -393,10 +400,28 @@ export function createPrepService(
 
     let card;
 
+    /**
+     * Enters `prepping` for a job that is about to become a card (§6).
+     *
+     * The transition waits for the read: a family whose form needs a tenant session stops before this and leaves
+     * the application `discovered`, so no card and no account ever exists (issue #156).
+     */
+    const enterPrepping = () => {
+      if (application.state !== "discovered") {
+        return;
+      }
+
+      dependencies.applications.transition(applicationId, {
+        summary: "prep started",
+        to: "prepping",
+      });
+    };
+
     try {
       card = await prepare(input);
     } catch (error) {
       if (error instanceof Error) {
+        enterPrepping();
         dependencies.applications.transition(applicationId, {
           context: { needsYouReason: "adapter_error" },
           summary: "the form reader failed",
@@ -408,6 +433,20 @@ export function createPrepService(
 
       throw error;
     }
+
+    // Nothing has been approved yet, so prep never creates the tenant account a session-gated form would need:
+    // it leaves the job `discovered`, logs a value-free reason and counts it on Health (issue #156).
+    if (card.outcome === "skipped") {
+      dependencies.health?.recordSignInRequired(ats);
+      dependencies.logger?.info("prep.signin_required", {
+        ats,
+        tenant: job.tenant,
+      });
+
+      return "skipped";
+    }
+
+    enterPrepping();
 
     replaceAnswers(dependencies, applicationId, card.answers);
     replaceDocuments(dependencies, applicationId, card.documents);
@@ -460,30 +499,40 @@ export function createPrepService(
   };
 
   /**
-   * Claims the newest job that has no application yet and prepares it (`§7.3`, `§8`).
+   * Claims the newest job that has no application yet and prepares it (`§7.3`, §8).
    *
-   * Nothing else creates an application, so this is what turns a search into cards. A family prep cannot read yet,
-   * a closed posting or a job that already has an application is never offered by the queue, so the loop ends with
-   * `skipped`.
+   * Nothing else creates an application, so this is what turns a search into cards. A job that produced no card
+   * (a session-gated family, a closed posting) does not end the wake: the next waiting job is tried, up to
+   * {@link JOBS_PER_CALL}, so one family's session wall cannot starve every other family's prep (issue #156).
    * @returns What the card became, or `skipped` when no job is waiting.
    */
   const prepareNext = async (): Promise<PrepareResult> => {
-    const job = discovery.next();
+    const claimNext = async (attempt: number): Promise<PrepareResult> => {
+      if (attempt >= JOBS_PER_CALL) {
+        return "skipped";
+      }
 
-    if (job === null) {
-      return "skipped";
-    }
+      const job = discovery.next();
 
-    const applicationId = discovery.claim(
-      job.id,
-      dependencies.clock.now().toISOString(),
-    );
+      if (job === null) {
+        return "skipped";
+      }
 
-    if (applicationId === null) {
-      return "skipped";
-    }
+      const applicationId = discovery.claim(
+        job.id,
+        dependencies.clock.now().toISOString(),
+      );
 
-    return await prepareApplication(applicationId);
+      if (applicationId === null) {
+        return await claimNext(attempt + 1);
+      }
+
+      const result = await prepareApplication(applicationId);
+
+      return result === "skipped" ? await claimNext(attempt + 1) : result;
+    };
+
+    return await claimNext(0);
   };
 
   /**

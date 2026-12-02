@@ -31,7 +31,10 @@ import {
 import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
 import { createSourceStore } from "./sources/store.ts";
-import { createEngineFormReaders } from "./ats/readers.ts";
+import {
+  createBrowserFormReader,
+  createEngineFormReaders,
+} from "./ats/readers.ts";
 import { browserOpenerFromEnvironment } from "./auth/browser.ts";
 import { createSignInService } from "./auth/service.ts";
 import { createEncryptedTokenStore } from "./auth/token-store.ts";
@@ -256,19 +259,6 @@ async function startFromStdin(): Promise<void> {
     version: config.version,
   });
 
-  const prep = createPrepService({
-    ai,
-    applications,
-    clock,
-    database,
-    // Greenhouse reads over HTTP, bundle B from each posting URL. Rippling and Gem need the apply browser's
-    // rendered read, which the executor owns (P9); until it is supplied their jobs stay `discovered` (§7.3).
-    reader: createEngineFormReaders(),
-    send: async (url, init) => await fetch(url, init),
-    store,
-    vault,
-  });
-
   // §10.2–§10.7: the one apply browser, the submit executor, its hard fixture guard and the Live view hub.
   // The browser is loaded on the first submit, never at boot: the compiled sidecar cannot embed Camoufox's data
   // files, so an eager import would stop the engine before it answers health.
@@ -282,6 +272,24 @@ async function startFromStdin(): Promise<void> {
     os: null,
     profileDir: browserProfile,
     windowSize: [1280, 900],
+  });
+
+  const prep = createPrepService({
+    ai,
+    applications,
+    clock,
+    database,
+    health,
+    logger,
+    // Greenhouse and bundle B read over HTTP. Rippling, Gem, Workday and SuccessFactors need the apply browser's
+    // rendered read (§8 step 2). The read goes through the lazy driver, so Camoufox is still imported only when a
+    // page is actually opened, never at boot (issue #80's chromium-bidi fix).
+    reader: createEngineFormReaders({
+      browser: createBrowserFormReader(async (url) => await driver.open(url)),
+    }),
+    send: async (url, init) => await fetch(url, init),
+    store,
+    vault,
   });
 
   const live = createLiveViewHub({ clock });

@@ -90,6 +90,11 @@ export interface FormPlan {
 /** The outcome of reading a form, or the reason it could not be read. */
 export type FormRead =
   | { kind: "questions"; plan: FormPlan }
+  /**
+   * The family serves the form only inside a candidate session, and the page asked for that session instead.
+   * Prep stops here: nothing is approved yet, so it creates no account and builds no card (issue #156).
+   */
+  | { kind: "sign_in_required"; detail: string }
   | { kind: "unavailable"; detail: string };
 
 /**
