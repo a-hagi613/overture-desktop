@@ -425,6 +425,13 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
     return;
   }
 
+  if (pathname === "/api/v1/mail-account" && method === "GET") {
+    // A fresh account has no mailbox; the card must show its empty state, not an error.
+    await answer(route, 200, { configured: false, host: null, user: null });
+
+    return;
+  }
+
   if (pathname === "/api/v1/question-bank" && method === "GET") {
     await answer(route, 200, { entries: [] });
 
@@ -666,6 +673,142 @@ test.describe("onboarding and settings", () => {
     await expect(page.getByText(RESUME_LINES[0] ?? "")).toBeVisible();
   });
 
+  test("a fresh account sees the empty mailbox state, not an error", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await mockEngine(page, seed);
+    await page.goto("/settings");
+
+    await expect(page.getByText("No mailbox connected yet.")).toBeVisible();
+    await expect(
+      page.getByText("The mailbox setting did not load."),
+    ).toHaveCount(0);
+  });
+
+  test("Prefer not to say is a pressed toggle that fills the answer", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await mockEngine(page, seed);
+    await page.goto("/onboarding/gaps");
+
+    const prefer = page.getByRole("button", {
+      name: "Prefer not to say for Gender",
+    });
+
+    await expect(prefer).toHaveAttribute("aria-pressed", "false");
+    await prefer.click();
+    await expect(prefer).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#fact-eeo_gender")).toHaveValue(
+      PREFER_NOT_TO_SAY,
+    );
+
+    // A toggle that is already pressed answers the question; pressing again clears it.
+    await prefer.click();
+    await expect(prefer).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#fact-eeo_gender")).toHaveValue("");
+  });
+
+  test("Settings keeps the role list behind a summary until Edit", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+    seed.profiles = [
+      {
+        active: true,
+        backfillDays: 7,
+        excludedEmployers: [],
+        id: "default",
+        places: ["city:de:berlin"],
+        titles: ["Software Engineer (general)"],
+        workModes: ["remote"],
+      },
+    ];
+
+    await mockEngine(page, seed);
+    await page.goto("/settings");
+
+    const role = page.getByRole("checkbox", {
+      name: "Software Engineer (general)",
+    });
+
+    await expect(
+      page
+        .getByRole("list", { name: "Roles" })
+        .getByText("Software Engineer (general)"),
+    ).toBeVisible();
+    await expect(role).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Edit roles" }).click();
+    await expect(role).toBeVisible();
+    await expect(role).toBeChecked();
+
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(role).toHaveCount(0);
+  });
+
+  test("Settings section links jump to each section", async ({ page }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await mockEngine(page, seed);
+    await page.goto("/settings");
+
+    const nav = page.getByRole("navigation", { name: "Settings sections" });
+
+    await expect(nav.getByRole("link", { name: "Your details" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your details", level: 2 }),
+    ).toBeVisible();
+    await expect(page.locator("#settings-mail")).toBeAttached();
+    await nav.getByRole("link", { name: "Mail" }).click();
+
+    await expect(page).toHaveURL(/#settings-mail$/u);
+    await expect(page.locator("#settings-mail")).toBeInViewport();
+  });
+
+  test("the desktop sidebar background runs the full page", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await mockEngine(page, seed);
+    await page.goto("/onboarding/gaps");
+    await expect(page.getByLabel(factLabels.legal_name)).toBeVisible();
+
+    const sizes = await page.evaluate(() => ({
+      page: globalThis.document.documentElement.scrollHeight,
+      sidebar:
+        globalThis.document.querySelector("header")?.getBoundingClientRect()
+          .height ?? 0,
+    }));
+
+    expect(sizes.sidebar).toBeGreaterThanOrEqual(sizes.page - 8);
+  });
+
   test("Settings shows the confirmed facts and saves an edit", async ({
     page,
   }) => {
@@ -758,7 +901,9 @@ test.describe("onboarding and settings", () => {
 
     await Promise.all(
       EEO_KEYS.map(async (key) =>
-        page.getByLabel(factLabels[key]).fill(PREFER_NOT_TO_SAY),
+        page
+          .getByRole("textbox", { name: factLabels[key] })
+          .fill(PREFER_NOT_TO_SAY),
       ),
     );
 

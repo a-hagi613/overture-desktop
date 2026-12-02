@@ -6,6 +6,7 @@ import { copy } from "../../lib/copy.ts";
 import { GAP_FACT_KEYS, PREFER_NOT_TO_SAY } from "../../lib/gap-facts.ts";
 import { Button } from "../ui/button.tsx";
 import { Card } from "../ui/card.tsx";
+import { cn } from "../ui/cn.ts";
 import { Input } from "../ui/input.tsx";
 
 const YES_NO_KEYS: ReadonlySet<FactKey> = new Set<FactKey>([
@@ -88,9 +89,21 @@ export function GapsForm({
                 />
                 {key.startsWith("eeo_") ? (
                   <Button
-                    className="shrink-0"
+                    ariaLabel={`${copy.gaps.preferNot} for ${factLabels[key]}`}
+                    ariaPressed={values[key] === PREFER_NOT_TO_SAY}
+                    className={cn(
+                      "shrink-0 rounded-full",
+                      values[key] === PREFER_NOT_TO_SAY &&
+                        "border-foreground bg-foreground text-primary-ink hover:border-foreground hover:bg-foreground",
+                    )}
                     onClick={() => {
-                      setValues({ ...values, [key]: PREFER_NOT_TO_SAY });
+                      setValues({
+                        ...values,
+                        [key]:
+                          values[key] === PREFER_NOT_TO_SAY
+                            ? ""
+                            : PREFER_NOT_TO_SAY,
+                      });
                     }}
                     size="default"
                     variant="secondary"

@@ -23,15 +23,18 @@ import { PreferencesRolesSection } from "./preferences-roles-section.tsx";
  * @param props.initial The starting values.
  * @param props.profileId The id the profile is stored under.
  * @param props.submitLabel The submit button's label.
+ * @param props.collapsible Whether the role list starts behind a summary and Edit.
  * @param props.onSaved Called with the saved profile.
  * @returns The form.
  */
 export function PreferencesForm({
+  collapsible = false,
   initial = EMPTY_PREFERENCES,
   profileId = "default",
   submitLabel,
   onSaved,
 }: {
+  collapsible?: boolean;
   initial?: PreferencesValues | undefined;
   profileId?: string;
   submitLabel: string;
@@ -85,6 +88,7 @@ export function PreferencesForm({
       }}
     >
       <PreferencesRolesSection
+        collapsible={collapsible}
         onChange={(roles) => {
           setValues({ ...values, roles });
         }}
