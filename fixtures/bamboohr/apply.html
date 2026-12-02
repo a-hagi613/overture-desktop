@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="careers">
+      <section class="job-details">
+        <h1>Sample Feature Analyst</h1>
+        <p class="location">Toronto, Ontario, Canada</p>
+        <p>Sample posting text. This role analyses product usage for a sample team.</p>
+      </section>
+
+      <section id="apply">
+        <h2>Apply for this position</h2>
+        <form id="applicationForm" class="BambooHR-ATS-Form" method="post" action="/careers/101/apply" enctype="multipart/form-data">
+          <input type="hidden" name="jobId" value="101" />
+          <input type="hidden" name="source" value="careers" />
+
+          <div class="form-group">
+            <label for="firstName">First Name<span aria-hidden="true">*</span></label>
+            <input id="firstName" name="firstName" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="lastName">Last Name<span aria-hidden="true">*</span></label>
+            <input id="lastName" name="lastName" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="email">Email<span aria-hidden="true">*</span></label>
+            <input id="email" name="email" type="email" required />
+          </div>
+          <div class="form-group">
+            <label for="phoneNumber">Phone</label>
+            <input id="phoneNumber" name="phoneNumber" type="tel" />
+          </div>
+          <div class="form-group">
+            <label for="city">City</label>
+            <input id="city" name="city.value" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="countryId">Country<span aria-hidden="true">*</span></label>
+            <select id="countryId" name="countryId.value" required>
+              <option value="">Please select</option>
+              <option value="Canada">Canada</option>
+              <option value="United Kingdom">United Kingdom</option>
+              <option value="United States">United States</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="websiteUrl">Website</label>
+            <input id="websiteUrl" name="websiteUrl" type="url" />
+          </div>
+          <div class="form-group">
+            <label for="references">References</label>
+            <textarea id="references" name="references" rows="4"></textarea>
+          </div>
+          <div class="form-group">
+            <label for="resumeFileId">Resume<span aria-hidden="true">*</span></label>
+            <input id="resumeFileId" name="resumeFileId" type="file" accept=".pdf,.doc,.docx" required />
+          </div>
+          <div class="form-group">
+            <label for="coverLetterFileId">Cover Letter</label>
+            <input id="coverLetterFileId" name="coverLetterFileId" type="file" accept=".pdf,.doc,.docx" />
+          </div>
+          <div class="form-group">
+            <label for="customQuestionAnswers_short_496">Which product analytics tool do you use most?</label>
+            <input id="customQuestionAnswers_short_496" name="customQuestionAnswers.short_496" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="customQuestionAnswers_dropdown_497">How did you hear about us?</label>
+            <select id="customQuestionAnswers_dropdown_497" name="customQuestionAnswers.dropdown_497">
+              <option value="">Please select</option>
+              <option value="Job board">Job board</option>
+              <option value="LinkedIn">LinkedIn</option>
+              <option value="Referral">Referral</option>
+            </select>
+          </div>
+        </form>
+        <div class="form-footer">
+          <button type="submit" form="applicationForm">Submit Application</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="posting">
+      <section class="posting-body">
+        <h1>Sample Feature Analyst</h1>
+        <p>Toronto, Ontario</p>
+        <p>Sample posting text. This role analyses product usage for a sample team.</p>
+      </section>
+
+      <form id="newsletter" class="newsletter" method="post" action="/newsletter">
+        <label for="newsletter_email">Email</label>
+        <input id="newsletter_email" name="newsletter[email]" type="email" />
+        <button type="submit">Subscribe</button>
+      </form>
+
+      <form id="new_application" class="application-form" method="post" action="/en/postings/abc-123/applications" enctype="multipart/form-data">
+        <input type="hidden" name="authenticity_token" value="sample-token" />
+
+        <div class="form-field">
+          <label for="application_form_application_first_name">First name</label>
+          <input
+            id="application_form_application_first_name"
+            name="application_form[application][first_name]"
+            type="text"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_last_name">Last name</label>
+          <input
+            id="application_form_application_last_name"
+            name="application_form[application][last_name]"
+            type="text"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_email">Email</label>
+          <input
+            id="application_form_application_email"
+            name="application_form[application][email]"
+            type="email"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_phone">Phone</label>
+          <input
+            id="application_form_application_phone"
+            name="application_form[application][phone]"
+            type="tel"
+          />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_linkedin_url">LinkedIn</label>
+          <input
+            id="application_form_application_linkedin_url"
+            name="application_form[application][linkedin_url]"
+            type="url"
+          />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_cv">Resume</label>
+          <input
+            id="application_form_application_cv"
+            name="application_form[application][cv]"
+            type="file"
+            accept=".pdf,.doc,.docx"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_cover_letter">Cover letter</label>
+          <textarea
+            id="application_form_application_cover_letter"
+            name="application_form[application][cover_letter]"
+            rows="4"
+          ></textarea>
+        </div>
+        <fieldset class="form-field">
+          <legend>Are you authorised to work in Canada?<span aria-hidden="true">*</span></legend>
+          <label for="work_auth_yes"><input id="work_auth_yes" name="application_form[application][answers][148281]" type="radio" value="Yes" required />Yes</label>
+          <label for="work_auth_no"><input id="work_auth_no" name="application_form[application][answers][148281]" type="radio" value="No" />No</label>
+        </fieldset>
+
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

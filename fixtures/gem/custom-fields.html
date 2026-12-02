@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="gem-job-board">
+      <form id="gem-application-form" method="post" action="/samplecompany/102/apply">
+        <div class="form-field">
+          <label for="first_name">First Name<span aria-hidden="true">*</span></label>
+          <input id="first_name" name="first_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="education_level">Highest education</label>
+          <select id="education_level" name="education_level">
+            <option value="">Select...</option>
+            <option value="College Diploma">College Diploma</option>
+            <option value="Bachelor's Degree">Bachelor's Degree</option>
+            <option value="Master's Degree">Master's Degree</option>
+          </select>
+        </div>
+        <fieldset class="form-field">
+          <legend>Which arrangement do you prefer?</legend>
+          <label for="arr_remote"><input id="arr_remote" name="arrangement" type="radio" value="Remote" />Remote</label>
+          <label for="arr_office"><input id="arr_office" name="arrangement" type="radio" value="Office" />Office</label>
+        </fieldset>
+        <div class="form-field" data-show-when="arrangement:Remote" hidden>
+          <label for="remote_city">Which city would you work from?</label>
+          <input id="remote_city" name="remote_city" type="text" />
+        </div>
+        <div class="form-field">
+          <label for="resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="resume" name="resume" type="file" required />
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

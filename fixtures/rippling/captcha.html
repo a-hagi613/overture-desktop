@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="rippling-ats">
+      <form data-testid="rippling-application-form" method="post" action="/sample-company/jobs/RIP-1003/apply">
+        <div class="form-field">
+          <label for="firstName">First Name<span aria-hidden="true">*</span></label>
+          <input id="firstName" name="firstName" type="text" required />
+        </div>
+        <div class="cf-turnstile" data-turnstile-sitekey="10000000-ffff-ffff-ffff-000000000006">
+          Verify you are human
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -265,9 +265,9 @@ describe("§7.3 Greenhouse form URL", () => {
 });
 
 describe("§21 adapter registry", () => {
-  test("registers Greenhouse and the bundle-A families, leaving bundle B for P11", () => {
+  test("registers Greenhouse, the bundle-A families and the shipped bundles after it", () => {
     expect(adapterFor("greenhouse")).toBe(greenhouseAdapter);
     expect(adapterFor("lever")?.ats).toBe("lever");
-    expect(adapterFor("bamboohr")).toBeNull();
+    expect(adapterFor("bamboohr")?.ats).toBe("bamboohr");
   });
 });

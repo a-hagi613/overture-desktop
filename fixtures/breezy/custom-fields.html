@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="position">
+      <form id="application-form" class="application-form" method="post" action="/p/102-sample-analyst/apply">
+        <div class="form-group">
+          <label for="q-5f0ad0d4c1a2b3">First Name<span aria-hidden="true">*</span></label>
+          <input id="q-5f0ad0d4c1a2b3" name="5f0ad0d4c1a2b3" type="text" required />
+        </div>
+        <fieldset class="form-group">
+          <legend>Are you legally authorised to work in Canada?<span aria-hidden="true">*</span></legend>
+          <label for="work_auth_yes"><input id="work_auth_yes" name="c0ffee00a1b201" type="radio" value="Yes" required />Yes</label>
+          <label for="work_auth_no"><input id="work_auth_no" name="c0ffee00a1b201" type="radio" value="No" />No</label>
+        </fieldset>
+        <div class="form-group" data-show-when="c0ffee00a1b201:Yes" hidden>
+          <label for="visa_type">Which visa type do you hold?</label>
+          <input id="visa_type" name="c0ffee00a1b203" type="text" />
+        </div>
+        <fieldset class="form-group">
+          <legend>Which tools do you use?</legend>
+          <label for="skills_ts"><input id="skills_ts" name="c0ffee00a1b204" type="checkbox" value="TypeScript" />TypeScript</label>
+          <label for="skills_sql"><input id="skills_sql" name="c0ffee00a1b204" type="checkbox" value="SQL" />SQL</label>
+          <label for="skills_figma"><input id="skills_figma" name="c0ffee00a1b204" type="checkbox" value="Figma" />Figma</label>
+        </fieldset>
+        <div class="form-group">
+          <label for="q-5f0ad0d4c1a2d5">Email<span aria-hidden="true">*</span></label>
+          <input id="q-5f0ad0d4c1a2d5" name="5f0ad0d4c1a2d5" type="email" required />
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
