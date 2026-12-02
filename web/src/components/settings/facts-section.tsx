@@ -114,7 +114,10 @@ export function FactsSection() {
   return (
     <Card ariaLabelledBy="facts-heading" className="space-y-6 p-6">
       <div>
-        <h2 className="font-sans text-lg font-semibold" id="facts-heading">
+        <h2
+          className="font-sans text-panel-title font-semibold"
+          id="facts-heading"
+        >
           {copy.settings.factsHeading}
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
