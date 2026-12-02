@@ -13,8 +13,12 @@ import { createApplicationService } from "./core/applications.ts";
 import { systemClock } from "./core/clock.ts";
 import { createEventBus } from "./core/event-bus.ts";
 import { createScheduler } from "./core/scheduler.ts";
-import { createStubServices } from "./core/services.ts";
+import { createServices } from "./core/services.ts";
 import { createStore } from "./core/store.ts";
+import { createEngineSourceService } from "./sources/engine-source-service.ts";
+import { createFreehireJobSource } from "./sources/freehire-client.ts";
+import { createSearchService } from "./sources/search-service.ts";
+import { createSourceStore } from "./sources/store.ts";
 import { parseStartupConfig } from "./config.ts";
 import { createVault, decodeMasterKey } from "./db/crypto.ts";
 import { migrateEngineDatabase } from "./db/migrations.ts";
@@ -23,6 +27,7 @@ import { startEngineServer } from "./api/server.ts";
 import type { ApiSecurityConfig } from "./api/security.ts";
 import { createHealthService } from "./obs/health.ts";
 import { createLogger } from "./obs/logger.ts";
+import { APPLICATION_STATES, overtureUserAgent } from "@overture/shared";
 
 export const ENGINE_PACKAGE = "P2";
 
@@ -56,6 +61,33 @@ async function startFromStdin(): Promise<void> {
     config.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const store = createStore({ database, vault, clock, timeZone });
+
+  const closableStates = new Set(
+    APPLICATION_STATES.slice(0, APPLICATION_STATES.indexOf("submitting")),
+  );
+
+  const search = createSearchService({
+    onJobClosed: (jobId) => {
+      const application = applications
+        .list()
+        .find((row) => row.jobId === jobId);
+
+      if (application === undefined || !closableStates.has(application.state)) {
+        return;
+      }
+
+      applications.transition(application.id, {
+        summary: "the posting is gone at re-check",
+        to: "closed",
+      });
+    },
+    profiles: () => store.getSearchProfiles(),
+    source: createFreehireJobSource({
+      userAgent: overtureUserAgent(config.version),
+    }),
+    store: createSourceStore(database.sqlite),
+  });
+
   const health = createHealthService({ clock, version: config.version });
   const allowedOrigins = [...config.shellOrigins];
 
@@ -82,7 +114,9 @@ async function startFromStdin(): Promise<void> {
   allowedOrigins.push(server.url, server.url.replace("127.0.0.1", "localhost"));
 
   const scheduler = createScheduler({
-    services: createStubServices(),
+    services: createServices({
+      sources: createEngineSourceService(search),
+    }),
     clock,
   });
 
