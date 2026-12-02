@@ -146,8 +146,8 @@ export interface EngineApiDependencies {
   /** The first matching jobs for the last onboarding step. */
   matchPreview?: () => Promise<readonly MatchPreviewItem[]>;
   /**
-   * Starts the first search and prep run when the person presses Start (`§7.0` step 5). The engine passes the
-   * scheduler's forced poll; a test may omit it.
+   * Starts the first search and prep run when the person presses Start (`§7.0` step 5), and re-runs after a
+   * preference save (`§7`). The engine prunes work the old query produced and then forces a poll; a test may omit it.
    */
   beginSearch?: (() => void) | undefined;
   /** The master key and where its recovery file lives (`§14.1`). */
@@ -652,9 +652,15 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       );
     }
 
+    const saved = dependencies.store.putSearchProfiles(parsed.data.profiles);
+
+    // §7: preferences are the FreeHire query. Saving them starts a search under the new query and drops work the
+    // old one produced, so the board does not keep showing jobs the person just stopped asking for.
+    dependencies.beginSearch?.();
+
     return context.json(
       SearchProfilesSchema.parse({
-        profiles: dependencies.store.putSearchProfiles(parsed.data.profiles),
+        profiles: saved,
       }),
     );
   });

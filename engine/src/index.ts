@@ -13,6 +13,7 @@ import { createApplicationService } from "./core/applications.ts";
 import { systemClock } from "./core/clock.ts";
 import { createEventBus } from "./core/event-bus.ts";
 import { createPacingService } from "./core/pacing.ts";
+import { pruneUnmatchedJobs } from "./core/preference-prune.ts";
 import { createScheduler } from "./core/scheduler.ts";
 import { createServices } from "./core/services.ts";
 import { createStore } from "./core/store.ts";
@@ -297,6 +298,25 @@ async function startFromStdin(): Promise<void> {
   await submit.recover();
 
   const scheduler = createScheduler({
+    prune: () => {
+      try {
+        const report = pruneUnmatchedJobs({
+          database,
+          profiles: store.getSearchProfiles(),
+        });
+
+        if (report.jobsRemoved > 0) {
+          logger.info("search.pruned", {
+            applications: report.applicationsRemoved,
+            jobs: report.jobsRemoved,
+          });
+        }
+      } catch (error) {
+        logger.error("search.prune_failed", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
     services: createServices({
       mail: createMailService({ account: mailAccount }),
       prep,
@@ -366,7 +386,8 @@ async function startFromStdin(): Promise<void> {
     },
     webDistDir: resolveWebDistDir(),
     port: config.port,
-    // §7.0 step 5: Start asks for the first search and prep now, instead of waiting for the next 30-minute poll.
+    // §7.0 step 5 / §7: Start and a preference save both begin a search under the saved query. The scheduler
+    // prunes work the old query produced before it polls, and queues a forced poll if one is already running.
     beginSearch: () => {
       void scheduler.tick({ forcePoll: true });
     },

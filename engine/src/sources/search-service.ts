@@ -62,11 +62,35 @@ export const SEARCH_CHANGES_SINCE_MAX_DAYS = 29;
 const PROFILE_POLL_KEY = (profileId: string) =>
   `search.profile.${profileId}.last_poll_at`;
 
+/**
+ * The exact query a profile last polled, so a changed role, place or exclusion starts a new backfill.
+ * @param profileId The search profile id.
+ * @returns The settings key.
+ */
+const PROFILE_QUERY_KEY = (profileId: string) =>
+  `search.profile.${profileId}.query`;
+
 const CHANGES_CURSOR_KEY = "search.changes.cursor";
 const CHANGES_SINCE_KEY = "search.changes.since";
 
 function isoOf(ms: number): string {
   return new Date(ms).toISOString();
+}
+
+/**
+ * The stable form of one profile's search, so saving the same preferences again does not reset the poll and a real
+ * change does. Order does not matter: a reordered place list is the same query.
+ * @param preferences The profile's search.
+ * @returns A JSON signature.
+ */
+function querySignatureOf(preferences: SearchPreferences): string {
+  return JSON.stringify({
+    backfillDays: preferences.backfillDays,
+    categories: [...preferences.categories].toSorted(),
+    excludedEmployers: [...preferences.excludedEmployers].toSorted(),
+    placeIds: [...preferences.placeIds].toSorted(),
+    titleWords: [...preferences.titleWords].toSorted(),
+  });
 }
 
 function emptyDrops(): SearchDropCounters {
@@ -348,9 +372,12 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     profile: SearchProfile,
     preferences: SearchPreferences,
     report: SearchPollReport,
-  ): Promise<void> {
+  ): Promise<"backfill" | "fresh"> {
     const key = PROFILE_POLL_KEY(profile.id);
-    const lastPoll = deps.store.get(key);
+    const signature = querySignatureOf(preferences);
+    const lastQuery = deps.store.get(PROFILE_QUERY_KEY(profile.id));
+    // A changed query is a new search: it gets its own seven-day backfill instead of the one-hour fresh window.
+    const lastPoll = lastQuery === signature ? deps.store.get(key) : null;
     const mode = lastPoll === null ? "backfill" : "fresh";
     const now = clock.now();
 
@@ -368,6 +395,9 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     const finishedAt = isoOf(clock.now());
 
     deps.store.set(key, finishedAt, finishedAt);
+    deps.store.set(PROFILE_QUERY_KEY(profile.id), signature, finishedAt);
+
+    return mode;
   }
 
   async function pollAll(
@@ -375,30 +405,40 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     index: number,
     report: SearchPollReport,
     excluded: readonly string[],
-  ): Promise<void> {
+  ): Promise<boolean> {
     const profile = profiles[index];
 
     if (profile === undefined) {
-      return;
+      return false;
     }
 
+    let backfilled = false;
+
     try {
-      await pollProfile(
-        profile,
-        preferencesFor(
-          {
-            ...profile,
-            backfillDays: profile.backfillDays || DEFAULT_BACKFILL_DAYS,
-          },
-          excluded,
-        ),
-        report,
-      );
+      backfilled =
+        (await pollProfile(
+          profile,
+          preferencesFor(
+            {
+              ...profile,
+              backfillDays: profile.backfillDays || DEFAULT_BACKFILL_DAYS,
+            },
+            excluded,
+          ),
+          report,
+        )) === "backfill";
     } catch (error) {
       report.error = error instanceof Error ? error.message : String(error);
     }
 
-    await pollAll(profiles, index + 1, report, excluded);
+    const laterBackfilled = await pollAll(
+      profiles,
+      index + 1,
+      report,
+      excluded,
+    );
+
+    return backfilled || laterBackfilled;
   }
 
   async function poll(): Promise<SearchPollReport> {
@@ -419,17 +459,11 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     const profiles = deps.profiles().filter((profile) => profile.active);
     const excluded = deps.excludedEmployers?.() ?? [];
 
-    const freshProfiles = profiles.filter(
-      (profile) => deps.store.get(PROFILE_POLL_KEY(profile.id)) !== null,
-    ).length;
-
     report.profiles = profiles.length;
-    report.mode =
-      profiles.length > 0 && freshProfiles === profiles.length
-        ? "fresh"
-        : "backfill";
 
-    await pollAll(profiles, 0, report, excluded);
+    const backfilled = await pollAll(profiles, 0, report, excluded);
+
+    report.mode = backfilled || profiles.length === 0 ? "backfill" : "fresh";
 
     report.durationMs = clock.now() - started;
 
