@@ -32,6 +32,49 @@ export const StartupConfigSchema = z.object({
 
 export type StartupConfig = z.infer<typeof StartupConfigSchema>;
 
+/** Where FreeHire lives in production (`docs/SPEC.md` §7.1). The only value a normal run uses. */
+export const FREEHIRE_DEFAULT_BASE_URL = "https://freehire.me";
+
+/** Turns on the loopback FreeHire stand-in the end-to-end specs serve. Never set on a user's machine. */
+export const FREEHIRE_FIXTURE_SWITCH_ENV = "OVERTURE_E2E_FIXTURE_SERVICES";
+
+/** The loopback origin the fixture switch may redirect FreeHire reads to. */
+export const FREEHIRE_FIXTURE_ORIGIN_ENV = "OVERTURE_FREEHIRE_BASE_URL";
+
+/** The environment as the process boundary read it, so this module stays pure and testable. */
+export type ServiceEnvironment = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Reads where FreeHire reads go. A normal run always talks to the real service; an end-to-end run may point the
+ * same client at a local fixture, and only at a loopback address, so a stray environment variable can never send
+ * a person's search to another host.
+ * @param env The process environment.
+ * @returns The FreeHire origin.
+ */
+export function freehireBaseUrlFromEnvironment(
+  env: ServiceEnvironment,
+): string {
+  if ((env[FREEHIRE_FIXTURE_SWITCH_ENV] ?? "").trim() !== "1") {
+    return FREEHIRE_DEFAULT_BASE_URL;
+  }
+
+  const configured = (env[FREEHIRE_FIXTURE_ORIGIN_ENV] ?? "").trim();
+
+  if (configured === "") {
+    return FREEHIRE_DEFAULT_BASE_URL;
+  }
+
+  try {
+    const url = new URL(configured);
+
+    return url.hostname === "127.0.0.1" || url.hostname === "::1"
+      ? url.origin
+      : FREEHIRE_DEFAULT_BASE_URL;
+  } catch {
+    return FREEHIRE_DEFAULT_BASE_URL;
+  }
+}
+
 /**
  * Parses the shell's stdin handshake.
  * @param text The JSON text.

@@ -270,6 +270,13 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
     return;
   }
 
+  if (pathname === "/api/v1/onboarding/signed-in" && method === "POST") {
+    seed.signedIn = true;
+    await answer(route, 200, { ok: true });
+
+    return;
+  }
+
   if (pathname === "/api/v1/onboarding/start" && method === "POST") {
     seed.started = true;
     await answer(route, 200, { ok: true });

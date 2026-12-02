@@ -5,6 +5,7 @@
 export const copy = {
   nav: {
     main: "Main",
+    skipToContent: "Skip to content",
     onboardingProgress: "Onboarding progress",
     brandName: "Overture",
     themeToLight: "Use light theme",
@@ -62,6 +63,8 @@ export const copy = {
     body: "We open your browser. Finish signing in there, then come back to this window.",
     button: "Continue with Google",
     waiting: "Waiting for you to finish in your browser.",
+    accountUnreachable:
+      "We could not reach your Overture account. Check the connection, then try again.",
     openFailed: "Your browser did not open. Try again.",
     waitlistHeading: "You are on the waitlist",
     waitlistBody:
@@ -151,6 +154,8 @@ export const copy = {
     score: (value: number) => `Score ${String(value)}`,
   },
   recovery: {
+    title: "Keep a way back into your data",
+    lede: "Save one encrypted copy of the key that opens this computer's data. If it is ever lost, this file and its passphrase are the only way back.",
     exportHeading: "Export recovery file",
     recoveryFileHeading: "Recovery file",
     body: "The key that opens your data lives in this computer's keychain. If it is ever lost, this file and its passphrase are the only way back. Store the file somewhere safe; we cannot recover it for you.",

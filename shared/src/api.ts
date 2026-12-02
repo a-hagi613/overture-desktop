@@ -539,6 +539,7 @@ export const ENGINE_ROUTES = [
  */
 export const ONBOARDING_ENGINE_ROUTES = [
   { method: "GET", path: "/api/v1/onboarding" },
+  { method: "POST", path: "/api/v1/onboarding/signed-in" },
   { method: "POST", path: "/api/v1/onboarding/start" },
   { method: "GET", path: "/api/v1/facts" },
   { method: "PUT", path: "/api/v1/facts" },
