@@ -4,7 +4,7 @@
  * `bun test` runs every discovered file in one process. Two Camoufox fixture suites in one process tear down each
  * other's browsers, so the local check failed while CI's gate (where the browser is absent and the suites skip)
  * stayed green. This mirrors CI instead: the fast suite in one process, then one `bun test` process per browser
- * fixture file, the way the sharded `browser` job runs them.
+ * fixture file, across a few lanes (CI runs the same files in parallel across shards).
  */
 
 import { Glob } from "bun";
@@ -21,6 +21,25 @@ export interface UnitPlan {
 }
 
 const testGlobs = ["tests/**/*.test.ts", "scripts/**/*.test.ts"];
+
+/**
+ * Splits the fixture files into lanes that run concurrently; each lane still runs one file per process, one at a
+ * time.
+ * @param files The fixture files.
+ * @param count How many lanes to use.
+ * @returns One list per lane, with every file in exactly one lane.
+ */
+export function fixtureLanes(files: readonly string[], count: number) {
+  const lanes = Math.max(1, Math.min(Math.trunc(count) || 1, files.length));
+
+  if (files.length === 0) {
+    return [];
+  }
+
+  return Array.from({ length: lanes }, (_, lane) =>
+    files.filter((_file, index) => index % lanes === lane),
+  );
+}
 
 /**
  * The command that runs one or more test files. The fixture suites drive a real browser, so on a machine without a
@@ -92,8 +111,7 @@ async function runBunTest(files: readonly string[]) {
 }
 
 /**
- * Runs the fixture files one process at a time. Sequential on purpose: two Camoufox browsers at once exhaust the
- * memory a laptop or the shared devbox can give the check.
+ * Runs one lane's fixture files one process at a time.
  * @param files The fixture files left to run.
  * @returns The first non-zero exit code, or zero when every file passed.
  */
@@ -135,7 +153,16 @@ async function main() {
     return fastExit;
   }
 
-  return runFixtures(plan.perFile);
+  const lanes = fixtureLanes(
+    plan.perFile,
+    Number(process.env["OVERTURE_UNIT_LANES"] ?? 3),
+  );
+
+  const results = await Promise.all(
+    lanes.map(async (lane) => await runFixtures(lane)),
+  );
+
+  return results.find((code) => code !== 0) ?? 0;
 }
 
 if (import.meta.main) {

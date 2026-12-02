@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { bunTestCommand, splitUnitTests } from "./test-unit.ts";
+import { bunTestCommand, fixtureLanes, splitUnitTests } from "./test-unit.ts";
 
 /**
  * The local unit check must mirror CI: one `bun test` process for the fast suite, and one process per Camoufox
@@ -84,4 +84,31 @@ test("adds xvfb-run only when there is no display and it is installed", () => {
   expect(
     bunTestCommand(["a.test.ts"], { display: undefined, xvfb: true }),
   ).toStrictEqual(["xvfb-run", "-a", bun, "test", "a.test.ts"]);
+});
+
+describe("fixtureLanes", () => {
+  const laneFiles = [
+    "a.test.ts",
+    "b.test.ts",
+    "c.test.ts",
+    "d.test.ts",
+    "e.test.ts",
+  ];
+
+  test("puts every file in exactly one lane and keeps the lanes balanced", () => {
+    const lanes = fixtureLanes(laneFiles, 2);
+    const placed = lanes.flat();
+
+    expect(placed.toSorted()).toStrictEqual(laneFiles.toSorted());
+    expect(new Set(placed).size).toBe(laneFiles.length);
+    expect(lanes.map((lane) => lane.length)).toStrictEqual([3, 2]);
+  });
+
+  test("is stable and never uses more lanes than files", () => {
+    expect(fixtureLanes(laneFiles, 3)).toStrictEqual(
+      fixtureLanes(laneFiles, 3),
+    );
+    expect(fixtureLanes(["a.test.ts"], 3)).toStrictEqual([["a.test.ts"]]);
+    expect(fixtureLanes([], 3)).toStrictEqual([]);
+  });
 });
