@@ -115,6 +115,20 @@ function variantPage(fixtureHtml: string, variant: string | null) {
     return inject(CAPTCHA_WIDGET);
   }
 
+  if (variant === "silent") {
+    return fixtureHtml.replace(
+      /<form(?<attributes>[^>]*data-fixture-form[^>]*)>/iu,
+      '<form$<attributes> data-confirmation="none">',
+    );
+  }
+
+  if (variant === "no-submit") {
+    return fixtureHtml.replace(
+      /<button[^>]*type="submit"[^>]*>\s*Submit application\s*<\/button>/iu,
+      "",
+    );
+  }
+
   return fixtureHtml;
 }
 
@@ -160,7 +174,15 @@ function postingPage(applyPath: string) {
 }
 
 /** The variant a fixture board serves, so a test can show one failure shape without new fixture files. */
-export type PortalFixtureVariant = "default" | "extra" | "captcha" | "none";
+export type PortalFixtureVariant =
+  | "default"
+  | "extra"
+  | "captcha"
+  | "none"
+  /** The form posts, but the board never shows its confirmation copy (§6 maybe_submitted). */
+  | "silent"
+  /** The form has no submit control, so a submit was never clicked. */
+  | "no-submit";
 
 async function handleRequest(
   request: IncomingMessage,
