@@ -27,7 +27,14 @@ import { fetchFormPage } from "../portal/questions.ts";
 export const BAMBOOHR_FORM_SELECTOR =
   "form#applicationForm, form#application-form, form#job-application-form, form[action*='apply'], form[data-testid='application-form']";
 
-const SILENT_FIELDS = new Set(["captcha", "tabular"]);
+const SILENT_FIELDS = new Set([
+  "captcha",
+  "disabilityId",
+  "ethnicityId",
+  "genderId",
+  "tabular",
+  "veteranStatusId",
+]);
 
 const optionSchema = z.looseObject({
   id: z.union([z.string(), z.number()]).optional(),
@@ -84,6 +91,7 @@ const CUSTOM_FIELD_TYPES = new Map<string, QuestionFieldType>([
   ["short", "text"],
   ["text", "text"],
   ["textarea", "textarea"],
+  ["yes_no", "radio"],
 ]);
 
 /** The field names BambooHR prints with the employer's own words, when the page's own labels are missing. */
@@ -171,14 +179,19 @@ function customQuestion(field: z.output<typeof customQuestionSchema>) {
   const rawType = field.type ?? "short";
   const fieldType = CUSTOM_FIELD_TYPES.get(rawType) ?? "text";
 
+  let options: string[] = [];
+
+  if (fieldType === "select") {
+    options = (field.options ?? []).map((option) => option.trim());
+  } else if (fieldType === "radio") {
+    options = ["Yes", "No"];
+  }
+
   return {
     fieldName: `customQuestionAnswers.${rawType}_${String(field.id)}`,
     fieldType,
     label: field.question.trim(),
-    options:
-      fieldType === "select"
-        ? (field.options ?? []).map((option) => option.trim())
-        : [],
+    options,
     required: field.isRequired === true,
   } satisfies PortalQuestion;
 }

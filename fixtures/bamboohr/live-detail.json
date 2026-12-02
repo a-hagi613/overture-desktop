@@ -1,0 +1,61 @@
+{
+  "result": {
+    "jobOpening": { "id": 105, "jobOpeningName": "Sample Live Analyst" },
+    "formFields": {
+      "firstName": { "label": "First Name", "isRequired": true },
+      "lastName": { "label": "Last Name", "isRequired": true },
+      "email": { "label": "Email", "isRequired": true },
+      "phone": { "label": "Phone", "isRequired": true },
+      "streetAddress": { "label": "Address", "isRequired": true },
+      "city": { "label": "City", "isRequired": true },
+      "state": {
+        "label": "State",
+        "isRequired": true,
+        "options": [
+          { "id": "1", "text": "ON" },
+          { "id": "2", "text": "QC" }
+        ]
+      },
+      "zip": { "label": "ZIP", "isRequired": true },
+      "countryId": {
+        "label": "Country",
+        "isRequired": true,
+        "options": [
+          { "id": "1", "text": "Canada" },
+          { "id": "2", "text": "United States" }
+        ]
+      },
+      "linkedinUrl": { "label": "LinkedIn URL", "isRequired": false },
+      "dateAvailable": { "label": "Date Available", "isRequired": false },
+      "resumeFileId": { "label": "Resume", "isRequired": true },
+      "educationLevelId": {
+        "label": "Highest Education Obtained",
+        "isRequired": true,
+        "options": [
+          { "id": "1", "text": "High School" },
+          { "id": "2", "text": "Bachelor's Degree" }
+        ]
+      },
+      "customQuestions": [
+        {
+          "id": 35,
+          "isRequired": true,
+          "question": "What is your sample professional designation?",
+          "type": "short"
+        },
+        {
+          "id": 36,
+          "isRequired": false,
+          "question": "Please describe your sample experience.",
+          "type": "long"
+        },
+        {
+          "id": 37,
+          "isRequired": true,
+          "question": "Are you 18 years or older?",
+          "type": "yes_no"
+        }
+      ]
+    }
+  }
+}

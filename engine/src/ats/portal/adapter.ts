@@ -49,6 +49,8 @@ export interface ResumeInputConfig {
   pattern?: RegExp | undefined;
   /** Accept the only file input on the form when no name matches. Default true. */
   singleFile?: boolean | undefined;
+  /** The hidden input a board places after its resume upload, for forms whose file inputs are unnamed. */
+  hiddenAfter?: string | undefined;
   /** The label reported when the upload cannot be placed. */
   label?: string | undefined;
 }
@@ -213,7 +215,24 @@ async function fileInputFacts(scope: FormScope) {
           .map((text) => text.replaceAll(/\s+/gu, " ").trim())
           .find((text) => text !== "") ?? "";
 
-      return { id, index, label, name };
+      // Boards such as BambooHR leave their file inputs unnamed and put the control's name on the hidden
+      // input that follows it (`resumeFileId`, `coverLetterFileId`), so that is the only way to tell the slots
+      // apart. The nearest following hidden input is the one this upload belongs to.
+      const controls = [...form.querySelectorAll("input")];
+      const position = Array.prototype.indexOf.call(controls, element);
+
+      const hiddenAfter =
+        controls
+          .slice(position + 1)
+          .find(
+            (candidate) =>
+              candidate instanceof HTMLInputElement &&
+              candidate.type === "hidden" &&
+              candidate.name !== "",
+          )
+          ?.getAttribute("name") ?? "";
+
+      return { hiddenAfter, id, index, label, name };
     }),
   );
 }
@@ -247,12 +266,42 @@ export async function resumeInputId(
 ): Promise<string | null> {
   const inputs = scope.root.locator("input[type='file']");
 
+  // A Dropzone-style uploader creates its input after the form is visible, so give it a moment before deciding
+  // the form has no resume slot.
+  if ((await inputs.count()) === 0) {
+    await inputs
+      .first()
+      .waitFor({ state: "attached", timeout: 5000 })
+      .catch(() => undefined);
+  }
+
   if ((await inputs.count()) === 0) {
     return null;
   }
 
   const facts = await fileInputFacts(scope);
   const wanted: string[] = [];
+
+  const usable = async (fact: (typeof facts)[number]) => {
+    const named = fileControlName(fact);
+
+    if (named !== null) {
+      return named;
+    }
+
+    // An unnamed upload still needs a handle for `uploadFile`; giving the input an id does not change what the
+    // board posts (the form reads the file and fills its own hidden field).
+    const id = `overture-resume-${String(fact.index)}`;
+
+    await scope.root
+      .locator("input[type='file']")
+      .nth(fact.index)
+      .evaluate((element, value) => {
+        element.id = value;
+      }, id);
+
+    return id;
+  };
 
   if (plan.resume?.fieldName !== null && plan.resume?.fieldName !== undefined) {
     wanted.push(plan.resume.fieldName);
@@ -270,7 +319,19 @@ export async function resumeInputId(
     const [only] = exact;
 
     if (only !== undefined && exact.length === 1) {
-      return fileControlName(only);
+      return usable(only);
+    }
+  }
+
+  if (config.hiddenAfter !== undefined) {
+    const hinted = facts.filter(
+      (fact) => fact.hiddenAfter === config.hiddenAfter,
+    );
+
+    const [onlyHinted] = hinted;
+
+    if (onlyHinted !== undefined && hinted.length === 1) {
+      return usable(onlyHinted);
     }
   }
 
@@ -283,13 +344,13 @@ export async function resumeInputId(
   const [onlyLabelled, ...otherLabelled] = labelled;
 
   if (onlyLabelled !== undefined && otherLabelled.length === 0) {
-    return fileControlName(onlyLabelled);
+    return usable(onlyLabelled);
   }
 
   const [only] = facts;
 
   if (config.singleFile !== false && only !== undefined && facts.length === 1) {
-    return fileControlName(only);
+    return usable(only);
   }
 
   return null;

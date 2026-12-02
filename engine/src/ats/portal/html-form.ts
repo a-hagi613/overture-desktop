@@ -577,6 +577,12 @@ export async function readPortalFormHtml(
     })
     .on("select", {
       element(element) {
+        const selectName = element.getAttribute("name") ?? "";
+
+        if (selectName === "" || skipNames.has(selectName)) {
+          return;
+        }
+
         const control: RawControl = {
           ariaLabel: element.getAttribute("aria-label") ?? "",
           groupLabelIds: currentGroupLabelIds(),

@@ -1,4 +1,7 @@
-import type { SignedPortalFormRead } from "../portal/html-form.ts";
+import type {
+  PortalQuestion,
+  SignedPortalFormRead,
+} from "../portal/html-form.ts";
 import type { FormFetcher } from "../portal/questions.ts";
 
 import {
@@ -32,10 +35,20 @@ const SKIPPED_NAMES: ReadonlySet<string> = new Set([
   "resumator-job-value",
   "resumator-source-value",
   "resumator-recruiter-value",
+  "resumator-eeo_gender-value",
+  "resumator-eeo_race-value",
+  "resumator-eeoc_disability_date-value",
+  "resumator-eeoc_disability_signature-value",
+  "resumator-eeoc_disability-value",
+  "resumator-eeoc_veteran-value",
 ]);
 
 /**
  * Reads a JazzHR application page's form from its server-rendered HTML.
+ *
+ * JazzHR renders a yes/no questionnaire as a hidden value control (`resumator-questionnaire[<id>]`) plus a pair
+ * of checkboxes (`resumator-checkbox-<id>-1` / `-2`). The parser sees the two checkboxes, not the question; this
+ * groups them back into one radio control named after the hidden value control, with the question's own label.
  *
  * @param html The apply page's first HTML response.
  * @returns The form's questions, its signature and the controls it cannot fill.
@@ -43,12 +56,136 @@ const SKIPPED_NAMES: ReadonlySet<string> = new Set([
 export async function readJazzhrFormHtml(
   html: string,
 ): Promise<SignedPortalFormRead> {
-  return signedPortalFormRead(
-    await readPortalFormHtml(html, {
-      path: "jazzhr_html",
-      skipNames: SKIPPED_NAMES,
-    }),
+  const read = await readPortalFormHtml(html, {
+    path: "jazzhr_html",
+    skipNames: SKIPPED_NAMES,
+  });
+
+  return signedPortalFormRead({
+    ...read,
+    questions: groupJazzhrCheckboxes(read.questions, html),
+  });
+}
+
+/** One yes/no question JazzHR renders as a hidden value plus two checkboxes. */
+interface JazzhrCheckboxGroup {
+  id: string;
+  label: string;
+  options: string[];
+  required: boolean;
+  position: number;
+}
+
+const JAZZHR_CHECKBOX = /^resumator-checkbox-(?<id>\d+)-(?<option>\d+)$/u;
+
+const JAZZHR_QUESTION_LABEL =
+  /<label[^>]*for=["']resumator-questionnaire-q(?<id>\d+)["'][^>]*>(?<label>[\s\S]*?)<\/label>/giu;
+
+const cleanHtmlText = (raw: string) =>
+  raw
+    .replaceAll(/<[^>]*>/gu, " ")
+    .replaceAll("&amp;", "&")
+    .replaceAll("&quot;", '"')
+    .replaceAll(/&#39;|&apos;/gu, "'")
+    .replaceAll(/\s*\*/gu, "")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+
+function jazzhrQuestionLabels(rawHtml: string) {
+  const labels = new Map<string, { label: string; required: boolean }>();
+
+  for (const match of rawHtml.matchAll(JAZZHR_QUESTION_LABEL)) {
+    const id = match.groups?.["id"] ?? "";
+    const block = match.groups?.["label"] ?? "";
+
+    if (id !== "") {
+      labels.set(id, {
+        label: cleanHtmlText(block),
+        required: /class=["'][^"']*asterisk/iu.test(block),
+      });
+    }
+  }
+
+  return labels;
+}
+
+/**
+ * Replaces a JazzHR checkbox pair with the one question the page asks.
+ *
+ * @param questions The parser's controls, in page order.
+ * @param rawHtml The page, for the question labels the parser cannot see.
+ * @returns The controls with each yes/no pair grouped into one radio.
+ */
+function groupJazzhrCheckboxes(
+  questions: readonly PortalQuestion[],
+  rawHtml: string,
+): PortalQuestion[] {
+  const labels = jazzhrQuestionLabels(rawHtml);
+  const groups = new Map<string, JazzhrCheckboxGroup>();
+
+  for (const [position, question] of questions.entries()) {
+    const match = JAZZHR_CHECKBOX.exec(question.fieldName);
+
+    if (match?.groups === undefined) {
+      continue;
+    }
+
+    const { id, option } = match.groups;
+
+    if (id === undefined) {
+      continue;
+    }
+
+    const current = groups.get(id) ?? {
+      id,
+      label: labels.get(id)?.label ?? "",
+      options: [],
+      position,
+      required: labels.get(id)?.required === true,
+    };
+
+    current.options[Number(option ?? "0") - 1] = question.label;
+    groups.set(id, current);
+  }
+
+  if (groups.size === 0) {
+    return [...questions];
+  }
+
+  const groupedNames = new Set(
+    questions.flatMap((question) =>
+      JAZZHR_CHECKBOX.test(question.fieldName) ? [question.fieldName] : [],
+    ),
   );
+
+  const result: PortalQuestion[] = [];
+
+  for (const [position, question] of questions.entries()) {
+    const group = [...groups.values()].find(
+      (candidate) => candidate.position === position,
+    );
+
+    if (group !== undefined) {
+      result.push({
+        fieldName: `resumator-questionnaire[${group.id}]`,
+        fieldType: "radio",
+        label: group.label === "" ? `Question ${group.id}` : group.label,
+        options:
+          group.options.length > 0
+            ? group.options.filter(Boolean)
+            : ["Yes", "No"],
+        required: group.required,
+      });
+
+      continue;
+    }
+
+    if (!groupedNames.has(question.fieldName)) {
+      result.push(question);
+    }
+  }
+
+  return result;
 }
 
 /**

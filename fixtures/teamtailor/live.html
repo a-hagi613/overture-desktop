@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Role - Sample Company</title>
+  </head>
+  <body>
+    <main class="jobs-show">
+      <form id="job-application-form" method="post" action="/applications">
+        <label for="candidate_first_name">First name*Required</label>
+        <input id="candidate_first_name" name="candidate[first_name]" type="text" required />
+        <label for="candidate_last_name">Last name*Required</label>
+        <input id="candidate_last_name" name="candidate[last_name]" type="text" required />
+        <label for="candidate_email">Email*Required</label>
+        <input id="candidate_email" name="candidate[email]" type="email" required />
+        <label for="candidate_phone">Phone number with country code</label>
+        <input id="candidate_phone" name="candidate[phone]" type="tel" />
+
+        <div data-controller="forms--inputs--upload-preview">
+          <label for="candidate_resume_remote_url">Drop your file or upload, Upload resume</label>
+          <input id="candidate_resume_remote_url" type="file" required />
+          <input class="hidden" type="text" name="candidate[resume_remote_url]" id="candidate_resume_remote_url_url" />
+        </div>
+        <div data-controller="forms--inputs--upload-preview">
+          <label for="candidate_file_remote_url">Drop your file or upload, Additional files</label>
+          <input id="candidate_file_remote_url" type="file" />
+          <input class="hidden" type="text" name="candidate[file_remote_url]" id="candidate_file_remote_url_url" />
+        </div>
+
+        <fieldset>
+          <legend>Are you open for sample communication?*Required</legend>
+          <label for="boolean-sample-true"><input id="boolean-sample-true" name="candidate[answers_attributes][0][boolean]" type="radio" value="true" />Yes</label>
+          <label for="boolean-sample-false"><input id="boolean-sample-false" name="candidate[answers_attributes][0][boolean]" type="radio" value="false" />No</label>
+        </fieldset>
+        <label for="candidate_answers_attributes_1_text">What is your sample home address?</label>
+        <input id="candidate_answers_attributes_1_text" name="candidate[answers_attributes][1][text]" type="text" />
+
+        <input id="candidate_consent_given" name="candidate[consent_given]" type="checkbox" value="1" aria-labelledby="consent-text" />
+        <div id="consent-text">Required.By submitting this application, I agree that I have read the privacy policy.</div>
+
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
