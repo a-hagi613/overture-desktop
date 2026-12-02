@@ -535,6 +535,89 @@ test.describe("onboarding and settings", () => {
     ).toBeVisible({ timeout: 2500 });
   });
 
+  test("Back and Forward keep the saved onboarding answers", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.gapsDone = true;
+    seed.facts = { ...RESUME_FACTS, ...GAP_ANSWERS };
+    seed.profiles = [
+      {
+        active: true,
+        backfillDays: 7,
+        excludedEmployers: [],
+        id: "default",
+        places: ["city:de:berlin"],
+        titles: ["Software Engineer (general)"],
+        workModes: ["remote"],
+      },
+    ];
+
+    await mockEngine(page, seed);
+    await page.goto("/onboarding/preferences");
+
+    const role = page.getByRole("checkbox", {
+      name: "Software Engineer (general)",
+    });
+
+    await expect(role).toBeChecked();
+    await expect(
+      page.getByRole("button", { name: "Remove Berlin" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Remote", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // The Back control returns to the gaps step, which reloads the saved facts.
+    await page.getByRole("link", { name: "Back" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/gaps$/u);
+    await expect(page.getByLabel(factLabels.legal_name)).toHaveValue(
+      "Alex Example",
+    );
+
+    // Continuing reloads the saved profile, so the picks are still selected.
+    await page.getByTestId("gaps-submit").click();
+    await expect(page).toHaveURL(/\/onboarding\/preferences$/u);
+    await expect(role).toBeChecked();
+
+    // A step transition is a history entry, so browser Back from the plan returns to the saved picks.
+    await page.getByTestId("preferences-submit").click();
+    await expect(page).toHaveURL(/\/onboarding\/plan$/u);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/onboarding\/preferences$/u);
+    await expect(role).toBeChecked();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/onboarding\/plan$/u);
+  });
+
+  test("Back from the gaps step shows the resume already read", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+
+    await mockEngine(page, seed);
+    await page.goto("/onboarding/resume");
+    await page.getByTestId("resume-file").setInputFiles({
+      buffer: Buffer.from("%PDF-1.4 fixture"),
+      mimeType: "application/pdf",
+      name: "resume.pdf",
+    });
+
+    await expect(page.getByText(RESUME_LINES[0] ?? "")).toBeVisible();
+    await page.getByTestId("resume-continue").click();
+    await expect(page).toHaveURL(/\/onboarding\/gaps$/u);
+
+    await page.getByRole("link", { name: "Back" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/resume$/u);
+    await expect(page.getByText(RESUME_LINES[0] ?? "")).toBeVisible();
+    await expect(page.getByTestId("resume-continue")).toBeEnabled();
+  });
+
   test("explains a scanned PDF and lets the same file be retried", async ({
     page,
   }) => {

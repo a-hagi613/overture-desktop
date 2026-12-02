@@ -6,11 +6,13 @@ import type { OnboardingStep } from "../../lib/onboarding-flow.ts";
 import { cn } from "../ui/cn.ts";
 
 /**
- * The frame around every onboarding step: a five-step indicator, then the step's heading and content.
- * @param props The current step, its heading and its body.
+ * The frame around every onboarding step: an optional Back control, a five-step indicator, then the step's heading
+ * and content.
+ * @param props The current step, its heading, body and where Back goes.
  * @param props.step The current step.
  * @param props.title The step's heading.
  * @param props.lede The step's first line.
+ * @param props.backControl The Back link, when the step has one.
  * @param props.children The step's content.
  * @returns The step frame.
  */
@@ -18,17 +20,20 @@ export function OnboardingShell({
   step,
   title,
   lede,
+  backControl = null,
   children,
 }: {
   step: OnboardingStep;
   title: string;
   lede: string;
+  backControl?: ReactNode;
   children: ReactNode;
 }) {
   const current = ONBOARDING_STEPS.indexOf(step);
 
   return (
     <div className="space-y-8">
+      {backControl}
       <nav aria-label={copy.nav.onboardingProgress}>
         <ol className="flex flex-wrap gap-2 text-xs font-semibold uppercase text-muted-foreground">
           {ONBOARDING_STEPS.map((item, index) => (

@@ -150,10 +150,24 @@ export function useUploadResume() {
         ResumeReviewSchema,
         { body: { pdfBase64 } },
       ),
-    onSuccess: async () => {
+    onSuccess: async (review) => {
+      // The stored read is the same resume, so returning to the step shows it without another upload.
+      queryClient.setQueryData(storedResumeKey, review);
       await queryClient.invalidateQueries({ queryKey: progressKey });
     },
   });
+}
+
+const storedResumeKey = ["resume", "stored"] as const;
+
+/**
+ * @returns The resume review from this session's upload, or null. Keeping it in the query cache means Back to the
+ * resume step shows the same lines without a second upload; a cold start resumes at the first unfinished step.
+ */
+export function useCachedResume(): ResumeReview | null {
+  const queryClient = useQueryClient();
+
+  return queryClient.getQueryData<ResumeReview>(storedResumeKey) ?? null;
 }
 
 /**
