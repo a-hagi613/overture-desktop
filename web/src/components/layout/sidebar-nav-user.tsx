@@ -7,13 +7,12 @@ import {
   Separator,
   Trigger,
 } from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, LogOut, Moon, Settings, Sun } from "lucide-react";
+import { ChevronsUpDown, LogOut, Settings } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { copy } from "../../lib/copy.ts";
 import { useMe, useSignOut } from "../../lib/desktop-sign-in.ts";
-import { useTheme } from "../../lib/theme-context.ts";
 import { TooltipHint } from "../ui/tooltip-hint.tsx";
 import { UserAvatar } from "./user-avatar.tsx";
 
@@ -52,11 +51,9 @@ export function SidebarNavUser({
 }) {
   const me = useMe();
   const signOut = useSignOut();
-  const { theme, toggleTheme } = useTheme();
 
   const email = me.data?.user.email ?? "";
   const displayName = resolveDisplayName(me.data?.user.name, email);
-  const isDark = theme === "dark";
 
   const trigger = compact ? (
     <TooltipHint label={displayName}>
@@ -128,29 +125,6 @@ export function SidebarNavUser({
               />
               <span>{copy.nav.accountSettings}</span>
             </Link>
-          </Item>
-          <Separator className="my-1 h-px bg-border" />
-          <Item
-            className={ITEM_CLASS}
-            onSelect={(event) => {
-              event.preventDefault();
-              toggleTheme();
-            }}
-          >
-            {isDark ? (
-              <Sun
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-signal-text"
-              />
-            ) : (
-              <Moon
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-muted-foreground"
-              />
-            )}
-            <span className="flex-1">
-              {isDark ? copy.shell.lightMode : copy.shell.darkMode}
-            </span>
           </Item>
           <Separator className="my-1 h-px bg-border" />
           <Item

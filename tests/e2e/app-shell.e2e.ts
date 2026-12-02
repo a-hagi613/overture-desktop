@@ -233,17 +233,55 @@ test.describe("app shell (#182)", () => {
     await expect(sheet).toBeHidden();
   });
 
-  test("the account menu switches the theme", async ({ page }) => {
+  test("the dark-mode row is the only theme control and switches the theme", async ({
+    page,
+  }) => {
+    await mockEngine(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/board");
+
+    const sidebar = page.locator("[data-shell-sidebar]");
+    await sidebar.getByRole("switch", { name: "Use dark theme" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/u);
+
+    await sidebar.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("menuitem", { name: /mode/u })).toHaveCount(0);
+  });
+
+  test("Ctrl+K opens search, a company finds its card, and Enter opens it", async ({
+    page,
+  }) => {
+    await mockEngine(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/board");
+    await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
+
+    await page.keyboard.press("Control+K");
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.type("fabrikam");
+    await expect(
+      dialog.getByRole("option", { name: /Fabrikam Works/u }),
+    ).toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/applications\/app-3$/u);
+    await expect(dialog).toBeHidden();
+  });
+
+  test("the search button opens the same dialog", async ({ page }) => {
     await mockEngine(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/board");
 
     await page
       .locator("[data-shell-sidebar]")
-      .getByRole("button", { name: "Account menu" })
+      .getByRole("button", { name: /Search/u })
       .click();
-    await page.getByRole("menuitem", { name: "Dark mode" }).click();
-    await expect(page.locator("html")).toHaveClass(/dark/u);
+    await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
+    await page.getByRole("option", { name: "Needs you" }).click();
+    await expect(page).toHaveURL(/\/needs-you$/u);
   });
 
   test("captures the shell evidence for issue #182", async ({ browser }) => {

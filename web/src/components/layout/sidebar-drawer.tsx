@@ -17,16 +17,19 @@ import { SidebarContent } from "./sidebar-content.tsx";
  * @param props The open state and the navigation counts.
  * @param props.counts The Ready and Needs you counts.
  * @param props.onOpenChange Called when the sheet opens or closes.
+ * @param props.onOpenSearch Opens the search dialog (the sheet closes first).
  * @param props.open Whether the sheet is open.
  * @returns The sheet.
  */
 export function SidebarDrawer({
   counts,
   onOpenChange,
+  onOpenSearch,
   open,
 }: {
   counts: NavCounts;
   onOpenChange: (open: boolean) => void;
+  onOpenSearch: () => void;
   open: boolean;
 }) {
   const closeDrawer = () => {
@@ -46,6 +49,10 @@ export function SidebarDrawer({
             counts={counts}
             onCollapse={closeDrawer}
             onNavigate={closeDrawer}
+            onOpenSearch={() => {
+              closeDrawer();
+              onOpenSearch();
+            }}
           />
         </Content>
       </Portal>

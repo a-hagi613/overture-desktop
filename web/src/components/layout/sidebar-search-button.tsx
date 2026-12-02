@@ -3,15 +3,17 @@ import { Search } from "lucide-react";
 import { copy } from "../../lib/copy.ts";
 
 /**
- * The search field at the top of the sidebar, as Overture draws it. The desktop has no search screen yet, so the
- * control is shown disabled rather than opening nothing.
- * @returns A disabled search button.
+ * The search field at the top of the sidebar, as Overture draws it, with the Ctrl or Cmd K shortcut. It opens the
+ * search dialog.
+ * @param props The open callback.
+ * @param props.onOpen Opens the search dialog.
+ * @returns The search button.
  */
-export function SidebarSearchButton() {
+export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button
-      className="flex h-10 w-full cursor-not-allowed items-center gap-2.5 rounded-md border border-input bg-card px-3 text-left text-sm font-medium text-muted-foreground opacity-60"
-      disabled
+      className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-md border border-input bg-card px-3 text-left text-sm font-medium text-muted-foreground transition hover:border-foreground hover:text-foreground"
+      onClick={onOpen}
       type="button"
     >
       <Search
@@ -20,6 +22,17 @@ export function SidebarSearchButton() {
       />
       <span className="min-w-0 flex-1 truncate">
         {copy.shell.searchCompact}
+      </span>
+      <span
+        aria-hidden="true"
+        className="inline-flex shrink-0 items-center gap-1"
+      >
+        <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-sans text-xs font-medium leading-none text-muted-foreground">
+          {copy.shell.searchShortcutMod}
+        </kbd>
+        <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-mono text-xs font-medium leading-none text-muted-foreground">
+          {copy.shell.searchShortcutKey}
+        </kbd>
       </span>
     </button>
   );

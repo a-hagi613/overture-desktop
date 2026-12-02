@@ -10,6 +10,7 @@ import { BrandMark } from "./brand-mark.tsx";
 import { SideNav } from "./side-nav.tsx";
 import { SidebarNavUser } from "./sidebar-nav-user.tsx";
 import { SidebarSearchButton } from "./sidebar-search-button.tsx";
+import { SidebarThemeToggle } from "./sidebar-theme-toggle.tsx";
 import { UsageCard } from "./usage.tsx";
 
 /**
@@ -19,16 +20,19 @@ import { UsageCard } from "./usage.tsx";
  * @param props.counts The Ready and Needs you counts.
  * @param props.onCollapse Collapses the sidebar (or closes the sheet).
  * @param props.onNavigate Called after a link is followed.
+ * @param props.onOpenSearch Opens the search dialog.
  * @returns The sidebar's contents.
  */
 export function SidebarContent({
   counts,
   onCollapse,
   onNavigate,
+  onOpenSearch,
 }: {
   counts: NavCounts;
   onCollapse: () => void;
   onNavigate?: (() => void) | undefined;
+  onOpenSearch: () => void;
 }) {
   return (
     <div className="flex h-full flex-col gap-1.5 bg-sidebar px-3.5 py-3">
@@ -56,7 +60,7 @@ export function SidebarContent({
         </TooltipHint>
       </div>
       <Separator />
-      <SidebarSearchButton />
+      <SidebarSearchButton onOpen={onOpenSearch} />
       <Separator className="my-2" />
       <div
         className="flex min-h-0 flex-1 flex-col overflow-y-auto py-0.5"
@@ -65,6 +69,7 @@ export function SidebarContent({
         <SideNav counts={counts} onNavigate={onNavigate} showLabels />
       </div>
       <div className="mt-auto flex flex-col gap-1.5 border-t border-border pt-2">
+        <SidebarThemeToggle />
         <UsageCard />
         <SidebarNavUser onNavigate={onNavigate} />
       </div>

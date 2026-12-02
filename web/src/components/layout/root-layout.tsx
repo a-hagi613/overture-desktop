@@ -12,6 +12,7 @@ import { MobileTopHeader } from "./mobile-top-header.tsx";
 import { SidebarContent } from "./sidebar-content.tsx";
 import { SidebarDrawer } from "./sidebar-drawer.tsx";
 import { TabBar } from "./tab-bar.tsx";
+import { WorkspaceSearchDialog } from "./workspace-search-dialog.tsx";
 
 /**
  * The app shell, ported from Overture's root layout: the sidebar (or its collapsed rail) beside the screen, and on
@@ -28,6 +29,7 @@ export function RootLayout() {
   );
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const toggleRail = useCallback(() => {
     setRailCollapsed((current) => {
@@ -71,13 +73,20 @@ export function RootLayout() {
       </a>
       <div className="relative overflow-x-clip bg-background text-foreground">
         <div className="relative z-10 flex min-h-screen flex-col md:flex-row">
-          <MobileTopHeader onOpenNavigation={() => setSheetOpen(true)} />
+          <MobileTopHeader
+            onOpenNavigation={() => setSheetOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
+          />
           {wide ? (
             <aside
               className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border bg-sidebar xl:flex 2xl:w-72"
               data-shell-sidebar
             >
-              <SidebarContent counts={counts} onCollapse={handleCollapse} />
+              <SidebarContent
+                counts={counts}
+                onCollapse={handleCollapse}
+                onOpenSearch={() => setSearchOpen(true)}
+              />
             </aside>
           ) : (
             <BoardRail counts={counts} onExpand={handleExpand} />
@@ -109,8 +118,10 @@ export function RootLayout() {
         <SidebarDrawer
           counts={counts}
           onOpenChange={setSheetOpen}
+          onOpenSearch={() => setSearchOpen(true)}
           open={sheetOpen && !desktop}
         />
+        <WorkspaceSearchDialog onOpenChange={setSearchOpen} open={searchOpen} />
       </div>
     </TooltipProvider>
   );
