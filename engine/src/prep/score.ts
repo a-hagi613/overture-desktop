@@ -174,7 +174,8 @@ export function scoreRequestFor(input: {
     customId: input.customId,
     purpose: "prep_score",
     // The whole JSON object has to fit: 400 truncated a real reply mid-string, and a truncated reply is no score.
-    maxTokens: 700,
+    // 700 still cut the wordiest replies (sales postings the model explains at length), so the budget is 1200.
+    maxTokens: 1200,
     system: SCORE_SYSTEM_PROMPT,
     user: scoreJobBlock(input.job),
   };
