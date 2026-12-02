@@ -96,7 +96,11 @@ const BROWSER_FAMILIES: ReadonlySet<Ats> = new Set<Ats>([
  * controls and never fills or submits.
  */
 export interface BrowserFormReader {
-  read: (input: { ats: Ats; url: string }) => Promise<FormRead>;
+  read: (input: {
+    ats: Ats;
+    tenant?: string;
+    url: string;
+  }) => Promise<FormRead>;
 }
 
 /** How the browser read finds a family's form, for boards whose form HTTP cannot see. */
@@ -107,6 +111,15 @@ export interface BrowserFormReaderOptions {
   applyUrlFor?: (ats: Ats, url: string) => string | null;
   /** The family's page action that mounts the form; overrides the shared rules. */
   prepareFor?: (ats: Ats, page: Page) => Promise<boolean | undefined>;
+  /**
+   * Signs in with a stored Workday/SuccessFactors account before reading (`docs/design/workday-sf-accounts.md`
+   * §12.1). It never creates; returning false leaves the read to report `sign_in_required`.
+   */
+  signIn?: (input: {
+    ats: Ats;
+    tenant: string;
+    page: Page;
+  }) => Promise<boolean>;
 }
 
 /**
@@ -125,7 +138,7 @@ export function createBrowserFormReader(
   options: BrowserFormReaderOptions = {},
 ): BrowserFormReader {
   return {
-    read: async ({ ats, url }) => {
+    read: async ({ ats, tenant, url }) => {
       const selector =
         ats === "rippling" || ats === "gem"
           ? null
@@ -166,6 +179,20 @@ export function createBrowserFormReader(
         }
       } catch {
         // The form lookup below fails closed when the action did not reveal a form.
+      }
+
+      // A stored tenant account may sign in during prep; it never creates one. A refusal falls through to the
+      // family's own session-wall check, so the job still stays `discovered`.
+      if (
+        options.signIn !== undefined &&
+        BROWSER_FAMILIES.has(ats) &&
+        (ats === "workday" || ats === "successfactors")
+      ) {
+        try {
+          await options.signIn({ ats, page, tenant: tenant ?? "" });
+        } catch {
+          // The read below fails closed when the sign-in could not open the form.
+        }
       }
 
       // Workday and SuccessFactors own the session-wall check, because their read has to tell a form apart
@@ -661,7 +688,7 @@ export function createEngineFormReaders(
           const read = await portal(url, deps);
 
           if (read.kind === "unavailable" && browser !== null) {
-            return await browser.read({ ats, url });
+            return await browser.read({ ats, tenant: request.tenant, url });
           }
 
           return read;
@@ -676,14 +703,22 @@ export function createEngineFormReaders(
         const read = await familyRead(request, deps);
 
         if (read.kind === "unavailable" && browser !== null) {
-          return await browser.read({ ats, url: request.url ?? "" });
+          return await browser.read({
+            ats,
+            tenant: request.tenant,
+            url: request.url ?? "",
+          });
         }
 
         return read;
       }
 
       if (browser !== null && BROWSER_FAMILIES.has(ats)) {
-        return await browser.read({ ats, url: request.url ?? "" });
+        return await browser.read({
+          ats,
+          tenant: request.tenant,
+          url: request.url ?? "",
+        });
       }
 
       if (ats === "rippling") {

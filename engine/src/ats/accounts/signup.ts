@@ -24,6 +24,9 @@ export const ACCOUNT_OUTCOMES = [
   "created",
   "account_exists",
   "login_failed",
+  "password_refused",
+  "locked",
+  "verify_email",
   "unknown",
 ] as const;
 
@@ -38,11 +41,35 @@ const ACCOUNT_EXISTS_TEXT = [
   String.raw`an account .{0,40}already exists`,
 ] as const;
 
+/** Copy that means the tenant locked the account or the creation attempts (`§8`). */
+const LOCKED_TEXT = [
+  String.raw`account (?:is |has been )?locked`,
+  String.raw`(?:temporarily|temporary) locked`,
+  String.raw`too many (?:failed )?(?:sign[- ]?in |login )?attempts`,
+] as const;
+
+/** Copy that refuses the generated password itself, rather than a wrong sign-in (`§5`). */
+const PASSWORD_REFUSED_TEXT = [
+  String.raw`password (?:does not|doesn't) meet`,
+  String.raw`password must (?:contain|include|have|be at least)`,
+  String.raw`password (?:is )?too weak`,
+  String.raw`password requirements?`,
+  String.raw`(?:special|symbol) character`,
+] as const;
+
+/** Copy that means the tenant sent a verification email or link (`§6`). */
+const VERIFY_EMAIL_TEXT = [
+  String.raw`check your (?:email|inbox)`,
+  String.raw`verify your (?:email|account)`,
+  String.raw`we (?:have )?sent (?:you )?an? (?:email|link)`,
+  String.raw`(?:verification|confirmation|activation) (?:email|link) (?:has been |was )?sent`,
+  String.raw`activate your account`,
+] as const;
+
 /** Copy that means the tenant refused the sign-in or the password. */
 const LOGIN_FAILED_TEXT = [
   String.raw`incorrect (?:email|username|password)`,
   String.raw`(?:invalid|wrong) (?:email|username|password|credentials)`,
-  String.raw`password (?:must|does not meet|is too|did not match)`,
   String.raw`passwords? (?:do not|don't) match`,
   String.raw`unable to sign in`,
 ] as const;
@@ -111,10 +138,28 @@ export function classifyAccountText(input: {
     return "account_exists";
   }
 
+  if (LOCKED_TEXT.some((pattern) => new RegExp(pattern, "iu").test(text))) {
+    return "locked";
+  }
+
+  if (
+    PASSWORD_REFUSED_TEXT.some((pattern) =>
+      new RegExp(pattern, "iu").test(text),
+    )
+  ) {
+    return "password_refused";
+  }
+
   if (
     LOGIN_FAILED_TEXT.some((pattern) => new RegExp(pattern, "iu").test(text))
   ) {
     return "login_failed";
+  }
+
+  if (
+    VERIFY_EMAIL_TEXT.some((pattern) => new RegExp(pattern, "iu").test(text))
+  ) {
+    return "verify_email";
   }
 
   return input.formPresent ? "unknown" : "created";

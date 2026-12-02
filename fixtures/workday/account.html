@@ -52,14 +52,58 @@
               required
             />
           </div>
+          <div class="css-row">
+            <label for="terms">
+              <input
+                id="terms"
+                name="terms"
+                data-automation-id="createAccountCheckbox"
+                type="checkbox"
+              />
+              I accept Sample Company's candidate-account terms and privacy
+              notice.
+            </label>
+          </div>
         </div>
         <div class="css-actions">
           <button type="button" data-automation-id="createAccountSubmitButton">
             Create Account
           </button>
         </div>
+        <div id="noCaptchaWrapper"></div>
       </div>
     </main>
     <script src="/fixture-runtime.js"></script>
+    <script>
+      const showApplicationForm = () => {
+        document.querySelector("#mainContent").innerHTML = `
+          <div data-automation-id="applyFlowPage" id="applyFlowPage">
+            <h1 data-automation-id="pageHeader">My Information</h1>
+            <div class="css-form">
+              <div class="css-row">
+                <label for="legalNameSection_firstName">Given Name</label>
+                <input id="legalNameSection_firstName" name="legalNameSection_firstName"
+                  data-automation-id="legalNameSection_firstName" type="text" required />
+              </div>
+            </div>
+          </div>`;
+      };
+
+      document
+        .querySelector('[data-automation-id="createAccountSubmitButton"]')
+        .addEventListener("click", () => {
+          const box = document.querySelector(
+            '[data-automation-id="createAccountCheckbox"]',
+          );
+
+          if (box !== null && !box.checked) {
+            document.body.dataset.fixtureRefused = "terms";
+
+            return;
+          }
+
+          showApplicationForm();
+        });
+    </script>
   </body>
 </html>

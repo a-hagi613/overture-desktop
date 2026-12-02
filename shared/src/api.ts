@@ -110,6 +110,22 @@ export const ApplicationFlagSchema = z.object({
 
 export type ApplicationFlag = z.infer<typeof ApplicationFlagSchema>;
 
+/**
+ * The additive account block on an application (`docs/design/workday-sf-accounts.md` §4.3).
+ *
+ * `state` tells the UI whether the job needs an account action (`none`), is being created (`creating`), needs the
+ * person (`needs_person`), is ready (`ready`) or the tenant already has an account (`exists`). It carries the
+ * employer and the account email, never the password or any page text.
+ */
+export const AccountBlockSchema = z.object({
+  state: z.enum(["none", "creating", "needs_person", "ready", "exists"]),
+  employer: z.string().min(1),
+  email: z.string().min(1).nullable(),
+  reason: NeedsYouReasonSchema.nullable().optional(),
+});
+
+export type AccountBlock = z.infer<typeof AccountBlockSchema>;
+
 export const ApplicationDetailSchema = ApplicationSummarySchema.extend({
   applyUrl: z.string().min(1),
   approvedHash: z.string().nullable(),
@@ -118,6 +134,8 @@ export const ApplicationDetailSchema = ApplicationSummarySchema.extend({
   timeline: z.array(TimelineEventSchema),
   /** ⚠️ screens the prep scan found on the posting; absent on an older record. */
   flags: z.array(ApplicationFlagSchema).optional(),
+  /** The Workday/SuccessFactors account state, absent for every other family and on an older record. */
+  account: AccountBlockSchema.nullable().optional(),
 });
 
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;
@@ -134,6 +152,7 @@ export const PhoneApplicationDocumentSchema = ApplicationDocumentSchema.omit({
 
 /** The phone's view of one application (`docs/SPEC.md` §15 phone allow-list). */
 export const PhoneApplicationDetailSchema = ApplicationDetailSchema.omit({
+  account: true,
   approvedHash: true,
   answers: true,
   documents: true,
@@ -181,6 +200,27 @@ export function redactApplicationForPhone(
     timeline: application.timeline,
   };
 }
+
+/**
+ * `POST /api/v1/applications/:id/account`: the person clicked "Create account and read the form" for one job and
+ * accepted the employer's candidate-account terms. The literal `consent` is the action's name; nothing the client
+ * sends chooses the tenant, email or password (`docs/design/workday-sf-accounts.md` §4.3). `termsUrl` is optional
+ * because the engine records the job's apply URL when the UI does not have a more specific terms link.
+ */
+export const AccountCreateRequestSchema = z.object({
+  consent: z.literal("create-account"),
+  acceptTerms: z.boolean().optional(),
+  termsUrl: z.url().optional(),
+});
+
+export type AccountCreateRequest = z.infer<typeof AccountCreateRequestSchema>;
+
+/** The `202` answer when the consent was claimed and the flow started. */
+export const AccountCreateResponseSchema = z.object({
+  state: z.literal("creating"),
+});
+
+export type AccountCreateResponse = z.infer<typeof AccountCreateResponseSchema>;
 
 /** The numbers on Home and the phone's first screen. */
 export const TodaySummarySchema = z.object({
@@ -807,4 +847,12 @@ export const MAIL_ENGINE_ROUTES = [
   { method: "PUT", path: "/api/v1/mail-account" },
   { method: "DELETE", path: "/api/v1/mail-account" },
   { method: "POST", path: "/api/v1/mail-account/test" },
+] as const;
+
+/**
+ * The Workday/SuccessFactors account action (`docs/design/workday-sf-accounts.md` §4.3), kept separate from
+ * `ENGINE_ROUTES` like the mailbox routes. It is desktop-only: the phone allow-list never includes it.
+ */
+export const ACCOUNT_ENGINE_ROUTES = [
+  { method: "POST", path: "/api/v1/applications/:id/account" },
 ] as const;
