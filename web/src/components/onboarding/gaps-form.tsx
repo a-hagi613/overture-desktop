@@ -3,7 +3,7 @@ import type { FactKey, FactValues } from "@overture/shared";
 import { useState } from "react";
 
 import { copy } from "../../lib/copy.ts";
-import { PREFER_NOT_TO_SAY } from "../../lib/gap-facts.ts";
+import { GAP_FACT_KEYS, PREFER_NOT_TO_SAY } from "../../lib/gap-facts.ts";
 import { Button } from "../ui/button.tsx";
 import { Card } from "../ui/card.tsx";
 import { Input } from "../ui/input.tsx";
@@ -14,26 +14,27 @@ const YES_NO_KEYS: ReadonlySet<FactKey> = new Set<FactKey>([
 ]);
 
 /**
- * The gaps form: one field per missing fact, with yes/no choices and a prefer-not-to-say button for EEO.
- * @param props The missing facts and how to save.
- * @param props.missing The facts still to ask.
+ * The gaps form: one field per gap fact, pre-filled with what the resume already answered so it can be corrected.
+ * @param props The starting values and how to save.
+ * @param props.initial The facts the engine already holds.
  * @param props.onSave Called with the answers the user gave.
  * @param props.saving Whether a save is in flight.
  * @param props.failed Whether the last save failed.
  * @returns The form.
  */
 export function GapsForm({
-  missing,
+  initial,
   onSave,
   saving,
   failed,
 }: {
-  missing: readonly FactKey[];
+  initial: Partial<Record<FactKey, string>>;
   onSave: (values: FactValues) => void;
   saving: boolean;
   failed: boolean;
 }) {
-  const [values, setValues] = useState<Partial<Record<FactKey, string>>>({});
+  const [values, setValues] =
+    useState<Partial<Record<FactKey, string>>>(initial);
 
   return (
     <form
@@ -43,70 +44,62 @@ export function GapsForm({
         onSave(values);
       }}
     >
-      {missing.length === 0 ? (
-        <Card className="p-6" ariaLabelledBy="nothing-missing">
-          <p
-            className="text-sm leading-relaxed text-muted-foreground"
-            id="nothing-missing"
-          >
-            {copy.gaps.nothingMissing}
-          </p>
-        </Card>
-      ) : (
-        <Card
-          className="grid gap-5 p-6 sm:grid-cols-2"
-          ariaLabelledBy="gaps-title"
-        >
-          <h2 className="font-serif text-[28px] sm:col-span-2" id="gaps-title">
-            {copy.gaps.heading}
-          </h2>
-          {missing.map((key) => (
-            <div className="space-y-2" key={key}>
-              <label
-                className="block text-sm font-semibold"
-                htmlFor={`fact-${key}`}
+      <Card
+        className="grid gap-5 p-6 sm:grid-cols-2"
+        ariaLabelledBy="gaps-title"
+      >
+        <h2 className="font-serif text-[28px] sm:col-span-2" id="gaps-title">
+          {copy.gaps.heading}
+        </h2>
+        <p className="text-sm leading-relaxed text-muted-foreground sm:col-span-2">
+          {copy.gaps.editNote}
+        </p>
+        {GAP_FACT_KEYS.map((key) => (
+          <div className="space-y-2" key={key}>
+            <label
+              className="block text-sm font-semibold"
+              htmlFor={`fact-${key}`}
+            >
+              {factLabels[key]}
+            </label>
+            {YES_NO_KEYS.has(key) ? (
+              <select
+                className="h-12 w-full rounded-md border border-input bg-card px-3.5 text-sm"
+                id={`fact-${key}`}
+                onChange={(event) =>
+                  setValues({ ...values, [key]: event.target.value })
+                }
+                value={values[key] ?? ""}
               >
-                {factLabels[key]}
-              </label>
-              {YES_NO_KEYS.has(key) ? (
-                <select
-                  className="h-12 w-full rounded-md border border-input bg-card px-3.5 text-sm"
+                <option value="">{copy.gaps.choose}</option>
+                <option value="yes">{copy.gaps.yes}</option>
+                <option value="no">{copy.gaps.no}</option>
+              </select>
+            ) : (
+              <div className="flex gap-2">
+                <Input
                   id={`fact-${key}`}
-                  onChange={(event) =>
-                    setValues({ ...values, [key]: event.target.value })
-                  }
+                  name={key}
+                  onChange={(value) => setValues({ ...values, [key]: value })}
                   value={values[key] ?? ""}
-                >
-                  <option value="">{copy.gaps.choose}</option>
-                  <option value="yes">{copy.gaps.yes}</option>
-                  <option value="no">{copy.gaps.no}</option>
-                </select>
-              ) : (
-                <div className="flex gap-2">
-                  <Input
-                    id={`fact-${key}`}
-                    name={key}
-                    onChange={(value) => setValues({ ...values, [key]: value })}
-                    value={values[key] ?? ""}
-                  />
-                  {key.startsWith("eeo_") ? (
-                    <Button
-                      className="shrink-0"
-                      onClick={() => {
-                        setValues({ ...values, [key]: PREFER_NOT_TO_SAY });
-                      }}
-                      size="default"
-                      variant="secondary"
-                    >
-                      {copy.gaps.preferNot}
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          ))}
-        </Card>
-      )}
+                />
+                {key.startsWith("eeo_") ? (
+                  <Button
+                    className="shrink-0"
+                    onClick={() => {
+                      setValues({ ...values, [key]: PREFER_NOT_TO_SAY });
+                    }}
+                    size="default"
+                    variant="secondary"
+                  >
+                    {copy.gaps.preferNot}
+                  </Button>
+                ) : null}
+              </div>
+            )}
+          </div>
+        ))}
+      </Card>
       {failed ? (
         <p className="text-sm text-need" role="alert">
           {copy.gaps.saveFailed}

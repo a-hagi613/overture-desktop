@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import { FACT_KEYS } from "@overture/shared";
-import type { FactKey, FactValues } from "@overture/shared";
+import type { FactKey } from "@overture/shared";
 
 import {
   GAP_FACT_KEYS,
-  missingGapFacts,
+  gapDraftFrom,
   PREFER_NOT_TO_SAY,
 } from "../../web/src/lib/gap-facts.ts";
 
-describe("missingGapFacts: 'Fill the gaps' asks only what is missing (SPEC §7.0)", () => {
+describe("the gaps screen starts from what the resume found (SPEC §7.0 step 3)", () => {
   test("every gap key is a real fact key", () => {
     for (const key of GAP_FACT_KEYS) {
       expect(FACT_KEYS.includes(key)).toBe(true);
@@ -38,37 +38,41 @@ describe("missingGapFacts: 'Fill the gaps' asks only what is missing (SPEC §7.0
     }
   });
 
-  test("a fresh profile asks every gap", () => {
-    expect(missingGapFacts({})).toEqual([...GAP_FACT_KEYS]);
-  });
-
-  test("facts already filled from the resume are not asked again", () => {
-    const facts: FactValues = {
-      legal_name: "Alex Example",
-      email: "alex@example.test",
+  test("every fact the resume filled is pre-filled and editable", () => {
+    const draft = gapDraftFrom({
+      current_employer: "Northwind Logistics",
+      email: "jordan.avery@example.test",
+      legal_name: "Jordan Avery",
       phone: "+1 555 0100",
-    };
+      work_auth: "Canadian citizen",
+    });
 
-    const missing = missingGapFacts(facts);
-
-    expect(missing).not.toContain("legal_name");
-    expect(missing).not.toContain("email");
-    expect(missing).not.toContain("phone");
-    expect(missing).toContain("linkedin_url");
+    expect(draft).toMatchObject({
+      email: "jordan.avery@example.test",
+      legal_name: "Jordan Avery",
+      phone: "+1 555 0100",
+      work_auth: "Canadian citizen",
+    });
+    // The current employer is not one of the gap questions; it belongs to Preferences.
+    expect(draft).not.toHaveProperty("current_employer");
   });
 
-  test("an empty string counts as missing", () => {
-    expect(missingGapFacts({ linkedin_url: "   " })).toContain("linkedin_url");
+  test("the gaps the resume did not answer are blank, never invented", () => {
+    const draft = gapDraftFrom({ legal_name: "Jordan Avery" });
+
+    expect(draft.email).toBeUndefined();
+    expect(draft.salary_expectation).toBeUndefined();
+    expect(Object.keys(draft)).toEqual(["legal_name"]);
   });
 
-  test("returns nothing once every gap is answered", () => {
-    const answered: Partial<Record<FactKey, string>> = {};
+  test("an all-space value counts as missing, so it stays askable", () => {
+    const draft = gapDraftFrom({ linkedin_url: "   " });
 
-    for (const key of GAP_FACT_KEYS) {
-      answered[key] = "answered";
-    }
+    expect(draft).not.toHaveProperty("linkedin_url");
+  });
 
-    expect(missingGapFacts(answered)).toEqual([]);
+  test("an empty profile starts with every gap blank", () => {
+    expect(gapDraftFrom({})).toEqual({});
   });
 
   test("EEO choices offer 'prefer not to say' as a value", () => {
