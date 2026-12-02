@@ -25,7 +25,9 @@ export interface DeletionState {
  * @param client The engine client; tests inject one, the app uses the shared loopback client.
  * @returns The signed-in email and the honest "not reauthenticated" flag.
  */
-export async function fetchDeletionState(client?: EngineClient) {
+export async function fetchDeletionState(
+  client?: EngineClient,
+): Promise<DeletionState> {
   const me = await fetchMe(client);
 
   return {

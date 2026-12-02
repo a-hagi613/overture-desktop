@@ -158,6 +158,7 @@ const COLOR_ATTR_NAMES = new Set([
 ]);
 
 const RAW_COLOR_PATTERN = /(?:#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\()/u;
+
 const RAW_COLOR_TW_PATTERN =
   /\b(?:bg|text|border|ring|stroke|fill)-\[(?:#|rgba?\(|hsla?\()/u;
 

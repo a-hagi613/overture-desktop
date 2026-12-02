@@ -23,10 +23,8 @@ import {
 } from "@overture/shared";
 import type { FactValues, ResumeReview, SearchProfile } from "@overture/shared";
 
-import {
-  KEY_DETAIL_FACT_KEYS,
-  type KeyDetailFactKey,
-} from "../../shared/key-details.ts";
+import type { KeyDetailFactKey } from "../../shared/key-details.ts";
+import { KEY_DETAIL_FACT_KEYS } from "../../shared/key-details.ts";
 
 import { useMe } from "./desktop-sign-in.ts";
 import { engineClient } from "./engine.ts";

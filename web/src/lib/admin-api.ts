@@ -10,36 +10,10 @@ import { z } from "zod";
 
 import { SurfaceUnavailableError } from "./desktop-features.ts";
 
-/* Overture kept these in `src/shared/waitlist.ts`, which the desktop repo does not have; the shapes are its own. */
-
-const WAITLIST_STATUSES = ["pending", "invited", "joined"] as const;
-
-const waitlistEntrySchema = z.object({
-  createdAt: z.number(),
-  email: z.string(),
-  id: z.string(),
-  invitedAt: z.number().nullable(),
-  status: z.enum(WAITLIST_STATUSES),
-  targetLocation: z.string().nullable(),
-  targetRole: z.string().nullable(),
-  updatedAt: z.number(),
-});
-
-const waitlistResponseSchema = z.object({
-  counts: z.object({
-    all: z.number(),
-    invited: z.number(),
-    joined: z.number(),
-    pending: z.number(),
-  }),
-  entries: z.array(waitlistEntrySchema),
-  total: z.number(),
-});
-
-const waitlistInviteResponseSchema = z.object({
-  emailed: z.boolean(),
-  entry: waitlistEntrySchema,
-});
+import {
+  waitlistInviteResponseSchema,
+  waitlistResponseSchema,
+} from "../../shared/waitlist.ts";
 
 export const adminRefusalCodeSchema = z.enum([
   "access_required",
