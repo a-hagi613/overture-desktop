@@ -1,7 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import type { RouteObject } from "react-router";
 
-import { AppFrame } from "./components/layout/app-frame.tsx";
+import { RootLayout } from "./components/layout/root-layout.tsx";
 import { LoadingNote } from "./components/onboarding/loading-note.tsx";
 import { copy } from "./lib/copy.ts";
 import { HomeRedirect } from "./routes/home-redirect.tsx";
@@ -68,7 +68,7 @@ export const reviewAndBoardRoutes: RouteObject[] = [
 /** The whole desktop route table. Onboarding and Settings belong to P6; everything else is `reviewAndBoardRoutes`. */
 export const appRoutes: RouteObject[] = [
   {
-    element: <AppFrame />,
+    element: <RootLayout />,
     HydrateFallback: () => <LoadingNote label={copy.home.checking} />,
     children: [
       { index: true, element: <HomeRedirect /> },
