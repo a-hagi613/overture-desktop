@@ -970,7 +970,7 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     windowMs: MAIL_TEST_WINDOW_MS,
   });
 
-  app.get("/api/v1/mail-account", (context) => {
+  app.get("/api/v1/mail/account", (context) => {
     const { mail } = dependencies;
 
     if (mail === undefined) {
@@ -980,7 +980,7 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     return context.json(MailAccountViewSchema.parse(mail.account.view()));
   });
 
-  app.put("/api/v1/mail-account", async (context) => {
+  app.put("/api/v1/mail/account", async (context) => {
     const { mail } = dependencies;
 
     if (mail === undefined) {
@@ -1025,7 +1025,7 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     );
   });
 
-  app.delete("/api/v1/mail-account", (context) => {
+  app.delete("/api/v1/mail/account", (context) => {
     const { mail } = dependencies;
 
     if (mail === undefined) {
@@ -1037,7 +1037,7 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     return context.json(MailAccountViewSchema.parse(mail.account.view()));
   });
 
-  app.post("/api/v1/mail-account/test", async (context) => {
+  app.post("/api/v1/mail/test", async (context) => {
     const { mail } = dependencies;
 
     if (mail === undefined) {

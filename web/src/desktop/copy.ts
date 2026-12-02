@@ -100,6 +100,49 @@ export const desktopSignInCopy = {
     "Your browser opened the sign-in page. Finish there, then come back to this window; it will move on by itself.",
 } as const;
 
+/** Verification mail (`docs/SPEC.md` §12): connect the mailbox the engine reads codes from. */
+export const mailCopy = {
+  appPasswordHelp:
+    "Paste the 16-character app password your mail provider generated. It is sealed on this computer and never shown again.",
+  appPasswordLabel: "App password",
+  appPasswordLength: "An app password is exactly 16 characters.",
+  body: "Overture reads verification codes and links from known employer mail, and nothing else. The mailbox is opened read-only, and mail text never goes to AI.",
+  connected: (host: string, user: string) => `Connected to ${host} as ${user}.`,
+  deleteCancel: "Keep it",
+  deleteConfirm: "Yes, disconnect",
+  deleteFailed: "The mailbox could not be disconnected. Try again.",
+  disconnect: "Disconnect",
+  disconnecting: "Disconnecting…",
+  guideGmail:
+    "Gmail: turn on 2-step verification, then create an app password for Overture.",
+  guideHeading: "How to make an app password",
+  guideIcloud: "iCloud: use an app-specific password from your Apple account.",
+  guideOutlook:
+    "Outlook: turn on two-step verification, then create an app password.",
+  heading: "Verification mail",
+  hostHelp:
+    "For Gmail use imap.gmail.com. Add :port only when the server is not on 993.",
+  hostLabel: "Mail server",
+  lead: "Connect the mailbox Overture reads verification codes from.",
+  loading: "Reading the mailbox settings…",
+  loadFailed: "The mailbox settings could not be read. Try again.",
+  notConnected: "No mailbox connected yet.",
+  passwordStored:
+    "The app password is sealed in this computer's keychain and never shown again, not even masked.",
+  required: "This field is required.",
+  retry: "Try again",
+  save: "Connect mailbox",
+  saved: "Mailbox connected and sealed on this computer.",
+  saveFailed: "The mailbox could not be saved. Try again.",
+  saving: "Connecting…",
+  test: "Check mailbox",
+  testFailed: "The check could not run. Try again.",
+  testing: "Checking…",
+  title: "Mailbox",
+  userHelp: "The full address of the mailbox, such as you@example.com.",
+  userLabel: "Mailbox address",
+} as const;
+
 export const recoveryCopy = {
   title: "Keep a way back into your data",
   lede: "Save one encrypted copy of the key that opens this computer's data. If it is ever lost, this file and its passphrase are the only way back.",
