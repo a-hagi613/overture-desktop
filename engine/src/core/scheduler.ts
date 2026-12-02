@@ -58,6 +58,11 @@ export interface SchedulerDependencies {
   /** How often the timer wakes; defaults to one minute. */
   intervalMilliseconds?: number;
   /**
+   * Drops stored work the current preferences no longer match, just before a poll. The engine passes the
+   * preference prune; a test may omit it.
+   */
+  prune?: (() => void) | undefined;
+  /**
    * Called when one wake's preparation fails. The application keeps its state, so the next wake tries again; the
    * engine passes its logger, and nothing here throws into the timer.
    */
@@ -75,6 +80,7 @@ export function createScheduler(
   const interval = dependencies.intervalMilliseconds ?? 60 * 1000;
   let timer: ReturnType<typeof setInterval> | null = null;
   let inFlight = false;
+  let forcedAgain = false;
   let lastPollAt: number | null = null;
   let lastTick: string | null = null;
   let lastPoll: SourcePollResult | null = null;
@@ -116,6 +122,10 @@ export function createScheduler(
 
   const tick = async (options: TickOptions = {}): Promise<TickResult> => {
     if (inFlight) {
+      if (options.forcePoll === true) {
+        forcedAgain = true;
+      }
+
       return {
         dropped: 0,
         found: 0,
@@ -141,6 +151,8 @@ export function createScheduler(
       let dropped = 0;
 
       if (pollDue) {
+        dependencies.prune?.();
+
         const result = await dependencies.services.sources.poll();
 
         lastPollAt = now.getTime();
@@ -158,6 +170,11 @@ export function createScheduler(
       return { dropped, found, polled, prepared, rescored, submit };
     } finally {
       inFlight = false;
+
+      if (forcedAgain) {
+        forcedAgain = false;
+        void tick({ forcePoll: true });
+      }
     }
   };
 
