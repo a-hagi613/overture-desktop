@@ -13,6 +13,7 @@ import { aiRoutes } from "./routes/ai.ts";
 import { desktopAuthRoutes } from "./routes/desktop-auth.ts";
 import { meRoutes } from "./routes/me.ts";
 import { pairingRoutes } from "./routes/pairing.ts";
+import { relayAdmitRoutes } from "./routes/relay.ts";
 import { quotaRoutes } from "./routes/quota.ts";
 import { crossSiteRefusal } from "./auth/origin.ts";
 import { originFor, readAccount, unauthorized } from "./account-context.ts";
@@ -46,10 +47,11 @@ export function createAccountApp(context: AccountContext): Hono<{
   app.route("/", quotaRoutes(context));
   app.route("/", aiRoutes(context));
   app.route("/", pairingRoutes(context));
+  app.route("/", relayAdmitRoutes(context));
   app.route("/", adminRoutes(context));
 
   // Push and the relay socket are not built yet. They answer clearly instead of a misleading success.
-  for (const path of ["/v1/push", "/v1/push/subscribe", "/v1/relay"]) {
+  for (const path of ["/v1/push", "/v1/push/subscribe"]) {
     app.all(path, async (c) => {
       const account = await readAccount(c, context);
 
