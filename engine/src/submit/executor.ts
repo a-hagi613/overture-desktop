@@ -133,6 +133,43 @@ function isAtsState(value: string): value is ApplicationState {
   return APPLICATION_STATE_SET.has(value);
 }
 
+/**
+ * The applications a live executor in this process is already working, one set per database (§4.1: one instance
+ * at a time; a second executor built over the same database must leave a card alone rather than fill it twice).
+ * The shell's single-instance plugin prevents a second process; this closes the in-process seam.
+ */
+const ACTIVE_APPLICATIONS = new WeakMap<object, Set<string>>();
+
+function activeApplications(database: EngineDatabase): Set<string> {
+  const existing = ACTIVE_APPLICATIONS.get(database);
+
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const created = new Set<string>();
+
+  ACTIVE_APPLICATIONS.set(database, created);
+
+  return created;
+}
+
+/**
+ * A required answer the card could not fill. `required` is not part of the approved hash (§6), so the hash check
+ * alone cannot see it; the executor refuses before opening the form.
+ * @param answers The answers stored for the application.
+ * @returns The first blank required answer, or null.
+ */
+function blankRequiredAnswer(
+  answers: readonly ApplicationAnswer[],
+): ApplicationAnswer | null {
+  return (
+    answers.find(
+      (answer) => answer.required === true && answer.value.trim() === "",
+    ) ?? null
+  );
+}
+
 function adapterFieldType(
   answer: ApplicationAnswer,
 ): AdapterPlan["fields"][number]["fieldType"] {
@@ -226,7 +263,9 @@ export function createSubmitExecutor(
   const log = dependencies.logger;
   const screenshot = dependencies.screenshot ?? captureMaskedScreenshot;
   const submitClick = dependencies.submitClick ?? clickSubmit;
+  const owned = activeApplications(dependencies.database);
   let session: LiveSession | null = null;
+  let running = false;
 
   const now = (): string => dependencies.clock.now().toISOString();
 
@@ -430,6 +469,7 @@ export function createSubmitExecutor(
       return;
     }
 
+    owned.delete(current.applicationId);
     await dependencies.live?.end(reason).catch(() => undefined);
     await dependencies.browser.close().catch(() => undefined);
   }
@@ -922,77 +962,111 @@ export function createSubmitExecutor(
     candidate: Candidate,
     resuming = false,
   ): Promise<SubmitRunResult> {
-    const answers = readAnswers(dependencies, candidate.applicationId);
-    const built = buildPlan(candidate.job, answers);
-    const driver = dependencies.browser;
+    // A second executor over the same database must leave a card the first one is already filling alone.
+    if (owned.has(candidate.applicationId)) {
+      return "none";
+    }
 
-    if (!resuming) {
-      try {
-        dependencies.applications.transition(candidate.applicationId, {
-          summary: "opening the application form",
-          to: "filling",
+    owned.add(candidate.applicationId);
+
+    try {
+      const answers = readAnswers(dependencies, candidate.applicationId);
+      const built = buildPlan(candidate.job, answers);
+      const driver = dependencies.browser;
+
+      if (!resuming) {
+        try {
+          dependencies.applications.transition(candidate.applicationId, {
+            summary: "opening the application form",
+            to: "filling",
+          });
+        } catch (error) {
+          log?.warn("submit.start_failed", {
+            applicationId: candidate.applicationId,
+            message: error instanceof Error ? error.message : String(error),
+          });
+
+          return "none";
+        }
+      }
+
+      // §2 rule 8: the guard runs before the browser is opened and before any click. A development build can only
+      // ever reach a fixture host, so the application is parked with a clear reason instead of being sent.
+      const refusal = dependencies.safety.refusal(candidate.job.applyUrl);
+
+      if (refusal !== null) {
+        log?.error("submit.host_refused", {
+          applicationId: candidate.applicationId,
+          reason: refusal,
         });
+
+        return enterNeedsYou(
+          candidate,
+          "adapter_error",
+          refusalSummary(refusal),
+        );
+      }
+
+      // §9: a required answer the card could not fill (and the hash does not cover) never reaches the form.
+      const blank = blankRequiredAnswer(answers);
+
+      if (blank !== null) {
+        log?.warn("submit.missing_answer", {
+          applicationId: candidate.applicationId,
+          fieldId: blank.fieldId,
+        });
+
+        return enterNeedsYou(
+          candidate,
+          "missing_answer",
+          "a required answer is still empty",
+        );
+      }
+
+      let page: Page;
+
+      try {
+        page = await driver.open(candidate.job.applyUrl);
       } catch (error) {
-        log?.warn("submit.start_failed", {
+        log?.warn("submit.browser_failed", {
           applicationId: candidate.applicationId,
           message: error instanceof Error ? error.message : String(error),
         });
+        await dependencies.browser.close().catch(() => undefined);
 
-        return "none";
+        return enterNeedsYou(
+          candidate,
+          "adapter_error",
+          "the apply browser could not open the form",
+        );
+      }
+
+      const live: LiveSession = {
+        adapter: candidate.adapter,
+        answers: built.answers,
+        applicationId: candidate.applicationId,
+        driver,
+        job: candidate.job,
+        page,
+        phase: "pre_fill",
+        plan: built.plan,
+      };
+
+      session = live;
+
+      if (dependencies.live !== undefined) {
+        await dependencies.live
+          .begin(candidate.applicationId, driver)
+          .catch(() => undefined);
+      }
+
+      return await fillAndFinish(live);
+    } finally {
+      // A session parked for a captcha or a take-over keeps its card; every other exit returns it to the pool.
+      if (session?.applicationId !== candidate.applicationId) {
+        owned.delete(candidate.applicationId);
       }
     }
-
-    // §2 rule 8: the guard runs before the browser is opened and before any click. A development build can only
-    // ever reach a fixture host, so the application is parked with a clear reason instead of being sent.
-    const refusal = dependencies.safety.refusal(candidate.job.applyUrl);
-
-    if (refusal !== null) {
-      log?.error("submit.host_refused", {
-        applicationId: candidate.applicationId,
-        reason: refusal,
-      });
-
-      return enterNeedsYou(candidate, "adapter_error", refusalSummary(refusal));
-    }
-
-    let page: Page;
-
-    try {
-      page = await driver.open(candidate.job.applyUrl);
-    } catch (error) {
-      log?.warn("submit.browser_failed", {
-        applicationId: candidate.applicationId,
-        message: error instanceof Error ? error.message : String(error),
-      });
-      await dependencies.browser.close().catch(() => undefined);
-
-      return enterNeedsYou(
-        candidate,
-        "adapter_error",
-        "the apply browser could not open the form",
-      );
-    }
-
-    const live: LiveSession = {
-      adapter: candidate.adapter,
-      answers: built.answers,
-      applicationId: candidate.applicationId,
-      driver,
-      job: candidate.job,
-      page,
-      phase: "pre_fill",
-      plan: built.plan,
-    };
-
-    session = live;
-
-    if (dependencies.live !== undefined) {
-      await dependencies.live
-        .begin(candidate.applicationId, driver)
-        .catch(() => undefined);
-    }
-
-    return await fillAndFinish(live);
   }
 
   async function resumeSession(live: LiveSession): Promise<SubmitRunResult> {
@@ -1087,6 +1161,19 @@ export function createSubmitExecutor(
       return false;
     }
 
+    // §2 rule 8 applies to every page this build opens, including a confirmation re-check: a development build
+    // never touches a real ATS host. The card stays maybe_submitted for the user to settle.
+    const refusal = dependencies.safety.refusal(next.job.applyUrl);
+
+    if (refusal !== null) {
+      log?.warn("submit.confirm_refused", {
+        applicationId: next.row.id,
+        reason: refusal,
+      });
+
+      return true;
+    }
+
     let page: Page;
 
     try {
@@ -1114,6 +1201,13 @@ export function createSubmitExecutor(
   }
 
   async function runNext(): Promise<SubmitRunResult> {
+    // One wake at a time: a timer tick and a manual wake must never both drive the same page.
+    if (running) {
+      return "none";
+    }
+
+    running = true;
+
     try {
       queueApproved();
 
@@ -1145,6 +1239,8 @@ export function createSubmitExecutor(
       await closeSession("error");
 
       return "none";
+    } finally {
+      running = false;
     }
   }
 
