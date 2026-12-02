@@ -504,7 +504,7 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
     await expect(page.getByText("Operations Analyst")).toBeVisible();
   });
 
-  test("the Today counts are a valid definition list, with the link inside its value", async ({
+  test("the Today counts link the label and leave the big number plain", async ({
     page,
   }) => {
     const { qr } = await fakeDesktop(page);
@@ -519,10 +519,22 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
       .getByRole("main")
       .getByRole("link", { name: /Needs you/u });
 
-    // A <dt>/<dd> pair may live in a div inside the <dl>, but never inside a link: that breaks the list's semantics.
+    // The link affordance sits on the label, never around the metric: underlining the number reads as a second input.
     expect(
-      await needsYou.evaluate((element) => element.closest("dd") !== null),
+      await needsYou.evaluate((element) => element.closest("dt") !== null),
     ).toBe(true);
+    expect(
+      await needsYou.evaluate((element) => element.closest("dd") === null),
+    ).toBe(true);
+
+    const numberDecoration = await page
+      .locator("dd")
+      .nth(1)
+      .evaluate(
+        (element) => globalThis.getComputedStyle(element).textDecorationLine,
+      );
+
+    expect(numberDecoration).toBe("none");
   });
 
   test("the health screen shows the desktop's engine and browser", async ({

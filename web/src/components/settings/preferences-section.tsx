@@ -10,10 +10,17 @@ import { PreferencesForm } from "../onboarding/preferences-form.tsx";
 import { Card } from "../ui/card.tsx";
 
 /**
- * Settings → Preferences: the same pickers as onboarding Step 4, starting from the saved search profile.
+ * Settings → Preferences: the same pickers as onboarding Step 4, starting from the saved search profile. The role
+ * taxonomy is behind a summary here, so the Settings page does not open with the full 20-item checklist.
+ * @param props The card's options.
+ * @param props.collapsible Whether the role list starts collapsed behind its summary.
  * @returns The preferences card.
  */
-export function PreferencesSection() {
+export function PreferencesSection({
+  collapsible = false,
+}: {
+  collapsible?: boolean;
+}) {
   const profiles = useQuery({
     queryKey: ["search-profiles"],
     queryFn: async () =>
@@ -47,6 +54,7 @@ export function PreferencesSection() {
         {copy.preferences.preferencesHeading}
       </h2>
       <PreferencesForm
+        collapsible={collapsible}
         initial={initial}
         key={profiles.dataUpdatedAt}
         submitLabel={copy.preferences.savePreferences}

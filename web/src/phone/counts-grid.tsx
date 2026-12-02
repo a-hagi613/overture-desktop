@@ -12,7 +12,8 @@ const COUNTS = [
 ] as const;
 
 /**
- * The four Today counts. The Needs you count opens the Needs you list, so the count and where it leads are one tap.
+ * The four Today counts. The Needs you label opens the Needs you list; the metric itself stays plain, so the big
+ * number never looks like a field or a second control.
  * @param props The summary to show.
  * @param props.summary The desktop's Today summary.
  * @returns The counts list.
@@ -22,19 +23,21 @@ export function CountsGrid({ summary }: { summary: TodaySummary }) {
     <dl className="mt-3 grid grid-cols-2 gap-4">
       {COUNTS.map(({ key, label }) => (
         <div key={key}>
-          <dt className="text-sm text-muted-foreground">{label}</dt>
-          <dd className="text-metric font-semibold tabular-nums">
+          <dt className="text-sm text-muted-foreground">
             {key === "needsYou" ? (
               <Link
                 aria-label={`${label}: ${String(summary[key])}`}
-                className="inline-flex min-h-11 items-center rounded-md underline underline-offset-4"
+                className="inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
                 to="/needs-you"
               >
-                {summary[key]}
+                {label}
               </Link>
             ) : (
-              summary[key]
+              label
             )}
+          </dt>
+          <dd className="text-metric font-semibold tabular-nums">
+            {summary[key]}
           </dd>
         </div>
       ))}
