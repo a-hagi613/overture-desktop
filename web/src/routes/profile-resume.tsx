@@ -1,5 +1,5 @@
 import { PageHeader } from "../components/page-header.tsx";
-import { ResumePanel } from "../components/profile/resume-panel.tsx";
+import { ResumePanel } from "../components/profile-pages/resume-panel.tsx";
 import { copy } from "../lib/copy.ts";
 
 /**

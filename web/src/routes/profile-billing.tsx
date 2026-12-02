@@ -1,5 +1,5 @@
 import { PageHeader } from "../components/page-header.tsx";
-import { BillingBalanceCard } from "../components/profile/billing-balance-card.tsx";
+import { BillingBalanceCard } from "../components/profile-pages/billing-balance-card.tsx";
 import { LoadingNote } from "../components/onboarding/loading-note.tsx";
 import { copy } from "../lib/copy.ts";
 import { isSignedOut, useMe } from "../lib/desktop-sign-in.ts";

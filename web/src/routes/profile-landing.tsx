@@ -1,6 +1,6 @@
 import { Navigate } from "react-router";
 
-import { ProfileHub } from "../components/profile/profile-hub.tsx";
+import { ProfileHub } from "../components/profile-pages/profile-hub.tsx";
 import { useMediaQuery } from "../lib/media-query.ts";
 
 /**

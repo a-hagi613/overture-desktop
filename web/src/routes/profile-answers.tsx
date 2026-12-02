@@ -1,5 +1,5 @@
 import { PageHeader } from "../components/page-header.tsx";
-import { SavedAnswers } from "../components/profile/saved-answers.tsx";
+import { SavedAnswers } from "../components/profile-pages/saved-answers.tsx";
 import { copy } from "../lib/copy.ts";
 
 /**
