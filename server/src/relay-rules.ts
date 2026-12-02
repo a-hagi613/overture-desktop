@@ -77,3 +77,15 @@ export function routeFrame(
 
   return { ok: true, to: from === "phone" ? "desktop" : "phone" };
 }
+
+/**
+ * The role a request's credential may connect as. A device token is the desktop engine's; a browser session is the
+ * phone's. The role in the request is checked against this, so a phone session can never take the desktop's place.
+ * @param credential What the request authenticated with.
+ * @returns The one role that credential may connect as.
+ */
+export function credentialRole(credential: {
+  hasDeviceToken: boolean;
+}): RelayRole {
+  return credential.hasDeviceToken ? "desktop" : "phone";
+}
