@@ -82,7 +82,12 @@ if [ ! -S "$XDG_RUNTIME_DIR/keyring/control" ]; then
   done
 fi
 
-"$APP" >"$LOG" 2>&1 &
+# The app starts in an empty directory, the way an installed app starts outside its bundle: the engine's development
+# fallback (`web/dist` under the current directory) must not be able to stand in for the staged resources.
+(
+  cd "$OUT"
+  exec "$APP"
+) >"$LOG" 2>&1 &
 APP_PID=$!
 
 window_id() {
