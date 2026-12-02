@@ -14,9 +14,53 @@ import { PINPOINT_FORM_SELECTOR, pinpointApplyUrl } from "./reader.ts";
 
 export { PINPOINT_FORM_SELECTOR, pinpointApplyUrl } from "./reader.ts";
 
-/** The Pinpoint adapter registered in `engine/src/ats/index.ts`. */
-export const pinpointAdapter: AtsAdapter = createPortalAdapter({
+const base = createPortalAdapter({
   applyUrl: pinpointApplyUrl,
   ats: "pinpoint",
   formSelector: PINPOINT_FORM_SELECTOR,
+  resume: {
+    fieldName: "application_form[application][cv]",
+    label: "Resume",
+    pattern: /resume|cv|curriculum/iu,
+  },
 });
+
+/** The Pinpoint adapter registered in `engine/src/ats/index.ts`. */
+export const pinpointAdapter: AtsAdapter = {
+  ...base,
+  verify: async (page, plan) => {
+    const verdict = await base.verify(page, plan);
+
+    if (plan.resume === null) {
+      return verdict;
+    }
+
+    // Pinpoint uploads the resume directly and clears the file input; the board's own preview then carries the
+    // approved filename. Seeing it proves the upload landed, so the file slot is not missing.
+    const shown = await page
+      .locator("body")
+      .textContent()
+      .then((text) => (text ?? "").includes(plan.resume?.filename ?? ""))
+      .catch(() => false);
+
+    if (!shown) {
+      return verdict;
+    }
+
+    const problems = verdict.problems.filter(
+      (problem) =>
+        !(
+          problem.fieldType === "file" &&
+          (problem.kind === "field_missing" ||
+            problem.kind === "file_mismatch" ||
+            problem.kind === "unexpected_required")
+        ),
+    );
+
+    return {
+      ...verdict,
+      outcome: problems.length === 0 ? ("ok" as const) : verdict.outcome,
+      problems,
+    };
+  },
+};

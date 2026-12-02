@@ -1,4 +1,9 @@
-import type { SignedPortalFormRead } from "../portal/html-form.ts";
+import { z } from "zod";
+
+import type {
+  PortalQuestion,
+  SignedPortalFormRead,
+} from "../portal/html-form.ts";
 import type { FormFetcher } from "../portal/questions.ts";
 
 import {
@@ -72,15 +77,177 @@ export function pinpointApplyUrl(url: string) {
  * @param html The apply page's first HTML response.
  * @returns The form's questions, its signature and the controls it cannot fill.
  */
+/**
+ * The React components Pinpoint renders for controls Rails does not print itself.
+ *
+ * The server response carries one `js-react-on-rails-component` JSON block per control; the phone field, the
+ * resume upload and every custom question live only in those blocks, so the HTML parse alone cannot see them.
+ */
+const REACT_COMPONENT =
+  /<script type="application\/json" class="js-react-on-rails-component"[^>]*data-component-name="(?<component>[^"]+)"[^>]*>(?<json>[\s\S]*?)<\/script>/giu;
+
+const pinpointComponentSchema = z.looseObject({
+  labelText: z.string().nullish(),
+  name: z.string().nullish(),
+  questionDetails: z
+    .looseObject({
+      index: z.number().nullish(),
+      required: z.boolean().nullish(),
+      title: z.string().nullish(),
+    })
+    .nullish(),
+  required: z.boolean().nullish(),
+});
+
+const clean = (value: string | null | undefined) =>
+  (value ?? "").replaceAll(/\s+/gu, " ").trim();
+
+/**
+ * The controls Pinpoint's React components add to the application form.
+ *
+ * @param html The applications/new response.
+ * @returns The questions the HTML parse cannot see, in page order.
+ */
+export function readPinpointComponents(html: string): PortalQuestion[] {
+  const questions: PortalQuestion[] = [];
+
+  for (const match of html.matchAll(REACT_COMPONENT)) {
+    const component = match.groups?.["component"] ?? "";
+    const json = match.groups?.["json"];
+
+    if (json === undefined) {
+      continue;
+    }
+
+    const decoded = pinpointComponentSchema.safeParse(
+      (() => {
+        try {
+          const raw: unknown = JSON.parse(json);
+
+          return raw;
+        } catch {
+          return null;
+        }
+      })(),
+    );
+
+    if (!decoded.success) {
+      continue;
+    }
+
+    const parsed = decoded.data;
+
+    if (component === "Shared::Form::Phonenumberinput") {
+      if (clean(parsed.name) !== "") {
+        questions.push({
+          fieldName: clean(parsed.name),
+          fieldType: "phone",
+          label: "Phone",
+          options: [],
+          required: parsed.required === true,
+        });
+      }
+
+      continue;
+    }
+
+    if (component === "Shared::Form::Filefield") {
+      if (clean(parsed.name) !== "") {
+        questions.push({
+          fieldName: clean(parsed.name),
+          fieldType: "file",
+          label: clean(parsed.labelText) || "Resume",
+          options: [],
+          required: parsed.required === true,
+        });
+      }
+
+      continue;
+    }
+
+    const details = parsed.questionDetails;
+
+    if (details === undefined || details === null) {
+      continue;
+    }
+
+    const { index, title: rawTitle } = details;
+    const title = clean(rawTitle);
+
+    if (title === "" || index === undefined || index === null) {
+      continue;
+    }
+
+    if (component === "Shared::Form::Questions::Boolean") {
+      questions.push({
+        fieldName: `application_form[application][answers_attributes][${String(index)}][boolean_answer]`,
+        fieldType: "radio",
+        label: title,
+        options: ["Yes", "No"],
+        required: details.required === true,
+      });
+
+      continue;
+    }
+
+    if (
+      component === "Shared::Form::Questions::Longtext" ||
+      component === "Shared::Form::Questions::Shorttext"
+    ) {
+      const name = clean(parsed.name);
+
+      if (name === "") {
+        continue;
+      }
+
+      questions.push({
+        fieldName: name,
+        fieldType:
+          component === "Shared::Form::Questions::Longtext"
+            ? "textarea"
+            : "text",
+        label: title,
+        options: [],
+        required: details.required === true,
+      });
+    }
+  }
+
+  return questions;
+}
+
+/**
+ * Reads a Pinpoint application page's form from its server-rendered HTML and React component props.
+ *
+ * @param html The apply page's first HTML response.
+ * @returns The form's questions, its signature and the controls it cannot fill.
+ */
 export async function readPinpointFormHtml(
   html: string,
 ): Promise<SignedPortalFormRead> {
-  return signedPortalFormRead(
-    await readPortalFormHtml(html, {
-      labels: PINPOINT_LABELS,
-      path: "pinpoint_html",
-    }),
-  );
+  const read = await readPortalFormHtml(html, {
+    labels: PINPOINT_LABELS,
+    path: "pinpoint_html",
+  });
+
+  const seen = new Set(read.questions.map((question) => question.fieldName));
+
+  const questions = [
+    ...read.questions.map((question) =>
+      question.fieldName === "application[process_information]"
+        ? {
+            ...question,
+            fieldType: "checkbox" as const,
+            label: "I agree to the privacy policy and terms",
+          }
+        : question,
+    ),
+    ...readPinpointComponents(html).filter(
+      (question) => !seen.has(question.fieldName),
+    ),
+  ];
+
+  return signedPortalFormRead({ ...read, questions });
 }
 
 /**

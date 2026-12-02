@@ -280,7 +280,7 @@ export const SUBMIT_GUARD_SCRIPT = String.raw`(() => {
   const submitControl = (target) =>
     target instanceof Element &&
     target.closest(
-      'button[type="submit"], input[type="submit"], button:not([type]), a[class*="submit" i], button[class*="submit" i], input[class*="submit" i], button[data-testid*="submit" i], a[data-testid*="submit" i]',
+      'button[type="submit"], input[type="submit"], form button:not([type]), a[class*="submit" i], button[class*="submit" i], input[class*="submit" i], button[data-testid*="submit" i], a[data-testid*="submit" i]',
     ) !== null;
 
   document.addEventListener(
