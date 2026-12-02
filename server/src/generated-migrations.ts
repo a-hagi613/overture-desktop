@@ -9,13 +9,13 @@ export const bundledMigrations = {
     entries: [
       {
         idx: 0,
-        when: 1796168190852,
+        when: 1_796_168_190_852,
         tag: "0000_rich_the_phantom",
         breakpoints: true,
       },
       {
         idx: 1,
-        when: 1796182304976,
+        when: 1_796_182_304_976,
         tag: "0001_high_hellfire_club",
         breakpoints: true,
       },
