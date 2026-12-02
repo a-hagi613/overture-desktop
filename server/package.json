@@ -12,5 +12,13 @@
     "drizzle-orm": "^0.45.0",
     "hono": "^4.13.0",
     "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrations:bundle": "bun run scripts/bundle-migrations.ts"
   }
 }

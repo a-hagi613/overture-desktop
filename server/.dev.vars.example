@@ -1,0 +1,16 @@
+# Copy to `.dev.vars` for local `wrangler dev`. Never commit the real file.
+PUBLIC_ORIGIN=http://127.0.0.1:8787
+
+# Generate with: openssl rand -base64 48
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
+ADMIN_TOKEN=replace-with-a-long-random-admin-token
+
+# Google OAuth client (authorised redirect URI: {PUBLIC_ORIGIN}/api/auth/callback/google)
+GOOGLE_CLIENT_ID=replace-me
+GOOGLE_CLIENT_SECRET=replace-me
+
+# Anthropic key used only by the server pass-through.
+ANTHROPIC_API_KEY=replace-me
+
+# Optional: per-account monthly AI allowance in micro-dollars (default 5000000 = $5).
+AI_MONTHLY_BUDGET_MICROS=5000000

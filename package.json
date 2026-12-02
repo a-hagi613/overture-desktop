@@ -41,5 +41,8 @@
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "playwright-core": "1.64.1"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

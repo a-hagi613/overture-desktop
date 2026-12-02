@@ -1,0 +1,7 @@
+# Wrangler's local secrets file holds real values and never enters git.
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Local Durable Object / SQLite state.
+.wrangler/
