@@ -10,6 +10,10 @@ import { copy } from "../shared/copy.ts";
 import { desktopPathEnabled } from "./lib/desktop-features.ts";
 import { ThemeProvider } from "./lib/theme.tsx";
 import { appRoutes } from "./route-table.tsx";
+// desktop: desktop-only surfaces (Health, Live view) and the update banner, outside the copied route table.
+import { desktopHealthRoutes } from "./desktop/health-routes.tsx";
+import { desktopPairingRoutes } from "./desktop/pairing-routes.tsx";
+import { DesktopUpdateBanner } from "./desktop/update-banner.tsx";
 
 /**
  * desktop: drops every route whose surface `DESKTOP_FEATURES` switches off, and any layout route left empty by that.
@@ -53,7 +57,11 @@ globalThis.addEventListener("vite:preloadError", (event) => {
 });
 
 // desktop: the desktop build mounts only the routes its feature map ships.
-const router = createBrowserRouter(desktopRoutes(appRoutes));
+const router = createBrowserRouter([
+  ...desktopRoutes(appRoutes),
+  ...desktopHealthRoutes,
+  ...desktopPairingRoutes,
+]);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +83,7 @@ createRoot(rootElement).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider delayDuration={250}>
+          <DesktopUpdateBanner />
           <RouterProvider router={router} />
         </TooltipProvider>
       </ThemeProvider>
