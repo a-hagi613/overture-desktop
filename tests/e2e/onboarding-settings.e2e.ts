@@ -781,14 +781,17 @@ test.describe("onboarding and settings", () => {
     await page.goto("/onboarding/gaps");
     await expect(page.getByLabel(factLabels.legal_name)).toBeVisible();
 
-    const sizes = await page.evaluate(() => ({
-      page: globalThis.document.documentElement.scrollHeight,
-      sidebar:
-        globalThis.document.querySelector("header")?.getBoundingClientRect()
-          .height ?? 0,
-    }));
+    // Overture's sidebar is a fixed column that always spans the window, however long the page scrolls.
+    const sidebar = await page
+      .locator("[data-shell-sidebar]")
+      .evaluate((element) => ({
+        height: element.getBoundingClientRect().height,
+        position: globalThis.getComputedStyle(element).position,
+        viewport: globalThis.innerHeight,
+      }));
 
-    expect(sizes.sidebar).toBeGreaterThanOrEqual(sizes.page - 8);
+    expect(sidebar.position).toBe("fixed");
+    expect(sidebar.height).toBeGreaterThanOrEqual(sidebar.viewport - 1);
   });
 
   test("Settings shows the confirmed facts and saves an edit", async ({

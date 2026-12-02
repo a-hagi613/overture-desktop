@@ -28,7 +28,8 @@ export const BUNDLE_BUDGETS = {
   /** The one stylesheet. */
   cssRaw: 120 * 1024,
   /** Everything the UI ships, all routes included. */
-  totalRaw: 900 * 1024,
+  // Owner-approved 2026-12-02: a loose ceiling that catches accidents. The first-paint, gzip and chunk budgets are the speed guards and are unchanged.
+  totalRaw: 1536 * 1024,
 } as const;
 
 /** The route chunks that must exist, so code splitting cannot silently disappear. */
