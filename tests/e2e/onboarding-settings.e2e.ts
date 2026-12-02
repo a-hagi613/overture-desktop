@@ -263,9 +263,7 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
 
   if (pathname === "/api/v1/places" && method === "GET") {
     await answer(route, 200, {
-      places: [
-        { id: "place_fixture_city", name: "Fixture City", kind: "city" },
-      ],
+      places: [{ id: "city:de:berlin", name: "Berlin", kind: "city" }],
     });
 
     return;
@@ -619,6 +617,11 @@ test.describe("onboarding and settings", () => {
 
     await expect(
       page.getByRole("heading", { name: "Settings", level: 1 }),
+    ).toBeVisible();
+
+    // A saved place id is shown by the name a person picked, never the raw FreeHire id.
+    await expect(
+      page.getByRole("button", { name: "Remove Berlin" }),
     ).toBeVisible();
 
     const keepAwake = page.getByRole("switch", {
