@@ -33,14 +33,15 @@ const STYLE = `
   :root {
     color-scheme: light dark;
     --bg: #F3EEE4; --card: #FBF8F2; --ink: #151311; --mut: #5E5850;
-    --line: rgba(21, 19, 17, 0.14); --acc: #D2561F; --acct: #933712;
+    --line: rgba(21, 19, 17, 0.14); --acc: #D2561F; --acct: #933712; --acc-soft: rgba(210, 86, 31, 0.10);
     --mark-bg: #151311; --mark-ring: #F3EEE4; --mark-orange: #D2561F;
     --btn-bg: #151311; --btn-ink: #F3EEE4;
+    --serif: ui-serif, Newsreader, "Times New Roman", serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #191714; --card: #221F1C; --ink: #F2EDE4; --mut: #ADA69B;
-      --line: rgba(242, 237, 228, 0.14); --acc: #F0743A; --acct: #FB9462;
+      --line: rgba(242, 237, 228, 0.14); --acc: #F0743A; --acct: #FB9462; --acc-soft: rgba(240, 116, 58, 0.16);
       --mark-bg: #F2EDE4; --mark-ring: #191714;
       --btn-bg: #F2EDE4; --btn-ink: #191714;
     }
@@ -54,12 +55,13 @@ const STYLE = `
   header.site { margin-bottom: 3rem; }
   .brand { display: inline-flex; align-items: center; gap: 0.75rem; color: var(--ink); text-decoration: none; }
   .brand svg { display: block; }
-  .wordmark { font-family: ui-serif, "Times New Roman", serif; font-size: 1.75rem; letter-spacing: -0.01em; }
+  .wordmark { font-family: var(--serif); font-size: 1.75rem; letter-spacing: -0.01em; }
   h1 {
-    margin: 0 0 0.75rem; font-family: ui-serif, "Times New Roman", serif; font-weight: 400;
+    margin: 0 0 0.75rem; font-family: var(--serif); font-weight: 400;
     font-size: clamp(2.25rem, 6vw, 3.25rem); line-height: 1.05; letter-spacing: -0.02em;
   }
   h2 { margin: 0 0 0.5rem; font-size: 1.05rem; letter-spacing: 0.01em; }
+  h3 { margin: 0 0 0.5rem; font-size: 1.05rem; letter-spacing: 0.01em; }
   .lede { margin: 0 0 2rem; max-width: 36rem; font-size: 1.15rem; color: var(--mut); }
   p { margin: 0 0 1rem; max-width: 40rem; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0 0 2.5rem; }
@@ -70,6 +72,8 @@ const STYLE = `
   .button.primary { background: var(--btn-bg); color: var(--btn-ink); }
   .button.secondary { border-color: var(--line); color: var(--ink); background: transparent; }
   .button.secondary:hover { border-color: var(--ink); }
+  .button.compact { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.9rem; font-size: 0.9rem; margin: 0; }
+  .site-top .end > a:not(.button), footer.site nav a { display: inline-flex; align-items: center; min-height: 44px; }
   button.button { cursor: pointer; }
   .card {
     margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--line);
@@ -87,10 +91,53 @@ const STYLE = `
   dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
   .note { color: var(--mut); font-size: 0.95rem; }
   a { color: var(--acct); }
+  a:focus-visible, summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   form.signout { margin: 0; }
   footer.site { margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--mut); }
   footer.site nav { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 0.5rem; font-size: 0.95rem; }
   footer.site .note { margin: 0; }
+
+  /* Ember type tokens (DESIGN.md §3). Serif is what a person said or a display title; sans is the interface. */
+  .text-hero { font-family: var(--serif); font-weight: 400; font-size: clamp(44px, 6vw, 88px); line-height: 1.06; letter-spacing: -0.02em; margin: 0 0 1.25rem; }
+  .text-section { font-family: var(--serif); font-weight: 400; font-size: clamp(32px, 4.2vw, 56px); line-height: 1.08; letter-spacing: -0.015em; margin: 0 0 1rem; }
+  .text-page-title { font-family: var(--serif); font-weight: 400; font-size: clamp(32px, 3vw, 42px); line-height: 1.08; letter-spacing: -0.01em; margin: 0 0 1rem; }
+  .text-card-title { font-family: var(--serif); font-weight: 400; font-size: clamp(22px, 1.8vw, 26px); line-height: 1.2; margin: 0 0 0.5rem; }
+  .text-base { font-size: 16px; line-height: 1.5; }
+  .text-sm { font-size: 14px; line-height: 1.43; }
+  .text-xs { font-size: 12px; line-height: 1.33; }
+  .eyebrow { font-size: 11px; line-height: 1.2; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); font-weight: 600; margin: 0 0 0.75rem; }
+  em { font-style: italic; color: var(--acc); }
+  .pill { display: inline-block; font-size: 12px; line-height: 1.33; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--acc-soft); color: var(--acct); font-weight: 600; }
+
+  /* Landing layout. */
+  .landing { width: min(72rem, 100%); margin: 0 auto; padding: 1.5rem 1.5rem 0; }
+  .site-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1rem; }
+  .site-top .end { display: flex; align-items: center; gap: 1rem; }
+  .nav-links { display: none; gap: 1.5rem; font-size: 0.95rem; }
+  .nav-links a { color: var(--ink); text-decoration: none; }
+  .hero { display: grid; gap: 2.5rem; padding: 2.5rem 0 3rem; }
+  .hero .lead { color: var(--mut); max-width: 36rem; margin-bottom: 2rem; }
+  .preview { margin: 0; max-width: 32rem; }
+  .block { padding: 3.5rem 0; border-top: 1px solid var(--line); }
+  .step-grid { display: grid; gap: 1rem; }
+  .step-grid .card { margin: 0; }
+  .sites { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .sites li { border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.85rem; font-size: 14px; }
+  details.faq { border-top: 1px solid var(--line); padding: 1rem 0; }
+  details.faq:last-child { border-bottom: 1px solid var(--line); }
+  details.faq summary { cursor: pointer; font-weight: 600; list-style-position: inside; }
+  details.faq p { margin: 0.5rem 0 0; color: var(--mut); }
+  .closing .actions { margin-bottom: 0; }
+  .landing footer.site { margin-top: 0; }
+
+  @media (min-width: 640px) {
+    .nav-links { display: flex; }
+    .step-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .download-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 880px) {
+    .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); align-items: center; padding-top: 4rem; }
+  }
 `;
 
 function escapeHtml(text: string): string {
@@ -103,12 +150,12 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Renders one complete, self-contained HTML page: the Ember header, the body and the footer.
+ * Wraps one complete, self-contained HTML document around the given body markup.
  * @param title The page title.
  * @param body The already-escaped body markup.
  * @returns The HTML document.
  */
-export function htmlPage(title: string, body: string): string {
+function pageDocument(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -119,7 +166,21 @@ export function htmlPage(title: string, body: string): string {
 <style>${STYLE}</style>
 </head>
 <body>
-<div class="wrap">
+${body}
+</body>
+</html>`;
+}
+
+/**
+ * Renders one complete, self-contained HTML page: the Ember header, the body and the footer.
+ * @param title The page title.
+ * @param body The already-escaped body markup.
+ * @returns The HTML document.
+ */
+export function htmlPage(title: string, body: string): string {
+  return pageDocument(
+    title,
+    `<div class="wrap">
 <header class="site">
 <a class="brand" href="/">${MARK}<span class="wordmark">Overture</span></a>
 </header>
@@ -127,46 +188,206 @@ export function htmlPage(title: string, body: string): string {
 ${body}
 </main>
 <footer class="site">
-<nav><a href="/">Home</a><a href="/download">Download</a><a href="/sign-in">Sign in</a></nav>
+<nav><a href="/">Home</a><a href="/download">Download</a><a href="/sign-in">Sign in</a><a href="/#privacy">Privacy</a></nav>
 <p class="note">Overture is invite-only.</p>
 </footer>
-</div>
-</body>
-</html>`;
+</div>`,
+  );
+}
+
+/** The one link every download call to action points at: the newest GitHub Release, which lists its assets. */
+const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`;
+
+/**
+ * One landing section: an eyebrow, a serif heading and the body markup.
+ * @param id The anchor id, also used to label the section.
+ * @param eyebrow The small caps label above the heading.
+ * @param heading The heading markup, with its italic final word.
+ * @param body The already-escaped body markup.
+ * @returns The section markup.
+ */
+function section(
+  id: string,
+  eyebrow: string,
+  heading: string,
+  body: string,
+): string {
+  return `<section class="block" id="${id}" aria-labelledby="${id}-title">
+<p class="eyebrow">${escapeHtml(eyebrow)}</p>
+<h2 class="text-section" id="${id}-title">${heading}</h2>
+${body}
+</section>`;
 }
 
 /**
- * The landing page: what Overture is, the two calls to action, and the exact §16 claim.
+ * The landing page: the desktop app's promise, the main download call to action, the claim and the ported sections
+ * from Overture's landing (`0f52307d`), adapted to an app that runs on the person's own computer.
  * @returns The HTML document.
  */
 export function landingPage(): string {
-  return htmlPage(
+  const trial = planLimits("trial").applications ?? 0;
+  const week = planLimits("week");
+  const month = planLimits("month");
+
+  return pageDocument(
     "Find jobs and apply, on your terms",
-    `<h1>Find the job. Review the application. You press send.</h1>
-<p class="lede">Overture finds jobs and prepares truthful applications on your own computer. Every application waits for your approval before anything is submitted.</p>
-<div class="actions">
-<a class="button primary" href="/sign-in">Sign in with Google</a>
-<a class="button secondary" href="/download">Download desktop app</a>
+    `<div class="landing">
+<header class="site-top">
+<a class="brand" href="/">${MARK}<span class="wordmark">Overture</span></a>
+<nav class="nav-links" aria-label="On this page">
+<a href="#how">How it works</a><a href="#sites">Job sites</a><a href="#plans">Plans</a><a href="#faq">FAQ</a><a href="#privacy">Privacy</a>
+</nav>
+<div class="end">
+<a href="/sign-in">Sign in</a>
+<a class="button primary compact" href="${LATEST_RELEASE_URL}">Download</a>
 </div>
+</header>
+<main>
+<section class="hero" aria-labelledby="hero-title">
+<div>
+<p class="eyebrow">Desktop app · Windows and macOS</p>
+<h1 class="text-hero" id="hero-title">The job search, <em>handled.</em></h1>
+<p class="text-base lead">Overture finds jobs on company career pages and writes truthful applications on your own computer. Every application waits for your approval before anything is submitted.</p>
+<div class="actions">
+<a class="button primary" href="${LATEST_RELEASE_URL}">Download the installer</a>
+<a class="button secondary" href="/sign-in">Sign in with Google</a>
+</div>
+<p class="note">Overture is invite-only. The installers are not signed yet, so <a href="/download">read the install notes</a> first.</p>
+</div>
+<div class="card preview" aria-hidden="true">
+<p class="eyebrow">Applied on your behalf</p>
+<p class="text-card-title">Merchant Operations Manager</p>
+<p class="text-xs note">Shopify · Submitted directly on their careers page</p>
+<p><span class="pill">Applied</span></p>
+<dl class="usage">
+<div><dt>Resume match</dt><dd>94</dd></div>
+<div><dt>Form answers</dt><dd>13 completed</dd></div>
+<div><dt>Confirmed</dt><dd>12:18 pm</dd></div>
+</dl>
+</div>
+</section>
+
+${section(
+  "how",
+  "How it works",
+  `Find, match, and <em>apply.</em>`,
+  `<div class="step-grid">
+<article class="card"><h3 class="text-card-title">I. Fresh jobs pulled in continuously</h3><p class="text-sm">Overture checks company career pages all the time and pulls in new jobs as soon as they go live.</p></article>
+<article class="card"><h3 class="text-card-title">II. Matched to your resume</h3><p class="text-sm">Every job is scored against your resume and preferences. Weak fits get skipped, and only strong matches move forward.</p></article>
+<article class="card"><h3 class="text-card-title">III. Applied on your behalf</h3><p class="text-sm">Overture writes a tailored cover letter, fills out the employer's form with your saved answers, and saves the confirmation.</p></article>
+</div>`,
+)}
+
+${section(
+  "sites",
+  "Job sites",
+  `Direct to company <em>career pages.</em>`,
+  `<p class="text-base">Applications go in through the employer's own form, never a job-board aggregator. Supported systems include:</p>
+<ul class="sites">
+${["Greenhouse", "Lever", "Ashby", "Workable", "SmartRecruiters", "Recruitee", "Personio", "BambooHR", "Workday", "SAP SuccessFactors"].map((name) => `<li>${escapeHtml(name)}</li>`).join("\n")}
+</ul>`,
+)}
+
+${section(
+  "plans",
+  "Plans",
+  `Pay only for applications <em>sent.</em>`,
+  `<p class="text-base">Every role is scored against your resume first, and a failed send never counts.</p>
+<div class="step-grid">
+<article class="card"><p class="eyebrow">Free trial</p><h3 class="text-card-title">${trial} applications in total</h3><p class="text-sm">Try Overture on real jobs before you choose a plan.</p></article>
+<article class="card"><p class="eyebrow">Weekly</p><h3 class="text-card-title">${String(week.applications ?? 0)} applications over ${String(week.periodDays ?? 0)} days</h3><p class="text-sm">A week of tailored applications, with weak matches skipped.</p></article>
+<article class="card"><p class="eyebrow">Monthly</p><h3 class="text-card-title">${String(month.applications ?? 0)} applications over ${String(month.periodDays ?? 0)} days</h3><p class="text-sm">A full month of tailored applications.</p></article>
+</div>
+<p class="note">Prices are not shown on this page yet.</p>`,
+)}
+
+${section(
+  "faq",
+  "FAQ",
+  `Answers before you <em>start.</em>`,
+  [
+    [
+      "Does Overture edit my resume?",
+      "No. Your resume PDF goes out unchanged with every application. Only the cover letter adapts to each role when one is asked for.",
+    ],
+    [
+      "Does Overture send my resume to random jobs?",
+      "No. Each job is scored against your resume and preferences before an application is prepared. Weak fits are skipped, and the roles that make the cut get a tailored cover letter and your saved form answers.",
+    ],
+    [
+      "Do I approve applications before they are sent?",
+      "Yes. Every prepared application waits in Ready with its answers, cover letter, and resume. Nothing goes out until you click Send.",
+    ],
+    [
+      "What happens when it's unsure about an answer?",
+      "The application waits in Review instead of guessing. Answer once and it saves to your profile, so every application waiting on it moves forward.",
+    ],
+    [
+      "Can I see what was submitted?",
+      "Yes. Every card in Applications opens the full record: a dated timeline, every form answer, the cover letter, your resume PDF, and linked employer emails.",
+    ],
+    [
+      "What if an application fails to send?",
+      "If an application fails to send or cannot be confirmed it never uses one of your applications. You can also pause preparing and sending from Home at any time.",
+    ],
+  ]
+    .map(
+      ([question, answer]) =>
+        `<details class="faq"><summary>${escapeHtml(question ?? "")}</summary><p class="text-sm">${escapeHtml(answer ?? "")}</p></details>`,
+    )
+    .join("\n"),
+)}
+
+<section class="block" id="privacy" aria-labelledby="privacy-title">
+<p class="eyebrow">Privacy</p>
+<h2 class="text-section" id="privacy-title">Your data stays <em>with you.</em></h2>
 <div class="card claim"><p>${escapeHtml(WEBSITE_CLAIM)}</p></div>
-<p class="note">Overture is invite-only. Invited accounts sign in with Google, so there is no password to remember or store. The desktop app runs on Windows and macOS.</p>`,
+</section>
+
+<section class="block closing" id="start" aria-labelledby="closing-title">
+<h2 class="text-section" id="closing-title">Let Overture handle the <em>applying.</em></h2>
+<p class="text-base lead">Upload your resume once. Overture finds roles that fit you, writes tailored applications, and submits them on the employer's site after you approve.</p>
+<div class="actions">
+<a class="button primary" href="${LATEST_RELEASE_URL}">Download the installer</a>
+<a class="button secondary" href="/sign-in">Sign in with Google</a>
+</div>
+</section>
+</main>
+
+<footer class="site">
+<nav><a href="/">Home</a><a href="/download">Download</a><a href="/sign-in">Sign in</a><a href="/#privacy">Privacy</a></nav>
+<p class="note">© 2026 Overture Inc. Overture is invite-only.</p>
+</footer>
+</div>`,
   );
 }
 
 /**
- * The download page: where the installers will appear, the unsigned-installer notes and the exact §16 claim.
+ * The download page: the latest GitHub Release for Windows (.exe) and macOS (.dmg), the unsigned-install hints and the
+ * exact §16 claim.
  * @returns The HTML document.
  */
 export function downloadPage(): string {
   return htmlPage(
     "Download",
-    `<h1>Download Overture</h1>
-<p class="lede">Overture runs on Windows and macOS. The installers are published on GitHub Releases as soon as the desktop release is cut after the Wave 1 integration.</p>
+    `<h1 class="text-page-title">Download <em>Overture.</em></h1>
+<p class="lede">Overture runs on Windows and macOS. Each desktop release is published on GitHub Releases, and the latest one is always the first link.</p>
+<div class="step-grid download-grid">
 <div class="card">
 <h2>Windows</h2>
-<p><a href="${RELEASES_URL}">Download the .exe installer</a></p>
+<p class="text-sm">Installer: .exe</p>
+<div class="actions"><a class="button primary" href="${LATEST_RELEASE_URL}">Download the .exe installer</a></div>
+<p class="note">Windows: More info → Run anyway</p>
+</div>
+<div class="card">
 <h2>macOS</h2>
-<p><a href="${RELEASES_URL}">Download the .dmg disk image</a></p>
+<p class="text-sm">Disk image: .dmg</p>
+<div class="actions"><a class="button primary" href="${LATEST_RELEASE_URL}">Download the .dmg disk image</a></div>
+<p class="note">macOS: right-click the app → Open</p>
+</div>
+</div>
+<div class="card">
+<h2>Unsigned installers</h2>
 <p class="note">The installers are not signed yet. Windows: More info → Run anyway. macOS: right-click the app → Open.</p>
 </div>
 <div class="card claim"><p>${escapeHtml(WEBSITE_CLAIM)}</p></div>
