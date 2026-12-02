@@ -44,6 +44,16 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+      - name: Cache the Rust build (cargo registry, target directory)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Same workspace, key and shared key as `desktop-build.yml`, so a tag release restores the artifacts the
+          # nightly main build just warmed instead of compiling Tauri from scratch.
+          workspaces: shell/src-tauri
+          key: ${{ matrix.bundles }}
+          shared-key: overture-shell
+          # A release only reads the cache; main and the nightly build are the only writers.
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'schedule' }}
       - run: bun install --frozen-lockfile
       - name: Compile the engine sidecar and stage the migrations resource
         run: bun run scripts/build-sidecar.ts

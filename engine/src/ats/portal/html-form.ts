@@ -11,6 +11,8 @@
 
 import type { FormFieldType } from "../../prep/form.ts";
 
+import { formSignatureForQuestions } from "../shared/questions.ts";
+
 /** One control an approved plan can answer, as the board's own response describes it. */
 export interface PortalQuestion {
   /** The control name the page uses. */
@@ -687,4 +689,27 @@ export async function readPortalFormHtml(
   );
 
   return { formLoaded: true, path: options.path, questions, unhandled };
+}
+
+/** One board's read, with the signature that namespaces its cached plan. */
+export interface SignedPortalFormRead extends PortalFormRead {
+  formSignature: string;
+}
+
+/**
+ * Signs one board's read with its field names, so a changed form never answers from a stale plan.
+ *
+ * @param read The board's parsed form response.
+ * @returns The same read plus its stable signature, empty when the form had no fillable control.
+ */
+export function signedPortalFormRead(
+  read: PortalFormRead,
+): SignedPortalFormRead {
+  return {
+    ...read,
+    formSignature:
+      read.questions.length === 0
+        ? ""
+        : formSignatureForQuestions(read.path, read.questions),
+  };
 }

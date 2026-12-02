@@ -1,0 +1,43 @@
+{
+  "result": {
+    "jobOpeningName": "Sample Feature Analyst",
+    "formFields": {
+      "firstName": { "label": "First Name", "isRequired": true },
+      "lastName": { "label": "Last Name", "isRequired": true },
+      "email": { "label": "Email", "isRequired": true },
+      "phoneNumber": { "label": "Phone", "isRequired": false },
+      "streetAddress": { "label": "Street Address", "isRequired": false },
+      "city": { "label": "City", "isRequired": false },
+      "state": { "label": "State / Province", "isRequired": false },
+      "zip": { "label": "Postal Code", "isRequired": false },
+      "countryId": {
+        "label": "Country",
+        "isRequired": true,
+        "options": [
+          { "id": 1, "text": "Canada" },
+          { "id": 2, "text": "United Kingdom" },
+          { "id": 3, "text": "United States" }
+        ]
+      },
+      "websiteUrl": { "label": "Website", "isRequired": false },
+      "references": { "label": "References", "isRequired": false },
+      "resumeFileId": { "label": "Resume", "isRequired": true },
+      "coverLetterFileId": { "label": "Cover Letter", "isRequired": false },
+      "customQuestions": [
+        {
+          "id": 496,
+          "question": "Which product analytics tool do you use most?",
+          "type": "short",
+          "isRequired": false
+        },
+        {
+          "id": 497,
+          "question": "How did you hear about us?",
+          "type": "dropdown",
+          "isRequired": false,
+          "options": ["Job board", "LinkedIn", "Referral"]
+        }
+      ]
+    }
+  }
+}

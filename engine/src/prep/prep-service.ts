@@ -458,7 +458,8 @@ export function createPrepService(
           id: row.id,
           job: {
             company: companyNameOf(dependencies, job.companyId, job.tenant),
-            description: "",
+            // The same posting copy the first pass scored, so a retry grades the same job, not a bare title.
+            description: postingCopyOf(dependencies, job.id).description,
             id: row.id,
             location: job.place ?? "",
             title: job.title,

@@ -149,6 +149,49 @@ describe("§8 step 6: scoring schema", () => {
     expect(parseScoreReply(null)).toBeNull();
   });
 
+  test("a complete reply whose reasons run long still scores", () => {
+    const longReason =
+      "The posting asks for territory ownership, pipeline generation and closing deals with a quota, which the resume never shows at any employer in its history.";
+
+    const parsed = parseScoreReply(
+      JSON.stringify({
+        blockers: ["wrong_field"],
+        level: 4,
+        logistics: 5,
+        reasons: [longReason, "A second reason that is short."],
+        role_fit: 0,
+        skills: 0,
+      }),
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(longReason.length).toBeGreaterThan(110);
+    expect(parsed?.reasons[0]?.length).toBe(110);
+    expect(parsed?.reasons[0]).toBe(longReason.slice(0, 110));
+    expect(
+      scoreOf(parsed ?? { level: 0, logistics: 0, role_fit: 0, skills: 0 }),
+    ).toBe(9);
+  });
+
+  test("the reply gets enough output tokens for the whole JSON object", () => {
+    const request = scoreRequestFor({
+      customId: "score-job-a",
+      candidate,
+      job: jobs[0] ?? jobA,
+    });
+
+    // 400 truncated a real reply mid-string, and a truncated reply is no score at all.
+    expect(request.maxTokens).toBeGreaterThanOrEqual(700);
+  });
+
+  test("a truncated reply is no score, never a guess", () => {
+    expect(
+      parseScoreReply(
+        '{"role_fit":0,"skills":0,"level":4,"logistics":5,"blockers":[],"reasons":["one","two',
+      ),
+    ).toBeNull();
+  });
+
   test("the request is the v1 prompt with the job after the candidate", () => {
     const request = scoreRequestFor({
       customId: "score-0",
