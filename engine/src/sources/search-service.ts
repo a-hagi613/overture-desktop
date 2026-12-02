@@ -41,7 +41,13 @@ export const SEARCH_MAX_PAGES = 5;
 export const SEARCH_CHANGES_MAX_PAGES = 5;
 export const SEARCH_RECHECK_MAX_ATTEMPTS = 3;
 export const SEARCH_RECHECK_RETRY_MS = 15 * 60_000;
-export const SEARCH_CHANGES_SINCE_MAX_DAYS = 30;
+
+/**
+ * How far back the first change-feed read reaches. FreeHire rejects a `since` more than 30 days old (`400 since is
+ * more than 30 days back`) and a fresh install has no stored point to start from, so the window stays a day inside
+ * that bound instead of sitting exactly on it.
+ */
+export const SEARCH_CHANGES_SINCE_MAX_DAYS = 29;
 
 const PROFILE_POLL_KEY = (profileId: string) =>
   `search.profile.${profileId}.last_poll_at`;
