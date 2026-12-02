@@ -1,0 +1,96 @@
+/**
+ * The form a posting asks the applicant to fill (`docs/SPEC.md` §8 step 2).
+ *
+ * A field is what the page shows: its label, its control type, whether it is required, and the options a
+ * select offers. Everything later in prep reads these fields and never the page again. The plan is cached by a
+ * signature of its fields, so the same form is recognised on a second prep.
+ */
+
+/**
+ * The control types a form can show. The engine treats the type as a promise about the answer's shape: an
+ * option field must be answered with one of its options, never with free text.
+ */
+export const FORM_FIELD_TYPES = [
+  "text",
+  "textarea",
+  "select",
+  "multiselect",
+  "radio",
+  "checkbox",
+  "file",
+  "date",
+  "number",
+  "email",
+  "phone",
+  "url",
+] as const;
+
+export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
+
+/** Whether an option field demands a value from its own option list. */
+export const OPTION_FIELD_TYPES: readonly FormFieldType[] = [
+  "select",
+  "multiselect",
+  "radio",
+  "checkbox",
+];
+
+/**
+ * Whether an answer to this field must come from the field's options.
+ * @param fieldType The control type the form shows.
+ * @returns True for select, multiselect, radio and checkbox.
+ */
+export function isOptionField(fieldType: FormFieldType): boolean {
+  return OPTION_FIELD_TYPES.some((candidate) => candidate === fieldType);
+}
+
+/**
+ * Whether a field takes prose a letter can answer. A letter never answers a select, a checkbox or a file
+ * upload, so those are never sent to the writing step.
+ * @param fieldType The control type the form shows.
+ * @returns True for a text input or textarea.
+ */
+export function isProseField(fieldType: FormFieldType): boolean {
+  return fieldType === "text" || fieldType === "textarea";
+}
+
+/** One answerable field of an application form, as read from the ATS. */
+export interface FormField {
+  /** Stable within one form: the control's name, made unique when the page repeats a name. */
+  fieldId: string;
+  /** The control name the page uses, kept for the filler. */
+  fieldName: string;
+  /** The question text a person reads. */
+  label: string;
+  fieldType: FormFieldType;
+  required: boolean;
+  /** The options an option field offers, in page order. */
+  options: string[];
+  /** The field's place in the form, from 0. */
+  position: number;
+}
+
+/** Where a form plan came from. A browser read is the last resort (§8 step 2). */
+export const FORM_READ_PATHS = [
+  "greenhouse_questions_api",
+  "ats_http_reader",
+  "browser",
+] as const;
+
+export type FormReadPath = (typeof FORM_READ_PATHS)[number];
+
+/** A parsed form, ready to answer. */
+export interface FormPlan {
+  readPath: FormReadPath;
+  fields: FormField[];
+}
+
+/** The outcome of reading a form, or the reason it could not be read. */
+export type FormRead =
+  | { kind: "questions"; plan: FormPlan }
+  | { kind: "unavailable"; detail: string };
+
+/** A reader for one ATS family's form (`§8` step 2). */
+export interface FormReader {
+  read: (input: { tenant: string; postingId: string }) => Promise<FormRead>;
+}

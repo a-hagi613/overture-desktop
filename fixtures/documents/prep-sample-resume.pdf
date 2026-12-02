@@ -1,0 +1,80 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 886 >>
+stream
+BT
+/F1 11 Tf
+14 TL
+72 740 Td
+(JORDAN AVERY) Tj
+T*
+(jordan.avery@example.test | +1 555 0100 | Ottawa, Canada) Tj
+T*
+() Tj
+T*
+(SUMMARY) Tj
+T*
+(Backend engineer with eight years building payment and logistics systems.) Tj
+T*
+() Tj
+T*
+(EXPERIENCE) Tj
+T*
+(Senior Backend Engineer, Northwind Logistics, 2021 - present) Tj
+T*
+(Built a payments API in Go and Postgres that handled 4 million requests a day.) Tj
+T*
+(Led a team of four engineers and mentored two junior developers.) Tj
+T*
+(Backend Engineer, Contoso Freight, 2018 - 2021) Tj
+T*
+(Maintained a Python service that processed 12,000 invoices a month.) Tj
+T*
+() Tj
+T*
+(EDUCATION) Tj
+T*
+(B.Sc. Computer Science, Example University, 2018) Tj
+T*
+() Tj
+T*
+(SKILLS) Tj
+T*
+(Go, Python, Postgres, Kubernetes, Terraform) Tj
+T*
+() Tj
+T*
+(LINKS) Tj
+T*
+(https://example.test/in/jordan-avery) Tj
+T*
+(https://example.test/github/jordan-avery) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000247 00000 n 
+0000000344 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1281
+%%EOF
