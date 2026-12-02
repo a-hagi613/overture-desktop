@@ -266,6 +266,11 @@ screenshot are saved encrypted and linked from the application timeline.
 
 The phone signs in on the website the normal way (cookie session) and then pairs (§13).
 
+**Live `overture-next` (P5):** the Worker also serves the browser pages `/sign-in` and `/account` beside the desktop
+PKCE flow. `/sign-in` runs the same Google sign-in and invite gate and sets the cookie session that `/account` and the
+phone use; `/desktop/sign-in` stays the only entry point that mints a desktop device token, and `/account/sign-out`
+ends the browser session.
+
 ### 11.2 Plans and quota (must)
 Plans are data in `shared/plans.ts`, copied from Overture:
 
@@ -339,6 +344,7 @@ WAL, `synchronous=FULL`. Refuses to start inside a synced folder (OneDrive/iClou
 | `questions` | text_hmac, kind, fact_key |
 | `application_answers` 🔒 | application_id, field_id, label, value, source (fact/bank/guess/writing/user), flagged |
 | `documents` 🔒 | application_id, kind (cover_letter/why_us/dossier), body, citations (json) |
+| `user_resumes` 🔒 | id, filename, extracted_text, lines_json, uploaded_at — the uploaded resume's text and the lines cover letters cite (PR #26, `0001_rich_blindfold.sql`) |
 | `ats_accounts` 🔒 | ats, tenant, email, password, created_at, last_login_at |
 | `mail_account` 🔒 | host, user, app_password (P13) |
 | `artifacts` | id, application_id, kind (screenshot/trace/confirmation), path (encrypted file), bytes |
@@ -361,6 +367,12 @@ phone pubkey, created_at, revoked_at). No job or profile data.
 `POST /api/v1/applications/:id/approve {answersHash}` · `POST …/reject` · `PATCH …/answers` ·
 `POST /api/v1/needs-you/:id/resolve` · `GET|PUT /api/v1/search-profiles` · `GET|PUT /api/v1/settings` ·
 `GET|PUT /api/v1/question-bank` · `POST /api/v1/diagnostics` · `WS /api/v1/live` · `WS /api/v1/events`.
+
+**Onboarding and recovery routes** are declared once in `shared/src/api.ts` (`ONBOARDING_ENGINE_ROUTES`) so the
+engine, the web app and the tests share one list: `GET /api/v1/onboarding` · `POST /api/v1/onboarding/start` ·
+`GET|PUT /api/v1/facts` · `POST /api/v1/resume` · `GET /api/v1/places` · `GET /api/v1/roles` ·
+`POST /api/v1/matches/count` · `GET /api/v1/matches/preview` · `GET /api/v1/recovery/status` ·
+`POST /api/v1/recovery/export` · `POST /api/v1/recovery/import`.
 
 **Phone allow-list (via relay):** `GET health`, `GET today`, `GET applications`, `GET applications/:id` with answer
 values removed.
@@ -433,8 +445,8 @@ Public GitHub repo **`overture-desktop`**, Bun workspaces:
 /shared     Zod contracts, plans, facts, state machine types
 /fixtures   PII-free ATS form fixtures
 /tests      logic/ e2e/
-/docs       SPEC.md (+ ADRs later)
-AGENTS.md  README.md
+/docs       SPEC.md, agents/ (issue tracker, triage labels, domain docs) (+ ADRs later)
+AGENTS.md  README.md  GLOSSARY.md  DESIGN.md
 ```
 
 ## 20. Testing and CI (must)
@@ -443,7 +455,8 @@ AGENTS.md  README.md
   pre-submit diff, quota claim idempotency, relay encryption round-trip, guess whitelist.
 - **E2E** (Playwright 1.64.1): UI flows against a seeded engine (onboarding, review, needs-you, settings); one
   fixture suite per ATS adapter (read → fill → verify → fake submit); server routes against `wrangler dev`.
-- **CI (GitHub Actions, free on public repos):** Linux on every PR: lint, typecheck, logic, E2E, gitleaks. Windows +
+- **CI (GitHub Actions, free on public repos):** Linux on every PR: lint, typecheck, logic, E2E, gitleaks. CodeQL
+  scans JavaScript/TypeScript and the Actions workflows on push, pull request and a weekly schedule. Windows +
   macOS: build installers and run the packaged smoke test (launch, engine healthy, migrations found, tray present)
   on PRs touching `/shell` or the engine build, and nightly.
 - **Merge:** squash auto-merge when every required check is green. No `--no-verify`.
@@ -480,6 +493,10 @@ Packages run in three waves. Everything inside a wave runs in parallel, up to th
 | P6 | UI: onboarding & settings | Design system port (`DESIGN.md`, components), app frame + navigation, onboarding steps 1–5 (§7.0), Settings (Preferences pickers, daily limit, guess whitelist, account, recovery file) | Fresh profile completes onboarding in E2E; screenshots at 1280 and 390 match Overture's screens |
 | P7 | UI: review & board | Review card + keys/swipe (§9), board columns, application timeline, Needs you list, Health screen, Live view panel (view only) | Review E2E: approve / edit / reject / remember; Approve disabled with an empty required field |
 | P8 | Browser & Greenhouse | Camoufox driver (§10.3) with pinned build, hidden-window rules, screencast, Greenhouse reader + filler + verifier on fixtures, **proofs S1 (owner runs fill-only on the laptop) and S4** | Greenhouse fixture suite green; S1 recorded: real forms filled correctly up to (not clicking) submit |
+
+**Wave 1 status (2026-12-01):** P0–P8 implementations have landed on `main` behind green CI. The owner-side proofs
+`S1` (fill-only Greenhouse run), `S3` (installer soak) and `S5` (live server sign-in) are recorded in their package
+PRs; the remaining Wave-1 gate is **Checkpoint M1** below, run by the owner on the laptop.
 
 **Checkpoint M1 (owner + agent test):** fresh install → sign in → onboarding → real Greenhouse cards from the owner's
 preferences → approve moves them to Approved. **Nothing is submitted.**
