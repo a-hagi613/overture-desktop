@@ -53,13 +53,14 @@ export const NAV_SETTINGS: NavDestination = {
   to: "/settings",
 };
 
-/** The narrow-window tab bar: the primary destinations, in order. */
+/**
+ * The narrow-window tab bar: Overture's tabs minus the screens the desktop does not have yet. Health and Settings stay
+ * reachable through the avatar.
+ */
 export const NAV_TABS: readonly NavDestination[] = [
   { key: "board", label: copy.nav.board, to: "/board" },
   { key: "review", label: copy.nav.review, to: "/review" },
   { key: "needs-you", label: copy.nav.needsYou, to: "/needs-you" },
-  { key: "health", label: copy.nav.health, to: "/health" },
-  NAV_SETTINGS,
 ];
 
 /** The counts the Applications group badges show. */
