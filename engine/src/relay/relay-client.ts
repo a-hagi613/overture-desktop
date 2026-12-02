@@ -223,7 +223,7 @@ async function sleep(ms: number): Promise<void> {
 }
 
 /** What a connect attempt reports. */
-export type ConnectResult = "connected" | "signed_out" | "unpaired";
+export type ConnectResult = "connected" | "signed_out" | "unpaired" | "stopped";
 
 /**
  * Runs one task after the previous one has settled. A task that throws does not stop the queue behind it.
@@ -264,7 +264,7 @@ export function createRelayClient(
   let nextDesktopCounter = 1;
 
   const wait = dependencies.wait ?? sleep;
-  const supervision = { running: false };
+  const supervision = { running: false, stopped: false };
   let activeSocket: RelaySocket | null = null;
   let servedSinceOpen = false;
 
@@ -380,15 +380,21 @@ export function createRelayClient(
 
   const client: RelayClient = {
     connect(): ConnectResult {
+      if (supervision.stopped) {
+        return "stopped";
+      }
+
       return openOnce().result;
     },
     async start(): Promise<void> {
       supervision.running = true;
+      supervision.stopped = false;
 
       return supervise(0);
     },
     stop(): void {
       supervision.running = false;
+      supervision.stopped = true;
       activeSocket?.close();
       activeSocket = null;
     },

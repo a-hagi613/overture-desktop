@@ -50,6 +50,8 @@ export type MeOutcome =
 /** Everything the sign-in flow needs; all of it is injected so the tests never touch a network or a browser. */
 export interface SignInServiceDependencies {
   tokenStore: TokenStore;
+  /** Forgets the phone pairing when the device token goes, so a signed-out desktop serves no phone (`docs/SPEC.md` §13). */
+  clearRelayPairing?: () => void;
   /** The account server, such as `https://overture-next.<account>.workers.dev`. */
   serverOrigin: string;
   /** The engine's own loopback port, known once the HTTP server has bound. */
@@ -240,6 +242,7 @@ export function createSignInService(
       if (response.status === 401) {
         // A revoked or expired token is dropped, so the next start asks the person to sign in again.
         dependencies.tokenStore.clear();
+        dependencies.clearRelayPairing?.();
 
         return { kind: "signed_out" };
       }
@@ -259,6 +262,7 @@ export function createSignInService(
     signOut: () => {
       pending = null;
       dependencies.tokenStore.clear();
+      dependencies.clearRelayPairing?.();
     },
     start,
   };

@@ -432,3 +432,27 @@ describe("§13 engine relay stops cleanly", () => {
     expect(backoffFor(40)).toBe(60_000);
   });
 });
+
+describe("§13 engine relay is a no-op once stopped", () => {
+  test("connect() after stop() opens no socket and reports stopped", async () => {
+    const { desktopKey } = await pairing();
+    let connects = 0;
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => "tok_one" },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: () => {
+        connects += 1;
+
+        return fakeSocket();
+      },
+    });
+
+    client.stop();
+
+    expect(client.connect()).toBe("stopped");
+    expect(connects).toBe(0);
+  });
+});

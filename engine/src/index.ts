@@ -26,12 +26,14 @@ import { createGreenhouseFormReader } from "./ats/greenhouse/form-reader.ts";
 import { browserOpenerFromEnvironment } from "./auth/browser.ts";
 import { createSignInService } from "./auth/service.ts";
 import { createEncryptedTokenStore } from "./auth/token-store.ts";
+import { createEncryptedRelayPairingStore } from "./relay/pairing-store.ts";
 import { createRelayClient } from "./relay/relay-client.ts";
 import {
   engineLoopbackFetch,
   localAnswerer,
   openDesktopSocket,
   pairingHolder,
+  restoreRelayPairing,
 } from "./relay/relay-wiring.ts";
 import { createPrepService } from "./prep/prep-service.ts";
 import {
@@ -169,9 +171,20 @@ async function startFromStdin(): Promise<void> {
 
   const aiEnvironment = aiConfigFromEnvironment(bunEnvironment());
   const tokenStore = createEncryptedTokenStore({ clock, database, vault });
+
+  const relayPairingStore = createEncryptedRelayPairingStore({
+    database,
+    vault,
+  });
+
+  const relayPairings = pairingHolder();
   let enginePort = 0;
 
   const auth = createSignInService({
+    clearRelayPairing: () => {
+      relayPairingStore.clear();
+      relayPairings.set(null);
+    },
     callbackPort: () => enginePort,
     clock,
     fetch: async (url, init) => await fetch(url, init),
@@ -279,7 +292,6 @@ async function startFromStdin(): Promise<void> {
   // The phone relay (`docs/SPEC.md` §13): one outbound socket, retried with backoff while the device token and the
   // pairing exist. The relay reads the token on every attempt and answers only the phone allow-list through this
   // engine's own loopback server.
-  const relayPairings = pairingHolder();
 
   const relay = createRelayClient({
     serverOrigin: config.serverOrigin,
@@ -289,6 +301,7 @@ async function startFromStdin(): Promise<void> {
     connect: openDesktopSocket,
   });
 
+  await restoreRelayPairing(relayPairingStore, relayPairings);
   void relay.start();
 
   let stopping = false;
