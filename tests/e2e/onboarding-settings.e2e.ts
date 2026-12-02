@@ -46,6 +46,7 @@ interface Seed {
   settingsPutBodies: z.infer<typeof SettingsSchema>[];
   profilePutBodies: z.infer<typeof SearchProfilesSchema>[];
   factsPutBodies: z.infer<typeof FactsBodySchema>[];
+  userFactKeys: string[];
   matchCountCalls: number;
 }
 
@@ -67,6 +68,7 @@ function freshSeed(): Seed {
     settingsPutBodies: [],
     profilePutBodies: [],
     factsPutBodies: [],
+    userFactKeys: [],
     matchCountCalls: 0,
   };
 }
@@ -121,6 +123,21 @@ const DEFAULT_SETTINGS = {
   keepAwake: false,
   timeZone: "UTC",
 };
+
+/**
+ * Where each seeded fact came from, for the Settings source chips.
+ * @param seed The seed whose facts are shown.
+ * @returns One entry per fact key.
+ */
+function factEntriesFor(seed: Seed) {
+  return Object.keys(seed.facts).map((key) => ({
+    key,
+    source:
+      seed.userFactKeys.includes(key) || !(key in RESUME_FACTS)
+        ? "user"
+        : "resume",
+  }));
+}
 
 /**
  * Answers the engine's onboarding, settings and profile routes from the seed.
@@ -250,7 +267,10 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
   }
 
   if (pathname === "/api/v1/facts" && method === "GET") {
-    await answer(route, 200, { facts: seed.facts });
+    await answer(route, 200, {
+      entries: factEntriesFor(seed),
+      facts: seed.facts,
+    });
 
     return;
   }
@@ -259,9 +279,19 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
     const body = FactsBodySchema.parse(request.postDataJSON());
 
     seed.factsPutBodies.push(body);
-    seed.facts = { ...seed.facts, ...body.facts, ...GAP_ANSWERS };
+    seed.facts = { ...seed.facts, ...body.facts };
+
+    for (const key of Object.keys(body.facts)) {
+      if (!seed.userFactKeys.includes(key)) {
+        seed.userFactKeys.push(key);
+      }
+    }
+
     seed.gapsDone = true;
-    await answer(route, 200, { facts: seed.facts });
+    await answer(route, 200, {
+      entries: factEntriesFor(seed),
+      facts: seed.facts,
+    });
 
     return;
   }
@@ -553,6 +583,33 @@ test.describe("onboarding and settings", () => {
     await expect(page.getByText(RESUME_LINES[0] ?? "")).toBeVisible();
   });
 
+  test("Settings shows the confirmed facts and saves an edit", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await mockEngine(page, seed);
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("heading", { name: "Your details", level: 2 }),
+    ).toBeVisible();
+    await expect(page.getByText("Alex Example")).toBeVisible();
+    await expect(page.getByText("From your resume").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Legal name" }).click();
+    await page.getByLabel("Legal name").fill("Alex Updated");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect.poll(() => seed.facts.legal_name).toBe("Alex Updated");
+    expect(seed.userFactKeys).toContain("legal_name");
+    await expect(page.getByText("Alex Updated")).toBeVisible();
+  });
+
   test("a fresh user completes onboarding Steps 1–6, then changes Settings", async ({
     page,
   }) => {
@@ -767,6 +824,21 @@ test.describe("onboarding and settings", () => {
           path: join(
             SCREENSHOT_DIR,
             `preferences-${String(width)}-${theme}.png`,
+          ),
+          fullPage: true,
+        });
+
+        await page.goto("/settings");
+
+        await expect(
+          page.getByRole("heading", { name: "Your details", level: 2 }),
+        ).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.screenshot({
+          path: join(
+            SCREENSHOT_DIR,
+            `settings-details-${String(width)}-${theme}.png`,
           ),
           fullPage: true,
         });
