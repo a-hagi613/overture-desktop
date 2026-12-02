@@ -44,6 +44,43 @@ const MIGRATIONS_PLACEHOLDER = "README.md";
 /** The compiled engine entry (`docs/SPEC.md` §4.1). */
 const DEFAULT_ENTRY = ENGINE_ENTRY;
 
+/**
+ * Packages the compiled sidecar must resolve at runtime instead of embedding.
+ *
+ * `chromium-bidi` is an optional `playwright-core` dependency that is not installed; only the WebDriver-BiDi path
+ * imports it, which Camoufox (Firefox over Juggler) never takes. Bun resolves every `require` in the bundle at
+ * build time, so the two BiDi requires are marked external: the build succeeds, and a call that never happens is
+ * the only thing that could fail. The Camoufox driver itself is bundled but imported lazily, so its data files are
+ * read only when a submit opens a page, never while the engine boots (`engine/src/browser/lazy-driver.ts`).
+ */
+export const SIDECAR_EXTERNALS = ["chromium-bidi"] as const;
+
+/**
+ * The `bun build --compile` arguments for one sidecar.
+ * @param options The entry, output path and Tauri target triple.
+ * @returns The argv the build spawns.
+ */
+export function sidecarCompileArgs(options: {
+  readonly entryPoint: string;
+  readonly output: string;
+  readonly triple: string;
+}): string[] {
+  return [
+    "bun",
+    "build",
+    "--compile",
+    "--minify",
+    "--target",
+    bunTargetFor(options.triple),
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
+    ...SIDECAR_EXTERNALS.flatMap((name) => ["--external", name]),
+    "--outfile",
+    options.output,
+    options.entryPoint,
+  ];
+}
+
 /** A repository-relative path with the file count that was staged. */
 export interface StagedFiles {
   readonly directory: string;
@@ -163,19 +200,7 @@ export function buildSidecar(
   mkdirSync(join(root, SIDECAR_BINARIES_DIRECTORY), { recursive: true });
 
   const result = Bun.spawnSync({
-    cmd: [
-      "bun",
-      "build",
-      "--compile",
-      "--minify",
-      "--target",
-      bunTargetFor(triple),
-      "--no-compile-autoload-dotenv",
-      "--no-compile-autoload-bunfig",
-      "--outfile",
-      output,
-      entryPoint,
-    ],
+    cmd: sidecarCompileArgs({ entryPoint, output, triple }),
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",

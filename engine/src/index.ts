@@ -60,7 +60,7 @@ import { startEngineServer } from "./api/server.ts";
 import type { ApiSecurityConfig } from "./api/security.ts";
 import { createHealthService } from "./obs/health.ts";
 import { createLogger } from "./obs/logger.ts";
-import { CamoufoxDriver } from "./browser/camoufox-driver.ts";
+import { createLazyBrowserDriver } from "./browser/lazy-driver.ts";
 import { adapterFor } from "./ats/index.ts";
 import { createArtifactStore } from "./submit/artifacts.ts";
 import { createDossierWriter } from "./submit/dossier.ts";
@@ -249,9 +249,11 @@ async function startFromStdin(): Promise<void> {
   });
 
   // §10.2–§10.7: the one apply browser, the submit executor, its hard fixture guard and the Live view hub.
+  // The browser is loaded on the first submit, never at boot: the compiled sidecar cannot embed Camoufox's data
+  // files, so an eager import would stop the engine before it answers health.
   const browserProfile = join(dirname(config.dbPath), "browser-profile");
 
-  const driver = new CamoufoxDriver({
+  const driver = createLazyBrowserDriver({
     headless:
       process.platform === "linux" && (Bun.env["DISPLAY"] ?? "") === ""
         ? "virtual"
