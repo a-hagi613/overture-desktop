@@ -101,6 +101,40 @@ export const oauthStateSchema = z.discriminatedUnion("flow", [
 
 type OAuthState = z.infer<typeof oauthStateSchema>;
 
+const DESKTOP_SIGN_IN_FIELDS = ["state", "challenge", "port"] as const;
+
+/**
+ * The support-facing body for a refused `/desktop/sign-in` link. It names the query fields that failed, never
+ * their values, so a person can tell support "challenge" without leaking a state or PKCE challenge.
+ * @param error The failed query parse.
+ * @returns The explanation for the error page.
+ */
+export function invalidSignInLinkBody(error: z.ZodError): string {
+  const named = new Set<string>();
+
+  for (const issue of error.issues) {
+    for (const name of DESKTOP_SIGN_IN_FIELDS) {
+      if (issue.path.includes(name)) {
+        named.add(name);
+      }
+    }
+  }
+
+  const fields = [...named];
+
+  const opening =
+    "Open sign-in from the Overture desktop app so it can create the link.";
+
+  if (fields.length === 0) {
+    return opening;
+  }
+
+  const list = fields.join(" and ");
+  const noun = fields.length === 1 ? "parameter was" : "parameters were";
+
+  return `${opening} The link's ${list} ${noun} missing or invalid.`;
+}
+
 function retryMessage(state: OAuthState | null): string {
   return state?.flow === "web"
     ? "Start sign-in again from the Overture website."
@@ -207,7 +241,7 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
     if (!query.success) {
       return errorPage(
         "Sign-in link is not valid",
-        "Open sign-in from the Overture desktop app so it can create the link.",
+        invalidSignInLinkBody(query.error),
         400,
       );
     }

@@ -1039,13 +1039,32 @@ describe("§15 server routes against wrangler dev", () => {
     flow.engine.stop();
   }, 30_000);
 
-  test("the desktop sign-in refuses a callback port below 1024", async () => {
+  test("the desktop sign-in refuses a callback port below 1024 and names it", async () => {
     const response = await fetch(
       `${base}/desktop/sign-in?state=${"a".repeat(32)}&challenge=${"b".repeat(43)}&port=80`,
     );
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain("Sign-in link is not valid");
+
+    const body = await response.text();
+
+    expect(body).toContain("Sign-in link is not valid");
+    expect(body).toContain("port");
+    expect(body).not.toContain("b".repeat(43));
+  }, 30_000);
+
+  test("the desktop sign-in names a challenge the Windows opener dropped", async () => {
+    const response = await fetch(
+      `${base}/desktop/sign-in?state=${"a".repeat(32)}&port=49152`,
+    );
+
+    expect(response.status).toBe(400);
+
+    const body = await response.text();
+
+    expect(body).toContain("Sign-in link is not valid");
+    expect(body).toContain("challenge");
+    expect(body).not.toContain("a".repeat(32));
   }, 30_000);
 
   test("trial, monthly plans and quota claim idempotency, release and caps", async () => {
