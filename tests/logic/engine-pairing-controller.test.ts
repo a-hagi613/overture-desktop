@@ -140,6 +140,6 @@ describe("§13 the desktop pairing controller", () => {
 
     expect(store.current()).toBeNull();
     expect(holder.current()).toBeNull();
-    expect(await controller.status()).toEqual({ state: "none" });
+    expect(await controller.status()).toEqual({ state: "none", paired: false });
   });
 });

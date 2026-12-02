@@ -3,6 +3,7 @@ import { isSignedOut, useMe } from "../lib/desktop-sign-in.ts";
 import { AccountSection } from "../components/settings/account-section.tsx";
 import { DiagnosticsSection } from "../components/settings/diagnostics-section.tsx";
 import { MailSection } from "../components/settings/mail-section.tsx";
+import { PhoneSection } from "../components/settings/phone-section.tsx";
 import { PreferencesSection } from "../components/settings/preferences-section.tsx";
 import { QuestionBankSection } from "../components/settings/question-bank-section.tsx";
 import { RecoveryExportForm } from "../components/settings/recovery-section.tsx";
@@ -33,6 +34,7 @@ export function SettingsRoute() {
       ) : null}
       {me.data === undefined ? null : <SettingsFormCard plan={me.data.plan} />}
       <AccountSection />
+      <PhoneSection />
       <MailSection />
       <QuestionBankSection />
       <RecoveryExportForm title={copy.recovery.recoveryFileHeading} />
