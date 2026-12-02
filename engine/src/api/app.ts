@@ -83,6 +83,7 @@ import {
   markOnboarding,
   OnboardingError,
   readAndStoreResume,
+  readFactEntries,
   readFacts,
   readOnboardingProgress,
   saveFacts,
@@ -920,7 +921,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
   });
 
   app.get("/api/v1/facts", (context) =>
-    context.json(FactsResponseSchema.parse({ facts: readFacts(dependencies) })),
+    context.json(
+      FactsResponseSchema.parse({
+        entries: readFactEntries(dependencies),
+        facts: readFacts(dependencies),
+      }),
+    ),
   );
 
   app.put("/api/v1/facts", async (context) => {
@@ -932,9 +938,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       return badRequest(context, "facts must map fact keys to strings");
     }
 
+    const savedFacts = saveFacts(dependencies, parsed.data);
+
     return context.json(
       FactsResponseSchema.parse({
-        facts: saveFacts(dependencies, parsed.data),
+        entries: readFactEntries(dependencies),
+        facts: savedFacts,
       }),
     );
   });

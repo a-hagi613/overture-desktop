@@ -13,6 +13,11 @@ import { openForm } from "../ats/greenhouse/forms/engine.ts";
 
 /**
  * Finds the one visible, enabled submit control inside the application form.
+ *
+ * A board may render its Submit button outside the form element and associate it with the `form` attribute
+ * (BambooHR does), so the search covers both controls contained in the form and controls whose form owner is
+ * the form. A page with none or several matching controls returns null.
+ *
  * @param page The page after the fill.
  * @param formSelector The family's form selector.
  * @returns The control, or null when none or several match.
@@ -27,16 +32,36 @@ export async function findSubmitControl(
     return null;
   }
 
-  const candidates = scope.root.locator(
-    "button[type='submit'], input[type='submit'], button",
-  );
+  // SAFETY: the callback runs in the page and only touches DOM APIs; the selector is the family's own constant.
+  const index = await scope.root.evaluate((root: Element, selector: string) => {
+    const candidates = [...root.ownerDocument.querySelectorAll(selector)];
 
-  const indices = await candidates.evaluateAll((elements) =>
-    elements.flatMap((element, index) => {
-      const value = element.getAttribute("value");
-      const content = element.textContent;
+    const matches = candidates.flatMap((element, candidateIndex) => {
+      const isSubmitInput =
+        element instanceof HTMLInputElement && element.type === "submit";
 
-      const text = (value ?? content).replaceAll(/\s+/gu, " ").trim();
+      const isButton = element.tagName.toLowerCase() === "button";
+
+      if (!isSubmitInput && !isButton) {
+        return [];
+      }
+
+      const ownedByForm =
+        element instanceof HTMLButtonElement ||
+        element instanceof HTMLInputElement
+          ? element.form === root
+          : false;
+
+      if (!root.contains(element) && !ownedByForm) {
+        return [];
+      }
+
+      const raw =
+        element instanceof HTMLInputElement
+          ? element.value
+          : element.textContent;
+
+      const text = raw.replaceAll(/\s+/gu, " ").trim();
 
       const style = getComputedStyle(element);
       const bounds = element.getBoundingClientRect();
@@ -51,17 +76,19 @@ export async function findSubmitControl(
         element.hasAttribute("disabled") ||
         element.getAttribute("aria-disabled") === "true";
 
-      return visible && !disabled && /\b(?<verb>submit|apply)\b/iu.test(text)
-        ? [index]
+      return visible && !disabled && /\b(?:submit|apply)\b/iu.test(text)
+        ? [candidateIndex]
         : [];
-    }),
-  );
+    });
 
-  if (indices.length !== 1) {
+    return matches;
+  }, "button, input[type='submit']");
+
+  if (index.length !== 1) {
     return null;
   }
 
-  return candidates.nth(indices[0] ?? 0);
+  return page.locator("button, input[type='submit']").nth(index[0] ?? 0);
 }
 
 /**

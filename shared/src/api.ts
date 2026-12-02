@@ -459,7 +459,19 @@ export const OnboardingProgressSchema = z.object({
 export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>;
 
 /** `GET /api/v1/facts` and the response to `PUT /api/v1/facts`. */
-export const FactsResponseSchema = z.object({ facts: FactsMapSchema });
+/** One confirmed fact with the place it came from, for the profile screen (`§7.0`, §8). */
+export const FactEntrySchema = z.object({
+  key: z.enum(FACT_KEYS),
+  source: FactSourceSchema,
+});
+
+export type FactEntry = z.infer<typeof FactEntrySchema>;
+
+/** `GET|PUT /api/v1/facts`: the confirmed facts, by key. `entries` carries where each came from. */
+export const FactsResponseSchema = z.object({
+  facts: FactsMapSchema,
+  entries: z.array(FactEntrySchema).optional(),
+});
 
 /** `POST /api/v1/onboarding/start`: the engine accepted Start. */
 export const OnboardingStartResponseSchema = z.object({ ok: z.literal(true) });

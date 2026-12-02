@@ -43,6 +43,8 @@ interface FixtureRoute {
   path: string;
   file: string;
   kind: RouteKind;
+  /** A real form post lands on the board's confirmation page; the fake board answers with this redirect. */
+  redirectTo?: string | undefined;
 }
 
 const EMPTY_PAGE =
@@ -82,6 +84,7 @@ const ROUTES: Readonly<Record<BundleFixtureFamily, readonly FixtureRoute[]>> = {
       kind: "submit",
       method: "POST",
       path: "/careers/101/apply",
+      redirectTo: "/careers/101/thank-you",
     },
   ],
   breezy: [
@@ -625,6 +628,13 @@ async function handleRequest(
     state.lastValues = Object.fromEntries(
       new URLSearchParams(await readBody(request)),
     );
+
+    if (route.redirectTo !== undefined) {
+      response.writeHead(303, { location: route.redirectTo });
+      response.end();
+
+      return;
+    }
 
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ ok: true }));

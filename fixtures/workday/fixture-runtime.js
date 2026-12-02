@@ -49,3 +49,40 @@ for (const field of document.querySelectorAll("[role='combobox']")) {
     });
   }
 }
+
+/**
+ * A Workday tenant's final step posts the application and shows its confirmation page. The fixture records the
+ * fake post on the local tenant and then opens the confirmation, so the executor's submit path is exercised
+ * without ever reaching a real board.
+ */
+const submitButton = document.querySelector(
+  '[data-automation-id="fixture-submit"]',
+);
+
+if (submitButton !== null) {
+  submitButton.addEventListener("click", async () => {
+    const values = new URLSearchParams();
+
+    for (const field of document.querySelectorAll("input, textarea, select")) {
+      if (!(field instanceof HTMLInputElement)) {
+        continue;
+      }
+
+      if (field.name === "" || field.type === "file") {
+        continue;
+      }
+
+      if (
+        (field.type === "checkbox" || field.type === "radio") &&
+        !field.checked
+      ) {
+        continue;
+      }
+
+      values.append(field.name, field.value);
+    }
+
+    await fetch("/apply/submit", { body: values, method: "POST" });
+    globalThis.location.href = "/apply/confirmation";
+  });
+}
