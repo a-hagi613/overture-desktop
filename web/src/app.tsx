@@ -4,18 +4,22 @@ import type { RouteObject } from "react-router";
 import { AppFrame } from "./components/layout/app-frame.tsx";
 import { HomeRedirect } from "./routes/home-redirect.tsx";
 import { OnboardingStepRoute } from "./routes/onboarding-step.tsx";
-import { PlaceholderRoute } from "./routes/placeholder.tsx";
+import { ApplicationDetailRoute } from "./routes/application-detail.tsx";
+import { BoardRoute } from "./routes/board.tsx";
+import { HealthRoute } from "./routes/health.tsx";
+import { NeedsYouRoute } from "./routes/needs-you.tsx";
+import { ReadyRoute } from "./routes/ready.tsx";
+import { ReviewRoute } from "./routes/review.tsx";
 import { SettingsRoute } from "./routes/settings.tsx";
 
-/**
- * Routes P7 (review and board) owns. They are placeholders here, so the frame and navigation already link to them.
- * P7 replaces each placeholder element in place; it does not edit the onboarding or settings routes.
- */
+/** Routes P7 (review and board) owns: the review queue, the board, the detail, Needs you and Health. */
 export const reviewAndBoardRoutes: RouteObject[] = [
-  { path: "review", element: <PlaceholderRoute name="Review" /> },
-  { path: "board", element: <PlaceholderRoute name="Board" /> },
-  { path: "needs-you", element: <PlaceholderRoute name="Needs you" /> },
-  { path: "health", element: <PlaceholderRoute name="Health" /> },
+  { path: "ready", element: <ReadyRoute /> },
+  { path: "review", element: <ReviewRoute /> },
+  { path: "board", element: <BoardRoute /> },
+  { path: "applications/:id", element: <ApplicationDetailRoute /> },
+  { path: "needs-you", element: <NeedsYouRoute /> },
+  { path: "health", element: <HealthRoute /> },
 ];
 
 /** The whole desktop route table. Onboarding and Settings belong to P6; everything else is `reviewAndBoardRoutes`. */

@@ -1,0 +1,112 @@
+/**
+ * Every sentence the review, board, Needs you, detail and Health screens show. Kept beside P7's screens so P6's
+ * `copy.ts` stays untouched; the copy lint covers both files.
+ */
+export const reviewCopy = {
+  review: {
+    heading: "Review",
+    empty:
+      "Nothing to review right now. New cards appear here when they are ready.",
+    keysHint: "A approve · E edit · R reject · → later",
+    attention: "Needs your attention",
+    key: "Key fields",
+    writing: "Cover letter",
+    rest: "Everything else",
+    guessFlag: "Guessed",
+    emptyRequired: "Required and empty",
+    approve: "Approve",
+    approving: "Approving",
+    approveBlocked: "Fill every required answer to approve.",
+    reject: "Reject",
+    edit: "Edit",
+    saveEdits: "Save answers",
+    cancelEdit: "Cancel",
+    remember: "Remember",
+    rememberHelp: "Save this answer to your question bank for next time.",
+    later: "Later",
+    earliestSend: (time: string) => `Earliest send ${time}`,
+    score: (score: number) => `Score ${String(score)}`,
+    staleHash:
+      "The answers changed since you opened this card. Review them again.",
+    actionFailed: "That did not work. Try again.",
+    loadFailed: "This card did not load.",
+    done: "Done. Every card is handled.",
+    position: (index: number, total: number) =>
+      `Card ${String(index)} of ${String(total)}`,
+    placeLabel: "Place",
+    scoreLabel: "Score",
+    positionLabel: "Position",
+    whyUs: "Why us",
+    dossierLabel: "Dossier",
+    restCount: (count: number) => `(${String(count)})`,
+  },
+  ready: {
+    heading: "Ready",
+    empty: "No cards are ready yet.",
+    open: "Review",
+  },
+  board: {
+    heading: "Board",
+    count: (count: number) => `(${String(count)})`,
+    empty: "No applications yet.",
+    live: "Live",
+    offline: "Updates paused. Reconnecting.",
+    columns: {
+      ready: "Ready",
+      approved: "Approved / Queued",
+      submitting: "Submitting",
+      submitted: "Submitted",
+      needs_you: "Needs you",
+      closed: "Rejected / Closed",
+    },
+  },
+  detail: {
+    heading: "Application",
+    timeline: "Timeline",
+    timelineEmpty: "No events yet.",
+    dossier: "Dossier",
+    dossierNone: "No dossier yet. It appears here after submit.",
+    back: "Back to board",
+    loadFailed: "This application did not load.",
+  },
+  needsYou: {
+    heading: "Needs you",
+    empty: "Nothing needs you right now.",
+    valueLabel: "Your answer",
+    resume: "Resume",
+    reject: "Reject",
+    close: "Close",
+    resolveFailed: "That did not work. Try again.",
+    open: "Open",
+  },
+  health: {
+    heading: "Health",
+    engine: "Engine",
+    database: "Database",
+    browser: "Browser",
+    lastPoll: "Last FreeHire poll",
+    neverPolled: "Not polled yet",
+    server: "Server",
+    diagnostics: "Make diagnostics bundle",
+    diagnosticsDone: (id: string) =>
+      `Bundle ${id} is ready. Personal details are removed.`,
+    diagnosticsFailed: "The bundle was not made.",
+    ok: "OK",
+    notOk: "Not OK",
+    version: "Version",
+    uptime: "Uptime (seconds)",
+    moreMetrics:
+      "Queue sizes, job counts, success and captcha rates, AI spend and memory appear here once the engine reports them.",
+    loadFailed: "Health did not load. Check the engine.",
+  },
+  live: {
+    heading: "Live view",
+    waiting:
+      "Waiting for the browser. Frames appear when an application fills.",
+    viewOnly: "View only. Take-over arrives in a later update.",
+    offline: "Live view is closed.",
+  },
+  common: {
+    loading: "Loading",
+  },
+} as const;
