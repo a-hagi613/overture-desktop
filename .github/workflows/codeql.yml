@@ -1,0 +1,42 @@
+name: CodeQL
+
+# Static analysis for the JavaScript/TypeScript workspaces (`web/`, `engine/`, `server/`, `shared/`) and for the
+# GitHub Actions workflows themselves. Rust in `shell/` is not analysed here: CodeQL's Rust support needs a build,
+# and the shell already builds and tests with `cargo test` in the `desktop-build` CI job. Add a Rust matrix entry
+# only together with a manual build step that CodeQL can see.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Initialize CodeQL (github/codeql-action v4.39.4 @ 1bd86f2)
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
+        with:
+          languages: ${{ matrix.language }}
+      - name: Analyze (github/codeql-action v4.39.4 @ 1bd86f2)
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
+        with:
+          category: "/language:${{ matrix.language }}"

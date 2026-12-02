@@ -21,6 +21,14 @@ const checks: readonly Check[] = [
     command: ["bun", "run", "scripts/check-private-files.ts"],
   },
   { name: "lint-config", command: ["bun", "run", "lint:config"] },
+  {
+    name: "workflow-config",
+    command: ["bun", "run", "scripts/workflow-config-guard.ts"],
+  },
+  {
+    name: "copy-dist",
+    command: ["bun", "run", "scripts/check-copy-dist.ts"],
+  },
 ];
 
 interface CheckResult {

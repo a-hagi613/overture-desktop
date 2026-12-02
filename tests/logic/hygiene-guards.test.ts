@@ -1,0 +1,415 @@
+/**
+ * The hygiene guards ported from Overture `0f52307d`: workflow configuration, the design scale and the
+ * built-bundle copy walk. Each guard is tested on a passing input and on the failure it exists to catch, so a
+ * guard that quietly stops matching fails here before it lets a bad workflow, an off-scale token or a canvas
+ * annotation through.
+ */
+
+import { describe, expect, test } from "bun:test";
+
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  findBunVersionDrift,
+  findScheduledSpendProblems,
+  readBunVersions,
+  SPEND_ALLOWLIST,
+} from "../../scripts/workflow-config-guard.ts";
+import { findOffScaleDesignToken } from "../../scripts/design-scale-guard.ts";
+import {
+  findBundleAnnotationProblems,
+  findCanvasAnnotations,
+} from "../../scripts/check-copy-dist.ts";
+
+const root = join(import.meta.dir, "..", "..");
+const workflowDirectory = join(root, ".github", "workflows");
+
+interface WorkflowFile {
+  readonly path: string;
+  readonly source: string;
+}
+
+function repositoryWorkflows(): WorkflowFile[] {
+  return readdirSync(workflowDirectory)
+    .filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
+    .toSorted()
+    .map((file) => ({
+      path: file,
+      source: readFileSync(join(workflowDirectory, file), "utf8"),
+    }));
+}
+
+function pinnedBunVersion(): string {
+  const source = readFileSync(join(root, "package.json"), "utf8");
+
+  return (
+    /"bun":\s*"(?<version>[^"]+)"/u.exec(source)?.groups?.["version"] ?? ""
+  );
+}
+
+function workflowSources() {
+  return repositoryWorkflows().map((workflow) => ({
+    path: workflow.path,
+    versions: readBunVersions(workflow.source),
+  }));
+}
+
+function envLine(name: string): string {
+  return `          ${name}: \${{ secrets.${name} }}`;
+}
+
+function scheduledWorkflow(envLines: readonly string[]): string {
+  return [
+    "name: Example",
+    "",
+    "on:",
+    "  schedule:",
+    '    - cron: "0 6 * * *"',
+    "  workflow_dispatch:",
+    "",
+    "jobs:",
+    "  spend:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - name: Run",
+    "        env:",
+    ...envLines,
+    "        run: bun run scripts/example.ts",
+  ].join("\n");
+}
+
+describe("workflow-config-guard: Bun versions", () => {
+  test("a workflow pinned to the package.json Bun version passes", () => {
+    expect(
+      findBunVersionDrift({
+        pinned: "1.4.5",
+        workflows: [{ path: "ci.yml", versions: ["1.4.5"] }],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  test("a workflow on latest is reported", () => {
+    const problems = findBunVersionDrift({
+      pinned: "1.4.5",
+      workflows: [{ path: "release.yml", versions: ["latest"] }],
+    });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("release.yml");
+    expect(problems[0]).toContain("latest");
+    expect(problems[0]).toContain("1.4.5");
+  });
+
+  test("one unpinned step among several pinned ones is reported", () => {
+    expect(
+      findBunVersionDrift({
+        pinned: "1.4.5",
+        workflows: [{ path: "ci.yml", versions: ["1.4.5", "latest"] }],
+      }),
+    ).toHaveLength(1);
+  });
+
+  test("a workflow that does not install Bun is ignored", () => {
+    expect(
+      findBunVersionDrift({
+        pinned: "1.4.5",
+        workflows: [{ path: "codeql.yml", versions: [] }],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  test("readBunVersions reads every setup-bun pin in a workflow", () => {
+    const source = [
+      "      - uses: oven-sh/setup-bun@0123456",
+      "        with:",
+      "          bun-version: 1.4.5",
+      "      - uses: oven-sh/setup-bun@0123456",
+      "        with:",
+      '          bun-version: "latest"',
+    ].join("\n");
+
+    expect(readBunVersions(source)).toStrictEqual(["1.4.5", "latest"]);
+  });
+
+  test("every shipped workflow pins the Bun version package.json requires", () => {
+    const pinned = pinnedBunVersion();
+
+    expect(pinned).not.toBe("");
+
+    expect(
+      findBunVersionDrift({ pinned, workflows: workflowSources() }),
+    ).toStrictEqual([]);
+  });
+});
+
+describe("workflow-config-guard: dangerous triggers", () => {
+  test("no automatic workflow passes a secret that spends real money", () => {
+    expect(
+      findScheduledSpendProblems({
+        workflows: repositoryWorkflows(),
+        allow: SPEND_ALLOWLIST,
+      }),
+    ).toStrictEqual([]);
+  });
+
+  test("a scheduled workflow that passes a spend key is reported", () => {
+    const problems = findScheduledSpendProblems({
+      workflows: [
+        {
+          path: "nightly.yml",
+          source: scheduledWorkflow([envLine("BROWSER_USE_API_KEY")]),
+        },
+      ],
+    });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(".github/workflows/nightly.yml");
+    expect(problems[0]).toContain("schedule");
+    expect(problems[0]).toContain("BROWSER_USE_API_KEY");
+    expect(problems[0]).toContain("allow-list");
+  });
+
+  test("a workflow that spends on every push is reported, not only a cron one", () => {
+    const problems = findScheduledSpendProblems({
+      workflows: [
+        {
+          path: "ci-spend.yml",
+          source: [
+            "name: CI spend",
+            "",
+            "on:",
+            "  pull_request:",
+            "",
+            "jobs:",
+            "  gate:",
+            "    runs-on: ubuntu-latest",
+            "    steps:",
+            "      - run: bun run scripts/spend.ts",
+            "        env:",
+            envLine("ANTHROPIC_API_KEY"),
+          ].join("\n"),
+        },
+      ],
+    });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("pull_request");
+    expect(problems[0]).toContain("ANTHROPIC_API_KEY");
+  });
+
+  test("an inline or scalar on: trigger is read as automatic", () => {
+    const inline = findScheduledSpendProblems({
+      workflows: [
+        {
+          path: "inline.yml",
+          source: [
+            "on: [push, workflow_dispatch]",
+            "jobs:",
+            "  gate:",
+            "    steps:",
+            "      - env:",
+            envLine("FREEHIRE_API_KEY"),
+          ].join("\n"),
+        },
+      ],
+    });
+
+    expect(inline).toHaveLength(1);
+    expect(inline[0]).toContain("push");
+
+    const scalar = findScheduledSpendProblems({
+      workflows: [
+        {
+          path: "scalar.yml",
+          source: [
+            "on: schedule",
+            "jobs:",
+            "  gate:",
+            "    steps:",
+            "      - env:",
+            envLine("GEMINI_API_KEY"),
+          ].join("\n"),
+        },
+      ],
+    });
+
+    expect(scalar).toHaveLength(1);
+    expect(scalar[0]).toContain("schedule");
+  });
+
+  test("a workflow_dispatch-only tool may read a spend secret", () => {
+    expect(
+      findScheduledSpendProblems({
+        workflows: [
+          {
+            path: "ops.yml",
+            source: [
+              "name: Ops",
+              "",
+              "on:",
+              "  workflow_dispatch:",
+              "",
+              "jobs:",
+              "  run:",
+              "    runs-on: ubuntu-latest",
+              "    steps:",
+              "      - run: bun run scripts/live.ts",
+              "        env:",
+              envLine("FREEHIRE_API_KEY"),
+            ].join("\n"),
+          },
+        ],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  test("an allow-list entry permits exactly the secret it names", () => {
+    const source = scheduledWorkflow([
+      envLine("ANTHROPIC_API_KEY"),
+      envLine("GEMINI_API_KEY"),
+    ]);
+
+    const problems = findScheduledSpendProblems({
+      workflows: [{ path: "nightly.yml", source }],
+      allow: [
+        {
+          workflow: "nightly.yml",
+          secrets: ["ANTHROPIC_API_KEY"],
+          reason: "the owner approved one nightly scoring pass",
+        },
+      ],
+    });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("GEMINI_API_KEY");
+  });
+
+  test("an allow-list entry that outlived its secret is reported as stale", () => {
+    const problems = findScheduledSpendProblems({
+      workflows: [{ path: "nightly.yml", source: scheduledWorkflow([]) }],
+      allow: [
+        {
+          workflow: "nightly.yml",
+          secrets: ["BROWSER_USE_API_KEY"],
+          reason: "the workflow used to fill forms nightly",
+        },
+      ],
+    });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("stale");
+    expect(problems[0]).toContain("BROWSER_USE_API_KEY");
+  });
+
+  test("an allow-list entry for a workflow that no longer exists is reported", () => {
+    const problems = findScheduledSpendProblems({
+      workflows: [{ path: "nightly.yml", source: scheduledWorkflow([]) }],
+      allow: [
+        {
+          workflow: "deleted.yml",
+          secrets: ["ANTHROPIC_API_KEY"],
+          reason: "the workflow was removed",
+        },
+      ],
+    });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("deleted.yml");
+  });
+});
+
+describe("design-scale-guard", () => {
+  test("every arbitrary font-size utility is off the nine typography tokens", () => {
+    for (const token of [
+      "text-[13px]",
+      "text-[12.5px]",
+      "text-[10.5px]",
+      "text-[1rem]",
+      "text-[0.875rem]",
+      "text-lg",
+      "text-xl",
+      "text-2xl",
+      "text-9xl",
+    ]) {
+      expect(findOffScaleDesignToken(`flex ${token} font-serif`)).toBe(token);
+    }
+  });
+
+  test("arbitrary spacing utilities are off the 4px scale", () => {
+    for (const token of [
+      "p-[13px]",
+      "gap-[7px]",
+      "mt-[2rem]",
+      "px-[26px]",
+      "p-[22px_24px_18px]",
+      "px-[22px_24px]",
+    ]) {
+      expect(findOffScaleDesignToken(`flex ${token}`)).toBe(token);
+    }
+  });
+
+  test("the tokens, the scale and layout widths are allowed", () => {
+    for (const className of [
+      "text-hero",
+      "text-section",
+      "text-page-title",
+      "text-workspace-title",
+      "text-card-title",
+      "text-panel-title",
+      "text-metric",
+      "text-kpi",
+      "text-eyebrow",
+      "text-base",
+      "text-sm",
+      "text-xs",
+      "p-4",
+      "gap-3",
+      "mt-0.5",
+      "rounded-[16px]",
+      "max-w-[1200px]",
+    ]) {
+      expect(findOffScaleDesignToken(className)).toBeNull();
+    }
+  });
+});
+
+describe("check-copy-dist", () => {
+  test("finds a canvas annotation in a built bundle", () => {
+    for (const annotation of [
+      "figure 3",
+      "Figure 4",
+      "fig. 2",
+      "artboard 7",
+      "board note: swap the hero",
+      "see §2.1",
+      "a folio marker",
+    ]) {
+      expect(
+        findCanvasAnnotations("app.abcdef.js", `copy … ${annotation} … copy`),
+      ).toHaveLength(1);
+    }
+  });
+
+  test("leaves ordinary copy alone", () => {
+    for (const copy of [
+      "Figure out what fits.",
+      "A portfolio of work.",
+      "Ready to send.",
+      "Needs you: answer one question.",
+    ]) {
+      expect(findCanvasAnnotations("app.abcdef.js", copy)).toStrictEqual([]);
+    }
+  });
+
+  test("reports the file and the surrounding copy for each annotation", () => {
+    const findings = findBundleAnnotationProblems([
+      { path: "web/dist/assets/app.js", text: "…Figure 9…" },
+      { path: "web/dist/index.html", text: "Ready to send." },
+    ]);
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.path).toBe("web/dist/assets/app.js");
+    expect(findings[0]?.match).toBe("Figure 9");
+  });
+});
