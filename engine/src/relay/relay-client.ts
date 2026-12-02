@@ -193,6 +193,33 @@ export interface RelayClientDependencies {
   pairing: () => RelayPairing | null;
   answer: (method: "GET", path: string) => Promise<LocalAnswer>;
   connect: (url: string, headers: Record<string, string>) => RelaySocket;
+  wait?: (ms: number) => Promise<void>;
+}
+
+/** What one attempt to open the socket reports. A connected socket carries a promise that settles when it closes. */
+export interface OpenOutcome {
+  result: ConnectResult;
+  closed?: Promise<void>;
+}
+
+/**
+ * How long to wait before the next attempt: one second for the first retry, doubling, capped at one minute.
+ * @param attempt The retry number, starting at 1.
+ * @returns The wait in milliseconds.
+ */
+export function backoffFor(attempt: number): number {
+  return Math.min(60_000, 1000 * 2 ** (attempt - 1));
+}
+
+/**
+ * Waits for a number of milliseconds.
+ * @param ms How long to wait.
+ * @returns A promise that resolves when the time has passed.
+ */
+async function sleep(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 /** What a connect attempt reports. */
@@ -217,9 +244,11 @@ async function afterPrevious(
   }
 }
 
-/** The relay client: `connect` opens the socket if a token and a pairing exist. */
+/** The relay client: `connect` opens one socket; `start` keeps one open, retrying with backoff, until `stop`. */
 export interface RelayClient {
   connect: () => ConnectResult;
+  start: () => Promise<void>;
+  stop: () => void;
 }
 
 /**
@@ -234,62 +263,130 @@ export function createRelayClient(
   let lastPhoneCounter = 0;
   let nextDesktopCounter = 1;
 
+  const wait = dependencies.wait ?? sleep;
+  const supervision = { running: false };
+  let servedSinceOpen = false;
+
+  /**
+   * Opens one socket if a token and a pairing exist. Reads both afresh every time.
+   * @returns The outcome, and for a connected socket, a promise that settles when it closes.
+   */
+  function openOnce(): OpenOutcome {
+    const token = dependencies.tokens.get();
+
+    if (token === null) {
+      return { result: "signed_out" };
+    }
+
+    const pairing = dependencies.pairing();
+
+    if (pairing === null) {
+      return { result: "unpaired" };
+    }
+
+    const activeKey = pairing.key;
+    const activeRelayId = pairing.relayId;
+
+    const query = new URLSearchParams({
+      role: "desktop",
+      relayId: activeRelayId,
+    });
+
+    const socket = dependencies.connect(
+      `${webSocketOrigin(dependencies.serverOrigin)}/v1/relay?${query.toString()}`,
+      { authorization: `Bearer ${token}` },
+    );
+
+    servedSinceOpen = false;
+
+    /**
+     * Answers one frame and sends the reply, if there is one.
+     * @param text The frame text as received.
+     */
+    async function deliver(text: string): Promise<void> {
+      const outcome = await answerFrame(text, {
+        key: activeKey,
+        relayId: activeRelayId,
+        lastPhoneCounter,
+        nextDesktopCounter,
+        answer: dependencies.answer,
+      });
+
+      if (outcome.kind === "reply") {
+        lastPhoneCounter = outcome.phoneCounter;
+        nextDesktopCounter += 1;
+        servedSinceOpen = true;
+        socket.send(outcome.text);
+      }
+    }
+
+    // Frames are answered strictly in arrival order. The replay check reads the counter when a frame starts, so two
+    // frames answered at once could both pass it; queuing them keeps the counter moving forward only.
+    let queue: Promise<void> = Promise.resolve();
+
+    socket.onMessage((text) => {
+      queue = afterPrevious(queue, async () => deliver(text));
+    });
+
+    const closed = new Promise<void>((resolve) => {
+      socket.onClose(() => {
+        resolve();
+      });
+    });
+
+    return { result: "connected", closed };
+  }
+
+  /**
+   * Whether supervision is still wanted. A function, so the flag is re-read after each await.
+   * @returns True until `stop` is called.
+   */
+  function isRunning(): boolean {
+    return supervision.running;
+  }
+
+  /**
+   * Keeps one socket open. Each closed socket waits before the next attempt; the wait grows with each failed attempt
+   * and resets only after a connection has served a request. The next attempt reads the token and pairing again.
+   * @param failures How many attempts in a row have failed so far.
+   * @returns A promise that settles when supervision stops.
+   */
+  async function supervise(failures: number): Promise<void> {
+    if (!isRunning()) {
+      return;
+    }
+
+    const opened = openOnce();
+    let nextFailures = failures + 1;
+
+    if (opened.closed !== undefined) {
+      await opened.closed;
+
+      if (servedSinceOpen) {
+        nextFailures = 1;
+      }
+    }
+
+    if (!isRunning()) {
+      return;
+    }
+
+    await wait(backoffFor(nextFailures));
+
+    return supervise(nextFailures);
+  }
+
   const client: RelayClient = {
     connect(): ConnectResult {
-      const token = dependencies.tokens.get();
+      return openOnce().result;
+    },
+    async start(): Promise<void> {
+      supervision.running = true;
 
-      if (token === null) {
-        return "signed_out";
-      }
-
-      const pairing = dependencies.pairing();
-
-      if (pairing === null) {
-        return "unpaired";
-      }
-
-      const activeKey = pairing.key;
-      const activeRelayId = pairing.relayId;
-
-      const query = new URLSearchParams({
-        role: "desktop",
-        relayId: activeRelayId,
-      });
-
-      const socket = dependencies.connect(
-        `${webSocketOrigin(dependencies.serverOrigin)}/v1/relay?${query.toString()}`,
-        { authorization: `Bearer ${token}` },
-      );
-
-      /**
-       * Answers one frame and sends the reply, if there is one.
-       * @param text The frame text as received.
-       */
-      async function deliver(text: string): Promise<void> {
-        const outcome = await answerFrame(text, {
-          key: activeKey,
-          relayId: activeRelayId,
-          lastPhoneCounter,
-          nextDesktopCounter,
-          answer: dependencies.answer,
-        });
-
-        if (outcome.kind === "reply") {
-          lastPhoneCounter = outcome.phoneCounter;
-          nextDesktopCounter += 1;
-          socket.send(outcome.text);
-        }
-      }
-
-      // Frames are answered strictly in arrival order. The replay check reads the counter when a frame starts, so two
-      // frames answered at once could both pass it; queuing them keeps the counter moving forward only.
-      let queue: Promise<void> = Promise.resolve();
-
-      socket.onMessage((text) => {
-        queue = afterPrevious(queue, async () => deliver(text));
-      });
-
-      return "connected";
+      return supervise(0);
+    },
+    stop(): void {
+      supervision.running = false;
     },
   };
 
