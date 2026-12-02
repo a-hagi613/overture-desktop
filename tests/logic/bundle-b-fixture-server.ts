@@ -101,6 +101,12 @@ const ROUTES: Readonly<Record<BundleFixtureFamily, readonly FixtureRoute[]>> = {
       path: "/p/102-sample-analyst/apply",
     },
     {
+      file: "live.html",
+      kind: "form",
+      method: "GET",
+      path: "/p/105-sample-live-analyst/apply",
+    },
+    {
       file: "captcha.html",
       kind: "form",
       method: "GET",

@@ -20,4 +20,9 @@ export const breezyAdapter: AtsAdapter = createPortalAdapter({
   applyUrl: breezyApplyUrl,
   ats: "breezy",
   formSelector: BREEZY_FORM_SELECTOR,
+  resume: {
+    fieldName: "cResume",
+    label: "Resume",
+    pattern: /resume|cv|curriculum/iu,
+  },
 });

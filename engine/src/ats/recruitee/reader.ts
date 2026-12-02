@@ -16,7 +16,7 @@ import { readFormOverHttp } from "../portal/questions.ts";
  */
 
 export const RECRUITEE_FORM_SELECTOR =
-  "form#new_candidate, form[action*='/c/'], form[data-testid='application-form']";
+  "form#offer-application-form, form#new_candidate, form[action*='/c/'], form[data-testid='application-form']";
 
 export const RECRUITEE_LABELS: ReadonlyMap<string, string> = new Map([
   ["candidate[name]", "Full name"],
@@ -58,6 +58,29 @@ export function recruiteeApplyUrl(url: string) {
 }
 
 /**
+ * The posting URL behind an apply URL, for boards whose application form is on the posting page itself.
+ *
+ * @param url A posting or apply URL, absolute.
+ * @returns The posting URL, or null when the URL is not a Recruitee posting.
+ */
+export function recruiteePostingUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/u, "");
+
+    if (path.endsWith("/c/new")) {
+      return `${parsed.origin}${path.slice(0, -"/c/new".length)}${parsed.search}`;
+    }
+
+    return /\/o\/[^/]+$/u.test(path)
+      ? `${parsed.origin}${path}${parsed.search}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Parses a Recruitee apply page from its HTML response.
  *
  * @param rawHtml The server-rendered apply page.
@@ -76,6 +99,10 @@ export async function readRecruiteeFormHtml(rawHtml: string) {
 /**
  * Reads a Recruitee posting's form over HTTP.
  *
+ * Recruitee serves the form on the posting itself for boards it hosts on the employer's own domain, and on the
+ * posting's `/c/new` page for boards that still use the standalone candidate route. The posting is read first
+ * because that is where the live form now lives; `/c/new` stays as the fallback for the older layout.
+ *
  * @param applyUrl The posting or apply URL.
  * @param fetcher The HTTP function; tests pass a fixture-backed one.
  * @returns The parsed form, or null when the page could not be read.
@@ -84,6 +111,20 @@ export async function fetchRecruiteeForm(
   applyUrl: string,
   fetcher?: FormFetcher,
 ): Promise<Awaited<ReturnType<typeof readRecruiteeFormHtml>>> {
+  const posting = recruiteePostingUrl(applyUrl);
+
+  if (posting !== null) {
+    const read = await readFormOverHttp(
+      posting,
+      async (body) => await readRecruiteeFormHtml(body),
+      fetcher,
+    );
+
+    if (read !== null) {
+      return read;
+    }
+  }
+
   const url = recruiteeApplyUrl(applyUrl) ?? applyUrl;
 
   return await readFormOverHttp(
