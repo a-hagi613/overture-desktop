@@ -24,7 +24,7 @@ import { fetchBamboohrForm } from "./bamboohr/reader.ts";
 import { fetchBreezyForm } from "./breezy/reader.ts";
 import { applicantproReader } from "./applicantpro/reader.ts";
 import { careerplugReader } from "./careerplug/reader.ts";
-import { catsoneReader } from "./catsone/reader.ts";
+import { catsoneApplyUrl, catsoneReader } from "./catsone/reader.ts";
 import { GEM_HTTP_READ, readGemQuestions } from "./gem/reader.ts";
 import { createGreenhouseFormReader } from "./greenhouse/form-reader.ts";
 import { hireologyReader } from "./hireology/reader.ts";
@@ -35,7 +35,11 @@ import { fetchJazzhrForm } from "./jazzhr/reader.ts";
 import { fetchJobviteForm } from "./jobvite/reader.ts";
 import { joinComApplyUrl, joinComReader } from "./join-com/reader.ts";
 import { fetchLeverForm } from "./lever/reader.ts";
-import { fetchManatalForm, manatalJobIdFromPage } from "./manatal/reader.ts";
+import {
+  fetchManatalForm,
+  manatalApplyUrl,
+  manatalJobIdFromPage,
+} from "./manatal/reader.ts";
 import { onlyfyReader } from "./onlyfy/reader.ts";
 import { paylocityReader } from "./paylocity/reader.ts";
 import { fetchPersonioForm } from "./personio/reader.ts";
@@ -369,7 +373,8 @@ const FAMILY_READS: ReadonlyMap<Ats, FamilyRead> = new Map<Ats, FamilyRead>([
       }
 
       try {
-        const page = await (await deps.send(url, { method: "GET" })).text();
+        const target = manatalApplyUrl(url) ?? url;
+        const page = await (await deps.send(target, { method: "GET" })).text();
         const jobId = manatalJobIdFromPage(page);
 
         return jobId === null
@@ -488,7 +493,10 @@ const PORTAL_URL_FAMILIES: ReadonlyMap<
   [
     "catsone",
     async (url, deps) =>
-      await catsoneReader.fetchForm({ send: deps.send, url }),
+      await catsoneReader.fetchForm({
+        send: deps.send,
+        url: catsoneApplyUrl(url) ?? url,
+      }),
   ],
   [
     "onlyfy",

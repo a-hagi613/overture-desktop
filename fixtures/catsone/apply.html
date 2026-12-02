@@ -1,83 +1,38 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Apply: Sample Recruiting Coordinator | CATS</title>
-  </head>
+<html lang="nl">
+  <head><meta charset="utf-8" /><title>Senior Sample Engineer | Sample Company</title></head>
   <body>
     <main>
-      <h1>Sample Recruiting Coordinator</h1>
-      <p>Sample Company · Minneapolis, Minnesota</p>
+      <h1>Senior Sample Engineer</h1>
+      <p>Sample Company · Amsterdam</p>
       <form
-        class="application-form"
-        data-catsone-apply="true"
+        id="application"
         action="/api/submit"
         method="post"
         enctype="multipart/form-data"
         data-fixture-form
         data-submit-url="/api/submit"
       >
-        <section class="form-section">
-          <h2>Personal information</h2>
-          <div class="form-field">
-            <label for="first_name">First name<span class="required">*</span></label>
-            <input id="first_name" name="first_name" type="text" required />
-          </div>
-          <div class="form-field">
-            <label for="last_name">Last name<span class="required">*</span></label>
-            <input id="last_name" name="last_name" type="text" required />
-          </div>
-          <div class="form-field">
-            <label for="email">Email<span class="required">*</span></label>
-            <input id="email" name="email" type="email" required />
-          </div>
-          <div class="form-field">
-            <label for="phone">Phone</label>
-            <input id="phone" name="phone" type="tel" />
-          </div>
-          <div class="form-field">
-            <label for="resume">Resume<span class="required">*</span></label>
-            <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
-          </div>
-        </section>
-        <section class="form-section">
-          <h2>Questions</h2>
-          <fieldset class="form-field">
-            <legend>
-              Will you now, or in the future, require visa sponsorship to legally work in the country
-              where this role is based? <span class="required">*</span>
-            </legend>
-            <label for="sponsorship_yes"
-              ><input
-                id="sponsorship_yes"
-                name="sponsorship_required"
-                type="radio"
-                value="Yes"
-                required
-              />
-              Yes</label
-            >
-            <label for="sponsorship_no"
-              ><input id="sponsorship_no" name="sponsorship_required" type="radio" value="No" />
-              No</label
-            >
-          </fieldset>
-          <div class="form-field">
-            <label for="privacy_consent">
-              <input
-                id="privacy_consent"
-                name="privacy_consent"
-                type="checkbox"
-                value="Yes"
-                required
-              />
-              I agree to the privacy notice and the processing of my personal data.
-            </label>
-          </div>
-        </section>
-        <p data-fixture-error role="alert"></p>
-        <button type="submit">Submit application</button>
+        <input type="hidden" name="_form_bundle_id" value="fixture-bundle" />
+      <label for="v4hiqcy9zzo">Voornaam</label>
+      <input id="v4hiqcy9zzo" name="v4hiqcy9zzo" type="text" required />
+      <label for="69rbzmebkhd">Achternaam</label>
+      <input id="69rbzmebkhd" name="69rbzmebkhd" type="text" required />
+      <label for="geqw7s0t7m">Email</label>
+      <input id="geqw7s0t7m" name="geqw7s0t7m" type="text" required />
+      <label for="e5dxfktvq6f">Adres</label>
+      <textarea id="e5dxfktvq6f" name="e5dxfktvq6f"></textarea>
+      <label for="88b2r62fu1d">Plaats</label>
+      <input id="88b2r62fu1d" name="88b2r62fu1d" type="text" />
+      <label for="bd6dx1g9d86">Provincie</label>
+      <input id="bd6dx1g9d86" name="bd6dx1g9d86" type="text" />
+      <label for="ws8vi3bwylt">Postcode</label>
+      <input id="ws8vi3bwylt" name="ws8vi3bwylt" type="text" />
+      <label for="qozziuotewd">Telefoon</label>
+      <input id="qozziuotewd" name="qozziuotewd" type="text" />
+      <label for="0u5jkrs3ais--file">Upload CV</label>
+      <input id="0u5jkrs3ais--file" name="0u5jkrs3ais--file" type="file" required />
+        <button type="submit">Apply</button>
       </form>
     </main>
     <script src="/fixture-runtime.js"></script>

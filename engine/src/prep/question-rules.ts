@@ -64,19 +64,19 @@ export const QUESTION_RULES: readonly QuestionRule[] = [
   },
   { pattern: /\b(?:legal|full)\s+name\b|^name$/u, mapping: fact("legal_name") },
   {
-    pattern: /\b(?:first name|given name|forename)\b/u,
+    pattern: /\b(?:first name|given name|forename|voornaam)\b/u,
     mapping: fact("legal_name"),
   },
   {
-    pattern: /\b(?:last name|family name|surname)\b/u,
+    pattern: /\b(?:last name|family name|surname|achternaam)\b/u,
     mapping: fact("legal_name"),
   },
   {
-    pattern: /\b(?:e-?mail|email address)\b/u,
+    pattern: /\b(?:e[-\s]?mail(?:adres)?|email address)\b/u,
     mapping: fact("email"),
   },
   {
-    pattern: /\b(?:phone|mobile|telephone)\b/u,
+    pattern: /\b(?:phone|mobile|telephone|telefoon)\b/u,
     mapping: fact("phone"),
   },
   { pattern: /\blinkedin\b/u, mapping: fact("linkedin_url") },
@@ -87,7 +87,7 @@ export const QUESTION_RULES: readonly QuestionRule[] = [
   },
   {
     pattern:
-      /\b(?:city|town|where do you live|current location|currently located)\b|^location$/u,
+      /\b(?:city|town|where do you live|current location|currently located|woonplaats|plaats)\b|^location$/u,
     mapping: fact("current_city"),
   },
   {

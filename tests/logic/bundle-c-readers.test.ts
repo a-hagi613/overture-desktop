@@ -83,6 +83,28 @@ describe("§8 step 2 bundle C readers", () => {
   });
 });
 
+describe("§8 step 2 Manatal live shape", () => {
+  test("reads the recorded live form API with its employer questions", () => {
+    const read = readManatalFormJson(
+      parseJsonValue(fixture("manatal/live-application-form.json")),
+    );
+
+    if (read.kind !== "questions") {
+      throw new Error(read.detail);
+    }
+
+    expect(read.plan.fields).toHaveLength(21);
+    expect(read.plan.fields[0]).toMatchObject({
+      fieldType: "file",
+      label: "Resume",
+      required: true,
+    });
+    expect(read.plan.fields.map((field) => field.label)).toContain(
+      "Source of Hire",
+    );
+  });
+});
+
 describe("§8 step 2 Manatal", () => {
   test("reads the form API's fields with their ids, labels, kinds and required flags", () => {
     const read = readManatalFormJson(
@@ -250,36 +272,36 @@ describe("§8 step 2 Zoho Recruit", () => {
 });
 
 describe("§8 step 2 Hireology", () => {
-  test("reads the application form with its own labels and skips job metadata", async () => {
+  test("reads the live form shape, keeping id-only controls", async () => {
     const read = await readHireologyFormHtml(fixture("hireology/apply.html"));
 
     expect(read.formLoaded).toBe(true);
     expect(read.path).toBe("hireology");
     expect(read.questions.map((question) => question.fieldName)).toEqual([
-      "first_name",
-      "last_name",
-      "email",
-      "phone",
-      "city",
-      "state",
-      "resume",
-      "privacy_consent",
+      "first_name-0-0",
+      "last_name-0-0",
+      "email_address-0-0",
+      "home_phone-0-0",
+      "sms_opt_in-0-0",
+      "street_address-0-0",
+      "city-0-0",
+      "state_id-0-0",
+      "zip_code-0-0",
+      "candidate_referred-0-0",
+      "resume-0-0",
     ]);
     expect(read.questions[2]).toMatchObject({
-      label: "Email",
       fieldType: "email",
+      label: "Email address",
     });
-    expect(read.questions[5]).toMatchObject({
+    expect(read.questions[7]).toMatchObject({
       fieldType: "select",
-      label: "State",
-      options: ["Ontario", "Quebec"],
+      label: "State/Province",
     });
-    expect(
-      read.questions.some((question) => question.fieldName === "job_id"),
-    ).toBe(false);
-    expect(
-      read.questions.some((question) => question.fieldName === "source"),
-    ).toBe(false);
+    expect(read.questions[10]).toMatchObject({
+      fieldType: "file",
+      label: "ATTACH FILE",
+    });
   });
 });
 

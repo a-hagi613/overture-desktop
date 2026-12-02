@@ -11,7 +11,7 @@ import { createPortalHtmlReader } from "../portal/reader.ts";
 
 /** The one Hireology application form; a sign-in or search form beside it is never touched. */
 export const HIREOLOGY_FORM_SELECTOR =
-  "form#application-form, form#applicationForm, form[action*='applications'], form[data-testid='application-form']";
+  "form[data-qa-id='apply-form'], form#application-form, form#applicationForm, form[action*='applications'], form[data-testid='application-form']";
 
 /** Hireology's canonical labels, keyed by the control name it prints. */
 export const HIREOLOGY_LABELS: ReadonlyMap<string, string> = new Map([
@@ -31,6 +31,7 @@ const HIREOLOGY_SKIPPED_NAMES: ReadonlySet<string> = new Set([
 
 /** Hireology's HTTP form read, keyed by its own path. */
 export const hireologyReader = createPortalHtmlReader({
+  formMatch: (attributes) => attributes["data-qa-id"] === "apply-form",
   labels: HIREOLOGY_LABELS,
   path: "hireology",
   skipNames: HIREOLOGY_SKIPPED_NAMES,

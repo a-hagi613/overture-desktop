@@ -1,10 +1,6 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Apply: Sample Feature Analyst | Sample Company</title>
-  </head>
+  <head><meta charset="utf-8" /><title>Apply: Sample Feature Analyst | Sample Company</title></head>
   <body>
     <main>
       <h1>Sample Feature Analyst</h1>
@@ -12,61 +8,37 @@
       <form id="sign_in" action="/session" method="post">
         <label for="sign_in_email">Email</label>
         <input id="sign_in_email" name="email" type="email" />
-        <label for="sign_in_password">Password</label>
-        <input id="sign_in_password" name="password" type="password" />
         <button type="submit">Sign in</button>
       </form>
       <form
-        id="application-form"
-        class="application-form"
-        action="/applications"
+        data-qa-id="apply-form"
+        action="/api/submit"
         method="post"
         enctype="multipart/form-data"
         data-fixture-form
         data-submit-url="/api/submit"
       >
-        <input type="hidden" name="job_id" value="HIRE-1001" />
-        <input type="hidden" name="source" value="career-site" />
-        <div class="form-field">
-          <label for="first_name">First name<span aria-hidden="true">*</span></label>
-          <input id="first_name" name="first_name" type="text" required />
-        </div>
-        <div class="form-field">
-          <label for="last_name">Last name<span aria-hidden="true">*</span></label>
-          <input id="last_name" name="last_name" type="text" required />
-        </div>
-        <div class="form-field">
-          <label for="email">Email<span aria-hidden="true">*</span></label>
-          <input id="email" name="email" type="email" required />
-        </div>
-        <div class="form-field">
-          <label for="phone">Phone</label>
-          <input id="phone" name="phone" type="tel" />
-        </div>
-        <div class="form-field">
-          <label for="city">City</label>
-          <input id="city" name="city" type="text" />
-        </div>
-        <div class="form-field">
-          <label for="state">State</label>
-          <select id="state" name="state">
-            <option value="">Please choose</option>
-            <option value="ON">Ontario</option>
-            <option value="QC">Quebec</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label for="resume">Resume<span aria-hidden="true">*</span></label>
-          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
-        </div>
-        <div class="form-field">
-          <label for="privacy_consent">
-            <input id="privacy_consent" name="privacy_consent" type="checkbox" value="yes" required />
-            I agree to the privacy notice and the processing of my personal data.
-          </label>
-        </div>
-        <p data-fixture-error role="alert"></p>
-        <button type="submit">Submit application</button>
+      <label for="first_name-0-0">First name</label>
+      <input id="first_name-0-0" type="text" required />
+      <label for="last_name-0-0">Last name</label>
+      <input id="last_name-0-0" type="text" required />
+      <label for="email_address-0-0">Email address</label>
+      <input id="email_address-0-0" type="email" required />
+      <label for="home_phone-0-0">Phone number</label>
+      <input id="home_phone-0-0" type="tel" required />
+      <label><input id="sms_opt_in-0-0" type="checkbox" />I would like to communicate with the hiring team via text message about my application and next steps.</label>
+      <label for="street_address-0-0">Address</label>
+      <input id="street_address-0-0" type="text" />
+      <label for="city-0-0">City</label>
+      <input id="city-0-0" type="text" />
+      <label for="state_id-0-0">State/Province</label>
+      <select id="state_id-0-0"><option value="">Choose…</option><option>AK</option><option>AL</option><option>AR</option><option>AZ</option><option>CA</option><option>CO</option><option>CT</option><option>DC</option><option>DE</option><option>FL</option><option>GA</option><option>HI</option><option>IA</option><option>ID</option><option>IL</option><option>IN</option><option>KS</option><option>KY</option><option>LA</option><option>MA</option><option>MD</option><option>ME</option><option>MI</option><option>MN</option><option>MO</option><option>MS</option><option>MT</option><option>NC</option><option>ND</option><option>NE</option><option>NH</option><option>NJ</option><option>NM</option><option>NV</option><option>NY</option><option>OH</option><option>OK</option><option>OR</option><option>PA</option><option>RI</option><option>SC</option><option>SD</option><option>TN</option><option>TX</option><option>UT</option><option>VA</option><option>VT</option><option>WA</option><option>WI</option><option>WV</option><option>WY</option><option>--</option><option>AB</option><option>BC</option><option>MB</option><option>NB</option><option>NL</option><option>NS</option><option>NT</option><option>NU</option><option>ON</option><option>PE</option><option>QC</option><option>SK</option><option>YT</option><option>--</option><option>AS</option><option>GU</option><option>MH</option><option>MP</option><option>PR</option><option>VI</option></select>
+      <label for="zip_code-0-0">Zip/Postal Code</label>
+      <input id="zip_code-0-0" type="text" />
+      <fieldset><legend>Were you referred by anyone?</legend><label><input id="candidate_referred-0-0-yes" name="candidate_referred-0-0" type="radio" value="Yes" />Yes</label><label><input id="candidate_referred-0-0-no" name="candidate_referred-0-0" type="radio" value="No" />No</label></fieldset>
+      <label for="resume-0-0">ATTACH FILE</label>
+      <input id="resume-0-0" type="file" />
+        <button type="submit">Apply now</button>
       </form>
     </main>
     <script src="/fixture-runtime.js"></script>
