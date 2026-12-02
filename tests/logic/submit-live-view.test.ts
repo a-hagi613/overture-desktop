@@ -80,10 +80,13 @@ describe("§10.6 the Live view hub", () => {
       ended.push(message.type);
     });
 
+    // The new panel first receives the latest frame (so it is not blank), then the end.
+    expect(ended).toEqual(["frame"]);
+
     await hub.end("done");
 
     expect(driver.screencastOn).toBe(false);
-    expect(ended).toEqual(["ended"]);
+    expect(ended).toEqual(["frame", "ended"]);
   });
 
   test("forwards input only after take-over, and returns it on hand-back", async () => {
@@ -140,5 +143,39 @@ describe("§10.6 the Live view hub", () => {
     });
 
     expect(seen).toEqual(["take-over"]);
+  });
+
+  test("a panel that joins after the last frame sees it at once", async () => {
+    const hub = createLiveViewHub({ clock });
+    const driver = new FakeDriver();
+
+    // The executor fills the form before the person opens the panel, so the first frame is gone unless the hub
+    // hands the latest one to the panel that joins later (§10.6).
+    await hub.begin("app-1", driver);
+    driver.emit(new Uint8Array([7, 8, 9]));
+
+    const seen: {
+      jpeg: string | undefined;
+      type: string;
+    }[] = [];
+
+    hub.subscribe((message) => {
+      seen.push({
+        jpeg: message.type === "frame" ? message.jpeg : undefined,
+        type: message.type,
+      });
+    });
+
+    expect(seen).toEqual([
+      {
+        jpeg: Buffer.from(new Uint8Array([7, 8, 9])).toString("base64"),
+        type: "frame",
+      },
+    ]);
+
+    // A later frame is published normally, never duplicated.
+    driver.emit(new Uint8Array([10]));
+
+    expect(seen).toHaveLength(2);
   });
 });
