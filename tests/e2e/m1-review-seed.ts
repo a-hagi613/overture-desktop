@@ -378,6 +378,36 @@ const CARDS: readonly CardSpec[] = [
 ];
 
 /**
+ * Parses one fetch URL, so a host is compared exactly and never by substring.
+ * @param url The absolute request URL.
+ * @returns The parsed URL, or null when it is not a URL.
+ */
+function parseUrl(url: string): URL | null {
+  try {
+    return new URL(url);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * The board tenant from the questions API path (`/v1/boards/<tenant>/jobs/<posting>`).
+ * @param pathname The parsed URL path.
+ * @returns The tenant, or null when the path is not the questions route.
+ */
+function greenhouseTenant(pathname: string): string | null {
+  const segments = pathname.split("/").filter((segment) => segment.length > 0);
+
+  return segments[0] === "v1" && segments[1] === "boards"
+    ? (segments[2] ?? null)
+    : null;
+}
+
+/**
  * The PII-free board and live page the P4 reader fetches in a test, keyed by tenant.
  * @returns A transport that answers the Greenhouse questions API and the posting page.
  */
@@ -389,17 +419,21 @@ function fixtureSend(): HttpSend {
   return async (url) => {
     await Promise.resolve(url);
 
-    if (url.includes("boards-api.greenhouse.io")) {
-      const tenant = /boards\/(?<tenant>[^/]+)\//u.exec(url)?.groups?.[
-        "tenant"
-      ];
+    const parsed = parseUrl(url);
 
-      const payload = tenant === undefined ? undefined : payloads.get(tenant);
+    if (parsed === null) {
+      return new Response("not found", { status: 404 });
+    }
+
+    if (parsed.hostname === "boards-api.greenhouse.io") {
+      const tenant = greenhouseTenant(parsed.pathname);
+
+      const payload = tenant === null ? undefined : payloads.get(tenant);
 
       return Response.json(payload ?? { id: 0, questions: [] });
     }
 
-    if (url.includes("boards.greenhouse.io")) {
+    if (parsed.hostname === "boards.greenhouse.io") {
       return new Response(
         "<html><body><form id='application_form'></form></body></html>",
         { headers: { "content-type": "text/html" }, status: 200 },
