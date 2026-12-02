@@ -11,13 +11,18 @@ export const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data:",
   "connect-src 'self'",
   "base-uri 'none'",
-  "form-action 'self' https://accounts.google.com",
+  // A browser applies `form-action` to each redirect after a form POST, so the checkout and portal forms
+  // need the two Stripe hosts their 303s point at (`§11.2`).
+  "form-action 'self' https://accounts.google.com https://checkout.stripe.com https://billing.stripe.com",
   "frame-ancestors 'none'",
 ].join("; ");
 
 export const BASE_SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
+  // `same-origin`, not `no-referrer`: Chrome sends `Origin: null` on a same-origin form POST when the
+  // policy is `no-referrer`, and the account page's checkout, portal and sign-out forms are then refused
+  // as cross-site (`§16`). `same-origin` still sends no referrer to any other site.
+  "Referrer-Policy": "same-origin",
   "X-Frame-Options": "DENY",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
