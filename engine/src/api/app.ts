@@ -13,6 +13,8 @@ import { z } from "zod";
 import {
   AnswersPatchRequestSchema,
   ApplicationDetailSchema,
+  AuthSignInResponseSchema,
+  AuthSignOutResponseSchema,
   ApplicationStateSchema,
   ApplicationSummarySchema,
   ApproveRequestSchema,
@@ -40,8 +42,10 @@ import {
   TodaySummarySchema,
 } from "@overture/shared/api";
 import type { Place, SearchProfile } from "@overture/shared/api";
+import { MeResponseSchema } from "@overture/shared/server-api";
 import { ROLE_CATEGORIES } from "@overture/shared/freehire-role-data";
 import type { AiClient } from "../ai/client.ts";
+import type { SignInService } from "../auth/service.ts";
 import { ApplicationError } from "../core/applications.ts";
 import { TransitionError } from "@overture/shared/state-machine";
 import type { ApplicationService } from "../core/applications.ts";
@@ -115,6 +119,8 @@ export interface EngineApiDependencies {
   beginSearch?: (() => void) | undefined;
   /** The master key and where its recovery file lives (`§14.1`). */
   recovery?: RecoveryDependencies;
+  /** Desktop sign-in and the server calls that need the device token (`§11.1`); omitted in a unit test. */
+  auth?: SignInService;
 }
 
 const JsonBodySchema = z.json();
@@ -242,6 +248,16 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     return deps;
   };
 
+  // Once the device token is gone, onboarding must ask for sign-in again rather than resume past it.
+  const clearSignedIn = (): void => {
+    if (readOnboardingProgress(onboardingDeps()).signedIn) {
+      markOnboarding(
+        { clock: dependencies.clock, database: dependencies.database },
+        { signedIn: false },
+      );
+    }
+  };
+
   app.use("*", async (context, next): Promise<Response | undefined> => {
     const url = new URL(context.req.url);
 
@@ -273,8 +289,10 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       ? authorizeRequest(context.req.raw, url, dependencies.security)
       : authorizeStaticRequest(context.req.raw, url, dependencies.security);
 
-    for (const [key, value] of corsHeaders(decision.origin)) {
-      context.header(key, value);
+    if (decision.allowed) {
+      for (const [key, value] of corsHeaders(decision.origin)) {
+        context.header(key, value);
+      }
     }
 
     if (!decision.allowed) {
@@ -296,6 +314,65 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       ),
     ),
   );
+
+  app.post("/api/v1/auth/sign-in", async (context) => {
+    if (dependencies.auth === undefined) {
+      return context.json(
+        errorBody("auth_unavailable", "this engine cannot sign in"),
+        503,
+      );
+    }
+
+    try {
+      const { url } = await dependencies.auth.start();
+
+      return context.json(AuthSignInResponseSchema.parse({ ok: true, url }));
+    } catch {
+      return context.json(
+        errorBody("browser_unavailable", "the system browser did not open"),
+        502,
+      );
+    }
+  });
+
+  app.post("/api/v1/auth/sign-out", (context) => {
+    dependencies.auth?.signOut();
+    clearSignedIn();
+
+    return context.json(AuthSignOutResponseSchema.parse({ ok: true }));
+  });
+
+  app.get("/api/v1/me", async (context) => {
+    if (dependencies.auth === undefined) {
+      return context.json(
+        errorBody("signed_out", "sign in to use the account features"),
+        401,
+      );
+    }
+
+    const outcome = await dependencies.auth.me();
+
+    if (outcome.kind === "signed_out") {
+      clearSignedIn();
+
+      return context.json(
+        errorBody("signed_out", "sign in to use the account features"),
+        401,
+      );
+    }
+
+    if (outcome.kind === "unreachable") {
+      return context.json(
+        errorBody(
+          "server_unreachable",
+          "the Overture account server could not be reached",
+        ),
+        503,
+      );
+    }
+
+    return context.json(MeResponseSchema.parse(outcome.me));
+  });
 
   app.get("/api/v1/today", (context) =>
     context.json(TodaySummarySchema.parse(dependencies.store.today())),
@@ -668,6 +745,26 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     }
 
     return context.json(importRecovery(dependencies.recovery, parsed.data));
+  });
+
+  app.get("/auth/callback", async (context) => {
+    if (dependencies.auth === undefined) {
+      return context.json(errorBody("not_found", "no such engine route"), 404);
+    }
+
+    const page = await dependencies.auth.handleCallback(
+      new URL(context.req.url).searchParams,
+    );
+
+    return new Response(page.html, {
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+      },
+      status: page.status,
+    });
   });
 
   const staticHandler = (context: Context): Response =>

@@ -8,13 +8,14 @@ import {
 } from "../../engine/src/config.ts";
 
 describe("§4.1 shell → engine handshake", () => {
-  test("parses the port, token, key and database path from stdin", () => {
+  test("parses the port, token, key, database path and account server from stdin", () => {
     const config = parseStartupConfig(
       JSON.stringify({
         apiToken: "a".repeat(32),
         dbKey: "k".repeat(44),
         dbPath: "/home/ada/.local/share/overture/engine.db",
         port: 41_789,
+        serverOrigin: "https://overture-next.example.workers.dev",
         shellOrigins: ["http://127.0.0.1:5173"],
         version: "0.1.0",
       }),
@@ -22,6 +23,9 @@ describe("§4.1 shell → engine handshake", () => {
 
     expect(config.port).toBe(41_789);
     expect(config.apiToken).toHaveLength(32);
+    expect(config.serverOrigin).toBe(
+      "https://overture-next.example.workers.dev",
+    );
     expect(config.shellOrigins).toEqual(["http://127.0.0.1:5173"]);
   });
 
@@ -33,6 +37,7 @@ describe("§4.1 shell → engine handshake", () => {
     });
 
     expect(config.port).toBe(0);
+    expect(config.serverOrigin).toBe("http://127.0.0.1:8787");
 
     expect(() => parseStartupConfig("{}")).toThrow();
     expect(() => parseStartupConfig("not json")).toThrow();

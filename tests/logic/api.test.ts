@@ -19,6 +19,7 @@ import {
   MatchPreviewResponseSchema,
   NeedsYouResolveRequestSchema,
   NeedsYouReasonSchema,
+  AUTH_ENGINE_ROUTES,
   ONBOARDING_ENGINE_ROUTES,
   OnboardingProgressSchema,
   OnboardingStartResponseSchema,
@@ -563,6 +564,18 @@ describe("§17 health detail and diagnostics bundle", () => {
         applications: "not a list",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("§11.1 desktop sign-in contracts", () => {
+  test("declares the engine's sign-in, sign-out and account proxy routes", () => {
+    expect(
+      AUTH_ENGINE_ROUTES.map((route) => `${route.method} ${route.path}`),
+    ).toEqual([
+      "POST /api/v1/auth/sign-in",
+      "POST /api/v1/auth/sign-out",
+      "GET /api/v1/me",
+    ]);
   });
 });
 

@@ -178,6 +178,50 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
     return;
   }
 
+  if (pathname === "/api/v1/auth/sign-in" && method === "POST") {
+    await answer(route, 200, {
+      ok: true,
+      url: "http://127.0.0.1:8787/desktop/sign-in?state=fixture&challenge=fixture&port=47831",
+    });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/auth/sign-out" && method === "POST") {
+    seed.signedIn = false;
+    await answer(route, 200, { ok: true });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/me" && method === "GET") {
+    if (!seed.signedIn) {
+      await answer(route, 401, { error: { code: "signed_out", message: "" } });
+
+      return;
+    }
+
+    await answer(route, 200, {
+      user: {
+        id: "user_fixture",
+        email: "fixture@example.test",
+        name: "Fixture User",
+      },
+      plan: "owner",
+      limits: {
+        applications: null,
+        periodDays: null,
+        dailyCap: null,
+        dailyLimitEditable: true,
+      },
+      usedToday: 0,
+      usedPeriod: 0,
+      aiBudgetLeftMicros: 1_000_000,
+    });
+
+    return;
+  }
+
   if (pathname === "/api/v1/onboarding" && method === "GET") {
     await answer(route, 200, {
       signedIn: seed.signedIn,

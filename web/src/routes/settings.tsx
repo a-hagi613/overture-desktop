@@ -1,5 +1,5 @@
 import { copy } from "../lib/copy.ts";
-import { useMe } from "../lib/desktop-sign-in.ts";
+import { isSignedOut, useMe } from "../lib/desktop-sign-in.ts";
 import { AccountSection } from "../components/settings/account-section.tsx";
 import { DiagnosticsSection } from "../components/settings/diagnostics-section.tsx";
 import { PreferencesSection } from "../components/settings/preferences-section.tsx";
@@ -25,7 +25,7 @@ export function SettingsRoute() {
       </header>
       <PreferencesSection />
       {me.isPending ? <LoadingNote label={copy.loading.plan} /> : null}
-      {me.isError ? (
+      {me.isError && !isSignedOut(me.error) ? (
         <p className="text-sm text-need" role="alert">
           {copy.settings.accountLoadFailed}
         </p>

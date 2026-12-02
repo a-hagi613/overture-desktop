@@ -28,6 +28,11 @@ export const StartupConfigSchema = z.object({
   parentPid: z.number().int().positive().optional(),
   /** Where NDJSON logs live; defaults to `logs` beside the database. */
   logsDir: z.string().min(1).optional(),
+  /**
+   * The Overture account server (`PUBLIC_ORIGIN`) the engine signs in against and proxies `/v1/me` to. The shell
+   * always passes the build's value; `wrangler dev`'s origin is the development default (`docs/SPEC.md` §4.2).
+   */
+  serverOrigin: z.url().default("http://127.0.0.1:8787"),
 });
 
 export type StartupConfig = z.infer<typeof StartupConfigSchema>;
@@ -36,7 +41,10 @@ export type StartupConfig = z.infer<typeof StartupConfigSchema>;
 export const FREEHIRE_DEFAULT_BASE_URL = "https://freehire.me";
 
 /** Turns on the loopback FreeHire stand-in the end-to-end specs serve. Never set on a user's machine. */
-export const FREEHIRE_FIXTURE_SWITCH_ENV = "OVERTURE_E2E_FIXTURE_SERVICES";
+export const E2E_FIXTURE_SWITCH_ENV = "OVERTURE_E2E_FIXTURE_SERVICES";
+
+/** The FreeHire switch keeps its old name for the source client and its tests. */
+export const FREEHIRE_FIXTURE_SWITCH_ENV = E2E_FIXTURE_SWITCH_ENV;
 
 /** The loopback origin the fixture switch may redirect FreeHire reads to. */
 export const FREEHIRE_FIXTURE_ORIGIN_ENV = "OVERTURE_FREEHIRE_BASE_URL";

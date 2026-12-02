@@ -710,6 +710,39 @@ describe("§15 server routes against wrangler dev", () => {
     expect(days).toBeLessThan(91);
   }, 30_000);
 
+  test("the desktop sign-in callback only ever points at 127.0.0.1 on the requested port", async () => {
+    const email = `loopback-${String(Date.now())}@example.com`;
+
+    expect((await adminCall("invite", { email })).status).toBe(200);
+
+    google.setEmail(email);
+
+    const flow = await startSignIn();
+
+    expect(flow.finish.status).toBe(302);
+
+    const callback = new URL(flow.finish.headers.get("location") ?? "");
+
+    expect(callback.hostname).toBe("127.0.0.1");
+    expect(callback.pathname).toBe("/auth/callback");
+    expect(callback.port).toBe(String(flow.engine.port));
+    expect(callback.searchParams.get("state")).toMatch(
+      /^[A-Za-z0-9_-]{16,128}$/u,
+    );
+    expect(callback.searchParams.get("code")).not.toBeNull();
+
+    flow.engine.stop();
+  }, 30_000);
+
+  test("the desktop sign-in refuses a callback port below 1024", async () => {
+    const response = await fetch(
+      `${base}/desktop/sign-in?state=${"a".repeat(32)}&challenge=${"b".repeat(43)}&port=80`,
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Sign-in link is not valid");
+  }, 30_000);
+
   test("trial, monthly plans and quota claim idempotency, release and caps", async () => {
     const email = `quota-${String(Date.now())}@example.com`;
     const token = await signIn(email);

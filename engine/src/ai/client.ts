@@ -28,8 +28,8 @@ export interface AiClientOptions {
   send: AiSend;
   /** The server's public origin, such as `https://app.example.test`. */
   serverUrl: string;
-  /** The device token from `§11.1`, or null before sign-in. */
-  deviceToken: string | null;
+  /** Reads the device token from `§11.1`; null before sign-in. Read per call, so a sign-in takes effect at once. */
+  deviceToken: () => string | null;
   direct: DirectAnthropic | null;
 }
 
@@ -303,7 +303,9 @@ export function createAiClient(options: AiClientOptions): AiClient {
       };
     }
 
-    if (deviceToken === null) {
+    const token = deviceToken();
+
+    if (token === null) {
       throw new AiUnavailableError("sign in before using the AI features");
     }
 
@@ -311,7 +313,7 @@ export function createAiClient(options: AiClientOptions): AiClient {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${deviceToken}`,
+        authorization: `Bearer ${token}`,
       },
     };
   }

@@ -23,6 +23,9 @@ import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
 import { createSourceStore } from "./sources/store.ts";
 import { createGreenhouseFormReader } from "./ats/greenhouse/form-reader.ts";
+import { browserOpenerFromEnvironment } from "./auth/browser.ts";
+import { createSignInService } from "./auth/service.ts";
+import { createEncryptedTokenStore } from "./auth/token-store.ts";
 import { createPrepService } from "./prep/prep-service.ts";
 import {
   aiClientFromConfig,
@@ -158,16 +161,24 @@ async function startFromStdin(): Promise<void> {
   };
 
   const aiEnvironment = aiConfigFromEnvironment(bunEnvironment());
+  const tokenStore = createEncryptedTokenStore({ clock, database, vault });
+  let enginePort = 0;
 
-  const ai =
-    aiEnvironment.kind === "direct"
-      ? aiClientFromConfig({
-          config: aiEnvironment,
-          deviceToken: null,
-          send: async (input, init) => await fetch(input, init),
-          serverUrl: "http://127.0.0.1:0",
-        })
-      : null;
+  const auth = createSignInService({
+    callbackPort: () => enginePort,
+    clock,
+    fetch: async (url, init) => await fetch(url, init),
+    openBrowser: browserOpenerFromEnvironment(bunEnvironment()),
+    serverOrigin: config.serverOrigin,
+    tokenStore,
+  });
+
+  const ai = aiClientFromConfig({
+    config: aiEnvironment,
+    deviceToken: () => tokenStore.get(),
+    send: async (input, init) => await fetch(input, init),
+    serverUrl: config.serverOrigin,
+  });
 
   const prep = createPrepService({
     ai,
@@ -196,6 +207,7 @@ async function startFromStdin(): Promise<void> {
   });
 
   const server = startEngineServer({
+    auth,
     database,
     applications,
     store,
@@ -240,6 +252,7 @@ async function startFromStdin(): Promise<void> {
     },
   });
 
+  enginePort = server.port;
   allowedOrigins.push(server.url, server.url.replace("127.0.0.1", "localhost"));
 
   const watchdog = startParentWatchdog({

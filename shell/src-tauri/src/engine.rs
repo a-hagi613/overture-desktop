@@ -47,6 +47,7 @@ struct LaunchPayload<'a> {
     db_path: String,
     port: u16,
     parent_pid: u32,
+    server_origin: &'a str,
     version: &'a str,
 }
 
@@ -156,12 +157,14 @@ fn spawn_sidecar(
     };
     let pid = child.id();
 
+    let server_origin = crate::config::server_origin();
     let payload = LaunchPayload {
         api_token: token,
         db_key,
         db_path: db_path.display().to_string(),
         port: 0,
         parent_pid: std::process::id(),
+        server_origin: &server_origin,
         version: env!("CARGO_PKG_VERSION"),
     };
     let line = serde_json::to_string(&payload)
@@ -247,9 +250,7 @@ fn probe_health(port: u16, token: Option<&str>) -> Option<u16> {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
 
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
 
     let authorization = token
         .map(|secret| format!("Authorization: Bearer {secret}\r\n"))
@@ -299,9 +300,7 @@ fn probe_ui(port: u16) -> Option<(u16, String)> {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
 
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
 
     let request = format!(
         "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
@@ -321,22 +320,19 @@ fn probe_ui(port: u16) -> Option<(u16, String)> {
 /// How long the main thread has to create the window and start loading the engine.
 const WINDOW_LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 
-fn create_and_load(
-    app: &AppHandle,
-    url: &str,
-    token: &str,
-    reveal: bool,
-) -> Result<(), String> {
+fn create_and_load(app: &AppHandle, url: &str, token: &str, reveal: bool) -> Result<(), String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     let handle = app.clone();
     let url = url.to_string();
     let token = token.to_string();
+    let server_origin = crate::config::server_origin();
 
     app.run_on_main_thread(move || {
         let _ = sender.send(crate::window::build_main(
             &handle,
             Some(&url),
             Some(&token),
+            Some(&server_origin),
             reveal,
             None,
         ));
@@ -591,9 +587,7 @@ fn launch_inner(app: &AppHandle, smoke_report: Option<&Path>) -> Result<(), Stri
             }),
             migrations: Some(migrations_report()),
             tray: Some(tray_ok),
-            window: Some(WindowReport {
-                navigated_url: url,
-            }),
+            window: Some(WindowReport { navigated_url: url }),
             app_exe: Some(current_executable()),
             sidecar_path: Some(sidecar_path()),
         };
@@ -655,10 +649,7 @@ mod tests {
             Some("text/html; charset=utf-8".to_string())
         );
 
-        let key = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            [7u8; 32],
-        );
+        let key = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, [7u8; 32]);
         let line = format!(r#"{{"event":"recovery.imported","key":"{key}"}}"#);
 
         assert_eq!(parse_recovery_line(&line), Some(key));
