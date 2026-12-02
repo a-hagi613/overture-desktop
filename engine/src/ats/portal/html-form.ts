@@ -9,7 +9,7 @@
  * (Manatal, Zoho Recruit) and never from this parser.
  */
 
-import type { FormFieldType } from "../../prep/form.ts";
+import type { FormFieldType, PersonGate } from "../../prep/form.ts";
 
 import { formSignatureForQuestions } from "./questions.ts";
 
@@ -42,6 +42,10 @@ export interface PortalFormReadOptions {
   labels?: ReadonlyMap<string, string>;
   /** Controls that are never application questions, in addition to the shared list. */
   skipNames?: ReadonlySet<string>;
+  /**
+   * Detects a gate only the person can pass before the form is parsed. A gate response never contributes a form.
+   */
+  gateFor?: ((rawHtml: string, url: string) => PersonGate | null) | undefined;
   /**
    * Which `<form>` is the application form, by its attributes.
    *

@@ -7,6 +7,7 @@
  */
 
 import { createPortalHtmlReader } from "../portal/reader.ts";
+import type { PersonGate } from "../../prep/form.ts";
 
 /** The one JOIN application form; the posting's other controls are never touched. */
 export const JOIN_COM_FORM_SELECTOR =
@@ -62,10 +63,42 @@ export function joinComApplyUrl(url: string) {
 
 /** JOIN's HTTP form read, keyed by its own path. */
 export const joinComReader = createPortalHtmlReader({
+  gateFor: joinComPersonGate,
   labels: JOIN_COM_LABELS,
   path: "join_com",
   skipNames: JOIN_COM_SKIPPED_NAMES,
 });
+
+/**
+ * Recognises JOIN's person-only gate before the form.
+ *
+ * A live posting's "Apply now" leads to a security check (`/apply`) and then to email authentication
+ * (`/apply/authentication`). Neither page carries the application form, and the engine never solves the check or
+ * asks for the sign-in email.
+ *
+ * @param rawHtml The apply page response.
+ * @param url The URL the response came from.
+ * @returns The gate, or null when the response is the application form.
+ */
+export function joinComPersonGate(
+  rawHtml: string,
+  url: string,
+): PersonGate | null {
+  if (
+    /\/apply\/authentication\b/u.test(url) ||
+    /\/apply\/authentication\b/u.test(rawHtml) ||
+    /Sicherheitsprüfung|security check/iu.test(rawHtml) ||
+    /data-testid="CandidateEmail"/u.test(rawHtml)
+  ) {
+    return {
+      detail:
+        "JOIN asks for a security check and email sign-in before the application form",
+      reason: "login_failed",
+    };
+  }
+
+  return null;
+}
 
 /**
  * Reads a JOIN apply page's form from its first HTML response.

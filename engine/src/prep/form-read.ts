@@ -22,6 +22,7 @@ import type {
   FormRead,
   FormReadInput,
   FormReader,
+  PersonGate,
 } from "./form.ts";
 import type { HttpSend } from "./http.ts";
 
@@ -313,6 +314,7 @@ export type CachedFormRead =
       cached: boolean;
     }
   | { kind: "sign_in_required"; detail: string }
+  | { kind: "person_required"; gate: PersonGate; detail: string }
   | { kind: "unavailable"; detail: string };
 
 /**

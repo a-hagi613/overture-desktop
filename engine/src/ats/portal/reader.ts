@@ -145,5 +145,11 @@ export async function readPortalFormFromUrl(input: {
     };
   }
 
+  const gate = input.options.gateFor?.(rawHtml, input.url);
+
+  if (gate !== null && gate !== undefined) {
+    return { detail: gate.detail, gate, kind: "person_required" };
+  }
+
   return portalFormRead(await readPortalFormHtml(rawHtml, input.options));
 }

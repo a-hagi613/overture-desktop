@@ -75,6 +75,16 @@ export interface AdapterFillFailure {
   fieldType: QuestionFieldType | null;
 }
 
+/**
+ * A step only the person can complete, found on the live apply page: email authentication, a one-time code or an
+ * identity check. The adapter never does it; the executor parks the application and keeps the page for Live view.
+ */
+export interface AdapterPersonGate {
+  reason: "login_failed" | "code_not_found" | "account_exists";
+  /** Value-free copy naming the gate. */
+  detail: string;
+}
+
 /** The outcome of writing a plan into a live form, before the verifier reads it back. */
 export interface AdapterFillReport {
   /** False when no single application form was found (missing, or more than one on the page). */
@@ -82,6 +92,8 @@ export interface AdapterFillReport {
   filled: number;
   skipped: number;
   failures: readonly AdapterFillFailure[];
+  /** The person-only gate the page showed instead of a form; the executor parks the card for Live view. */
+  gate?: AdapterPersonGate | null | undefined;
 }
 
 /** What a re-read found wrong with the filled form (§10.4). */
@@ -122,6 +134,11 @@ export interface AtsAdapter {
   readonly ats: Ats;
   /** The one live form selector the family owns. */
   readonly formSelector: string;
+  /**
+   * Reports a gate only the person can pass, so the executor parks the application in `needs_you` and keeps the
+   * page for Live view. Absent when the family's form has no such gate.
+   */
+  personGate?: ((page: Page) => Promise<AdapterPersonGate | null>) | undefined;
   /** Opens the form if needed, writes every approved answer and uploads the resume. Never clicks Submit. */
   fill: (page: Page, plan: AdapterPlan) => Promise<AdapterFillReport>;
   /** Re-reads every control from the DOM and diff's it against the plan (§10.4). */

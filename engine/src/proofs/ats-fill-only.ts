@@ -230,6 +230,14 @@ export async function runAtsFillOnly(
       };
     }
 
+    let readDetail: string | null = null;
+
+    if (read.kind === "unavailable") {
+      readDetail = read.detail;
+    } else if (read.kind === "person_required") {
+      readDetail = read.gate.detail;
+    }
+
     const base: AtsFormReport = {
       error: null,
       failures: [],
@@ -237,7 +245,7 @@ export async function runAtsFillOnly(
       filled: 0,
       guard: { blockedRequests: [], submitClicks: 0, submitEvents: 0 },
       posting,
-      readDetail: read.kind === "unavailable" ? read.detail : null,
+      readDetail,
       readPath: read.kind === "questions" ? read.plan.readPath : null,
       screenshot: null,
       seconds: 0,
@@ -252,7 +260,11 @@ export async function runAtsFillOnly(
     };
 
     if (read.kind !== "questions") {
-      base.error = { message: read.detail, stage: "read" };
+      base.error = {
+        message:
+          read.kind === "person_required" ? read.gate.detail : read.detail,
+        stage: "read",
+      };
       base.seconds = (Date.now() - started) / 1000;
 
       return base;

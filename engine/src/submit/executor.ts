@@ -30,6 +30,7 @@ import type { ApplicationState } from "@overture/shared/state-machine";
 import { APPLICATION_STATES } from "@overture/shared/state-machine";
 
 import type {
+  AdapterPersonGate,
   AdapterPlan,
   AtsAdapter,
   AdapterField,
@@ -478,6 +479,9 @@ export function createSubmitExecutor(
     candidate: { applicationId: string },
     reason:
       | "captcha"
+      | "login_failed"
+      | "code_not_found"
+      | "account_exists"
       | "new_question"
       | "diff_mismatch"
       | "adapter_error"
@@ -515,6 +519,31 @@ export function createSubmitExecutor(
       });
 
       return { present: false, provider: null };
+    }
+  }
+
+  /**
+   * Reports a gate only the person can pass on the live page, without failing the wake.
+   *
+   * @param live The open page and the adapter that owns the family's gate copy.
+   * @returns The gate, or null when the page shows no person-only step.
+   */
+  async function personGateOf(
+    live: LiveSession,
+  ): Promise<AdapterPersonGate | null> {
+    if (live.adapter.personGate === undefined) {
+      return null;
+    }
+
+    try {
+      return await live.adapter.personGate(live.page);
+    } catch (error) {
+      log?.warn("submit.person_gate_check_failed", {
+        ats: live.job.ats,
+        message: error instanceof Error ? error.message : String(error),
+      });
+
+      return null;
     }
   }
 
@@ -888,6 +917,17 @@ export function createSubmitExecutor(
       );
     }
 
+    // An employer can put email authentication, a one-time code or an identity check in front of the form. The
+    // engine never does that itself, so the card waits for the person and the open page stays in Live view.
+    const gate = await personGateOf(live);
+
+    if (gate !== null) {
+      live.phase = "pre_fill";
+      session = live;
+
+      return enterNeedsYou(live, gate.reason, gate.detail);
+    }
+
     if (dependencies.live?.takenOver() === true) {
       session = live;
 
@@ -911,6 +951,13 @@ export function createSubmitExecutor(
         "adapter_error",
         "the application form could not be filled",
       );
+    }
+
+    if (report.gate !== undefined && report.gate !== null) {
+      live.phase = "pre_fill";
+      session = live;
+
+      return enterNeedsYou(live, report.gate.reason, report.gate.detail);
     }
 
     if (!report.formFound) {
@@ -1078,7 +1125,9 @@ export function createSubmitExecutor(
     const state = currentState(live.applicationId);
 
     if (state === "needs_you") {
-      if (needsYouReasonOf(live.applicationId) !== "captcha") {
+      const reason = needsYouReasonOf(live.applicationId);
+
+      if (reason !== "captcha" && reason !== "login_failed") {
         await closeSession("closed");
 
         return "none";
@@ -1088,10 +1137,20 @@ export function createSubmitExecutor(
         return "none";
       }
 
-      const captcha = await detectCaptcha(live.page, live.adapter, live.job);
+      if (reason === "captcha") {
+        const captcha = await detectCaptcha(live.page, live.adapter, live.job);
 
-      if (captcha.present) {
-        return "none";
+        if (captcha.present) {
+          return "none";
+        }
+      } else {
+        // The person signed in or completed the identity step in Live view. If the gate is still showing, they
+        // hand back too early; never fill the identity page.
+        const gate = await personGateOf(live);
+
+        if (gate !== null) {
+          return "none";
+        }
       }
 
       try {

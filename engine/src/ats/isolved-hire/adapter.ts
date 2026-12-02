@@ -19,4 +19,11 @@ export {
 export const isolvedHireAdapter: AtsAdapter = createPortalAdapter({
   ats: "isolved_hire",
   formSelector: ISOLVED_HIRE_FORM_SELECTOR,
+  personGate: {
+    detail:
+      "isolved Hire asks the candidate to verify their identity with an email or phone code before the form",
+    pattern: /Continue with (?:email|phone)|Verify with a one-time code/iu,
+    reason: "login_failed",
+    waitMs: 15_000,
+  },
 });

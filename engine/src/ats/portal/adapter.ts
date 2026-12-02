@@ -26,6 +26,8 @@ import {
   preflightForm,
   uploadFile,
 } from "../greenhouse/forms/engine.ts";
+import { readPersonGate } from "./person-gate.ts";
+import type { PersonGateRule } from "./person-gate.ts";
 
 /**
  * The deterministic hosted-form adapter every family outside bundle A's own flow shares (`docs/SPEC.md`
@@ -68,6 +70,8 @@ export interface PortalAdapterConfig {
   ats: Ats;
   /** The one live form selector the board owns; a second match fails closed. */
   formSelector: string;
+  /** A gate only the person can pass, checked before the form is opened (§6, §8 step 2). */
+  personGate?: PersonGateRule | undefined;
   /** The board's own confirmation copy, added to the shared English list. */
   confirmationSources?: readonly string[] | undefined;
   /** A path suffix on the posting URL that alone confirms the application (Lever's `/thanks`). */
@@ -102,6 +106,12 @@ export interface PortalAdapterConfig {
   /** The value a live widget really holds when the board normalises it (Lever's location autocomplete). */
   liveAnswer?:
     ((page: Page, field: AdapterField) => Promise<string | null>) | undefined;
+  /**
+   * True when the page visibly shows the attached resume after its upload control is replaced (Softgarden shows
+   * the file name in a preview). The resume diff then accepts the displayed file instead of a hidden input.
+   */
+  resumeShown?:
+    ((page: Page, filename: string) => Promise<boolean>) | undefined;
 }
 
 const RESUME_LABEL = /resume|cv|curriculum/iu;
@@ -544,6 +554,14 @@ export async function fillPortalForm(
     return { failures: [], filled: 0, formFound: false, skipped: 0 };
   }
 
+  if (config.personGate !== undefined) {
+    const gate = await readPersonGate(page, config.personGate);
+
+    if (gate !== null) {
+      return { failures: [], filled: 0, formFound: false, gate, skipped: 0 };
+    }
+  }
+
   const scope = await openApplyForm(page, config.formSelector);
 
   if (scope === null) {
@@ -746,12 +764,41 @@ export async function verifyPortalForm(
     }
   }
 
-  const outcome: AdapterVerification["outcome"] =
-    verdict.outcome === "ok" && problems.length > 0
-      ? "form_changed"
-      : verdict.outcome;
+  // A board that replaces its upload control with a preview shows the attached file by name instead of leaving a
+  // file input to re-read. When the page visibly carries the approved resume, the missing input is not a change.
+  const resumeShown =
+    config.resumeShown !== undefined &&
+    plan.resume !== null &&
+    (await config.resumeShown(page, plan.resume.filename).catch(() => false));
 
-  return { captcha, outcome, problems };
+  const resumeName =
+    resumeField?.fieldName ??
+    plan.resume?.fieldName ??
+    config.resume?.fieldName ??
+    null;
+
+  const remaining =
+    resumeShown && plan.resume !== null
+      ? problems.filter(
+          (problem) =>
+            !(
+              problem.fieldType === "file" &&
+              (problem.fieldName === resumeName ||
+                problem.fieldName === "resume" ||
+                problem.fieldName === config.pageResumeSelector)
+            ),
+        )
+      : problems;
+
+  let outcome: AdapterVerification["outcome"] = verdict.outcome;
+
+  if (remaining.length === 0) {
+    outcome = "ok";
+  } else if (verdict.outcome === "ok") {
+    outcome = "form_changed";
+  }
+
+  return { captcha, outcome, problems: remaining };
 }
 
 /**
@@ -811,6 +858,8 @@ export async function readPortalConfirmation(
  * @returns The adapter registered in `engine/src/ats/index.ts`.
  */
 export function createPortalAdapter(config: PortalAdapterConfig): AtsAdapter {
+  const gateRule = config.personGate;
+
   return {
     ats: config.ats,
     captcha: detectCaptcha,
@@ -818,6 +867,10 @@ export function createPortalAdapter(config: PortalAdapterConfig): AtsAdapter {
       await readPortalConfirmation(page, jobUrl, config),
     fill: async (page, plan) => await fillPortalForm(page, plan, config),
     formSelector: config.formSelector,
+    personGate:
+      gateRule === undefined
+        ? undefined
+        : async (page) => await readPersonGate(page, gateRule),
     verify: async (page, plan) => await verifyPortalForm(page, plan, config),
   };
 }

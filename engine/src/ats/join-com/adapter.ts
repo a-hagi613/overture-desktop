@@ -23,4 +23,10 @@ export const joinComAdapter: AtsAdapter = createPortalAdapter({
   applyUrl: joinComApplyUrl,
   ats: "join_com",
   formSelector: JOIN_COM_FORM_SELECTOR,
+  personGate: {
+    detail:
+      "JOIN asks for a security check and email sign-in before the application form",
+    pattern: /Sicherheitsprüfung|Weiter mit Google/iu,
+    reason: "login_failed",
+  },
 });

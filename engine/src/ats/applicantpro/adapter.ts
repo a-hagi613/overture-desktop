@@ -20,4 +20,11 @@ export {
 export const applicantproAdapter: AtsAdapter = createPortalAdapter({
   ats: "applicantpro",
   formSelector: APPLICANTPRO_FORM_SELECTOR,
+  personGate: {
+    detail:
+      "ApplicantPro asks the candidate to verify their identity with an email or phone code before the form",
+    pattern: /Continue with (?:email|phone)|Verify with a one-time code/iu,
+    reason: "login_failed",
+    waitMs: 15_000,
+  },
 });
