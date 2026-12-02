@@ -217,6 +217,7 @@ async function captureBothSizes(
   );
 
   if (options.dossier) {
+    await page.getByRole("tab", { name: "Proof" }).click();
     await expect(page.getByText(/Dossier for Sample Company/u)).toBeVisible({
       timeout: 60_000,
     });

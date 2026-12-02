@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import type { ApplicationDetail, ApplicationState } from "@overture/shared";
 
-import { tabsFor } from "../lib/board-tabs.ts";
+import { defaultTabFor, tabsFor } from "../lib/board-tabs.ts";
 import type { BoardTab } from "../lib/board-tabs.ts";
 import { trackerCopy } from "../lib/tracker-copy.ts";
 import { BoardJobFacts } from "./board-job-facts.tsx";
@@ -52,8 +52,15 @@ export function BoardSheet(props: {
 }) {
   const { detail, error, onClose, onRetry } = props;
   const tabs = detail === null ? [] : tabsFor(detail);
-  const [chosen, setChosen] = useState<BoardTab>("timeline");
-  const tab = tabs.includes(chosen) ? chosen : (tabs[0] ?? "timeline");
+  const [chosen, setChosen] = useState<BoardTab | null>(null);
+  let tab: BoardTab = "timeline";
+
+  if (chosen !== null && tabs.includes(chosen)) {
+    tab = chosen;
+  } else if (detail !== null) {
+    tab = defaultTabFor(detail, tabs);
+  }
+
   const action = detail === null ? null : actionFor(detail.state);
 
   return (

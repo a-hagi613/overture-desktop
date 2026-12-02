@@ -117,6 +117,31 @@ async function mockEngine(page: Page): Promise<void> {
       return;
     }
 
+    if (url.pathname === "/api/v1/applications") {
+      // The Tracker loads the list behind the deep link, so the one application is listed too.
+      await route.fulfill({
+        body: JSON.stringify([
+          {
+            ats: DETAIL.ats,
+            company: DETAIL.company,
+            id: DETAIL.id,
+            jobId: DETAIL.jobId,
+            needsYouReason: DETAIL.needsYouReason,
+            place: DETAIL.place,
+            score: DETAIL.score,
+            state: DETAIL.state,
+            stateChangedAt: DETAIL.stateChangedAt,
+            submittedAt: DETAIL.submittedAt,
+            title: DETAIL.title,
+          },
+        ]),
+        headers: { ...CORS_HEADERS, "content-type": "application/json" },
+        status: 200,
+      });
+
+      return;
+    }
+
     if (url.pathname === "/api/v1/applications/app-one") {
       await json(route, 200, DETAIL);
 
@@ -182,8 +207,10 @@ test.describe("submitted application detail (P9)", () => {
       page.getByText("jane-doe-resume.pdf (48 bytes)"),
     ).toBeVisible();
     await expect(page.getByText("No dossier yet")).toHaveCount(0);
+    await sheet.getByRole("tab", { name: "Timeline" }).click();
     await expect(page.getByTestId("timeline-event")).toHaveCount(3);
 
+    await sheet.getByRole("tab", { name: "Proof" }).click();
     await page.getByRole("button", { name: "Take over" }).click();
     await expect(page.getByRole("button", { name: "Hand back" })).toBeVisible();
 

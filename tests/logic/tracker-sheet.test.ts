@@ -4,7 +4,7 @@ import type { ApplicationDetail } from "@overture/shared";
 
 import { answerSource } from "../../web/src/lib/answer-source.ts";
 import { ageDaysSince } from "../../web/src/lib/tracker-lanes.ts";
-import { tabsFor } from "../../web/src/lib/board-tabs.ts";
+import { defaultTabFor, tabsFor } from "../../web/src/lib/board-tabs.ts";
 
 function detail(overrides: Partial<ApplicationDetail>): ApplicationDetail {
   const base: ApplicationDetail = {
@@ -93,6 +93,24 @@ describe("the sheet's tabs (tabsFor)", () => {
         }),
       ),
     ).toEqual(["timeline", "answers", "cover", "proof"]);
+  });
+});
+
+describe("the tab the sheet opens on (defaultTabFor)", () => {
+  test("a needs_you card opens on Proof, where the Live view waits for the person", () => {
+    const needsYou = detail({ state: "needs_you", timeline: [timelineEvent] });
+
+    expect(defaultTabFor(needsYou, tabsFor(needsYou))).toBe("proof");
+  });
+
+  test("other cards open on their first tab", () => {
+    const submitted = detail({
+      answers: [answer],
+      state: "submitted",
+      timeline: [timelineEvent],
+    });
+
+    expect(defaultTabFor(submitted, tabsFor(submitted))).toBe("timeline");
   });
 });
 

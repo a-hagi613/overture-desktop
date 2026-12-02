@@ -48,3 +48,21 @@ export function tabsFor(detail: ApplicationDetail): BoardTab[] {
 
   return tabs;
 }
+
+/**
+ * The tab a sheet opens on before the person picks one. A card waiting for the person opens on Proof, where the Live
+ * view is; every other card opens on its first tab.
+ * @param detail The application detail.
+ * @param tabs The tabs the detail has, from `tabsFor`.
+ * @returns The tab to show.
+ */
+export function defaultTabFor(
+  detail: ApplicationDetail,
+  tabs: readonly BoardTab[],
+): BoardTab {
+  if (detail.state === "needs_you" && tabs.includes("proof")) {
+    return "proof";
+  }
+
+  return tabs[0] ?? "timeline";
+}
