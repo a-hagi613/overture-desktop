@@ -33,7 +33,7 @@
 - The sandbox prices are `$9.99/week` and `$29.99/month` (`price_1UfJOY…` and `price_1UfJOZ…`, fetched with `GET /v1/prices`); `.env` points at the same two ids.
 - The local account page offered `Choose Weekly · $9.99` and `Choose Monthly · $29.99` ([trial at 1280](m5-screenshots/account-trial-1280.png), [390](m5-screenshots/account-trial-390.png)).
 - Stripe Checkout showed `Subscribe to Overture Week $9.99 per week` and `Subscribe to Overture Month $29.99 per month` ([checkout 1280](m5-screenshots/checkout-week-1280.png), [390](m5-screenshots/checkout-week-390.png)).
-- The desktop plan step is covered by `tests/e2e/onboarding-real-engine.e2e.ts` (asserts `$9.99`, `$29.99`, and captures 390/1280 light/dark; committed P15 screenshots in `docs/p15-screenshots/plan-*.png`). That spec needs a built engine UI bundle, which this worktree does not have, so it was not re-run here; CI runs it.
+- The desktop plan step is covered by `tests/e2e/onboarding-real-engine.e2e.ts` (asserts `$9.99`, `$29.99`, and captures 390/1280 light/dark; committed P15 screenshots [1280](../p15-screenshots/plan-1280-light.png) and [390](../p15-screenshots/plan-390-light.png)). That spec needs a built engine UI bundle, which this worktree does not have, so it was not re-run here; CI runs it.
 
 ### 2. Fresh account → Checkout → webhook → plan and quota — PASS (after #169)
 
