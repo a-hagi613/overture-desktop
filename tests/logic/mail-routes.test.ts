@@ -172,10 +172,10 @@ const MAILBOX = {
 describe("§15 mailbox route catalogue", () => {
   test("names the four routes the setup screen calls", () => {
     expect(MAIL_ENGINE_ROUTES).toEqual([
-      { method: "GET", path: "/api/v1/mail/account" },
-      { method: "PUT", path: "/api/v1/mail/account" },
-      { method: "DELETE", path: "/api/v1/mail/account" },
-      { method: "POST", path: "/api/v1/mail/test" },
+      { method: "GET", path: "/api/v1/mail-account" },
+      { method: "PUT", path: "/api/v1/mail-account" },
+      { method: "DELETE", path: "/api/v1/mail-account" },
+      { method: "POST", path: "/api/v1/mail-account/test" },
     ]);
   });
 });
@@ -288,7 +288,7 @@ describe("§15 mailbox routes", () => {
   test("requires the bearer token like every other engine route", async () => {
     const { server } = setup();
 
-    expect((await call(server, "/api/v1/mail/account", {}, false)).status).toBe(
+    expect((await call(server, "/api/v1/mail-account", {}, false)).status).toBe(
       401,
     );
   });
@@ -297,7 +297,7 @@ describe("§15 mailbox routes", () => {
     const { engine, server } = setup();
 
     const initial = MailAccountViewSchema.parse(
-      await (await call(server, "/api/v1/mail/account")).json(),
+      await (await call(server, "/api/v1/mail-account")).json(),
     );
 
     expect(initial).toEqual({
@@ -308,7 +308,7 @@ describe("§15 mailbox routes", () => {
 
     const saved = MailAccountViewSchema.parse(
       await (
-        await call(server, "/api/v1/mail/account", {
+        await call(server, "/api/v1/mail-account", {
           body: JSON.stringify(MAILBOX),
           method: "PUT",
         })
@@ -328,7 +328,7 @@ describe("§15 mailbox routes", () => {
 
     const removed = MailAccountViewSchema.parse(
       await (
-        await call(server, "/api/v1/mail/account", { method: "DELETE" })
+        await call(server, "/api/v1/mail-account", { method: "DELETE" })
       ).json(),
     );
 
@@ -338,7 +338,7 @@ describe("§15 mailbox routes", () => {
   test("refuses a plaintext mailbox and a host that is not a host name", async () => {
     const { server } = setup();
 
-    const plaintext = await call(server, "/api/v1/mail/account", {
+    const plaintext = await call(server, "/api/v1/mail-account", {
       body: JSON.stringify({ ...MAILBOX, secure: false }),
       method: "PUT",
     });
@@ -348,7 +348,7 @@ describe("§15 mailbox routes", () => {
       ErrorBodySchema.parse(await plaintext.json()).error.message,
     ).toContain("TLS");
 
-    const badHost = await call(server, "/api/v1/mail/account", {
+    const badHost = await call(server, "/api/v1/mail-account", {
       body: JSON.stringify({ ...MAILBOX, host: `http://${TEST_MAIL_HOST}` }),
       method: "PUT",
     });
@@ -358,7 +358,7 @@ describe("§15 mailbox routes", () => {
       "host",
     );
 
-    const missing = await call(server, "/api/v1/mail/account", {
+    const missing = await call(server, "/api/v1/mail-account", {
       body: JSON.stringify({ host: MAILBOX.host }),
       method: "PUT",
     });
@@ -369,23 +369,23 @@ describe("§15 mailbox routes", () => {
   test("checks the saved mailbox, then rate-limits the fourth check", async () => {
     const { server } = setup();
 
-    await call(server, "/api/v1/mail/account", {
+    await call(server, "/api/v1/mail-account", {
       body: JSON.stringify(MAILBOX),
       method: "PUT",
     });
 
     const first = MailAccountTestResultSchema.parse(
       await (
-        await call(server, "/api/v1/mail/test", { method: "POST" })
+        await call(server, "/api/v1/mail-account/test", { method: "POST" })
       ).json(),
     );
 
     expect(first.ok).toBe(true);
 
-    await call(server, "/api/v1/mail/test", { method: "POST" });
-    await call(server, "/api/v1/mail/test", { method: "POST" });
+    await call(server, "/api/v1/mail-account/test", { method: "POST" });
+    await call(server, "/api/v1/mail-account/test", { method: "POST" });
 
-    const limited = await call(server, "/api/v1/mail/test", {
+    const limited = await call(server, "/api/v1/mail-account/test", {
       method: "POST",
     });
 
@@ -398,16 +398,17 @@ describe("§15 mailbox routes", () => {
   test("answers 503 when a build has not wired the mailbox", async () => {
     const { server } = setup({ withMail: false });
 
-    expect((await call(server, "/api/v1/mail/account")).status).toBe(503);
+    expect((await call(server, "/api/v1/mail-account")).status).toBe(503);
     expect(
-      (await call(server, "/api/v1/mail/test", { method: "POST" })).status,
+      (await call(server, "/api/v1/mail-account/test", { method: "POST" }))
+        .status,
     ).toBe(503);
   });
 
   test("keeps the store's credentials pointing at the typed host", async () => {
     const { engine, server } = setup();
 
-    await call(server, "/api/v1/mail/account", {
+    await call(server, "/api/v1/mail-account", {
       body: JSON.stringify({ ...MAILBOX, host: "127.0.0.1:1943" }),
       method: "PUT",
     });

@@ -79,7 +79,7 @@ describe("mail-api: the desktop mailbox adapter", () => {
 
     expect(view).toEqual(connected);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail/account");
+    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail-account");
     expect(calls[0]?.init.method).toBe("GET");
     expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe(
       "Bearer tok_test",
@@ -100,7 +100,7 @@ describe("mail-api: the desktop mailbox adapter", () => {
     );
 
     expect(view).toEqual(connected);
-    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail/account");
+    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail-account");
     expect(calls[0]?.init.method).toBe("PUT");
     expect(new Headers(calls[0]?.init.headers).get("content-type")).toBe(
       "application/json",
@@ -125,7 +125,7 @@ describe("mail-api: the desktop mailbox adapter", () => {
     const view = await deleteMailAccount(client);
 
     expect(view).toEqual({ configured: false, host: null, user: null });
-    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail/account");
+    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail-account");
     expect(calls[0]?.init.method).toBe("DELETE");
   });
 
@@ -135,7 +135,7 @@ describe("mail-api: the desktop mailbox adapter", () => {
     const answer = await testMailConnection(client);
 
     expect(answer).toEqual(refused);
-    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail/test");
+    expect(calls[0]?.url).toBe("http://engine.test/api/v1/mail-account/test");
     expect(calls[0]?.init.method).toBe("POST");
   });
 
@@ -150,7 +150,7 @@ describe("mail-api: the desktop mailbox adapter", () => {
     }
 
     expect(message).toBe(
-      "GET /api/v1/mail/account answered outside its contract",
+      "GET /api/v1/mail-account answered outside its contract",
     );
   });
 });

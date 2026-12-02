@@ -1,7 +1,7 @@
 // desktop: the desktop-only mailbox adapter (`docs/SPEC.md` §12, §15).
 
 /**
- * The mailbox the engine owns: `GET|PUT|DELETE /api/v1/mail/account` and `POST /api/v1/mail/test`.
+ * The mailbox the engine owns: `GET|PUT|DELETE /api/v1/mail-account` and `POST /api/v1/mail-account/test`.
  *
  * The view carries the connection and never the app password. Every answer is parsed against the shared contract
  * before the screen sees it, so a screen can only show what the engine really reported.
@@ -21,8 +21,8 @@ import type {
 import { engineClient } from "./engine.ts";
 import type { EngineClient } from "./engine-client.ts";
 
-const ACCOUNT_PATH = "/api/v1/mail/account";
-const TEST_PATH = "/api/v1/mail/test";
+const ACCOUNT_PATH = "/api/v1/mail-account";
+const TEST_PATH = "/api/v1/mail-account/test";
 
 /**
  * @param client The engine client; tests inject one, the app uses the shared loopback client.

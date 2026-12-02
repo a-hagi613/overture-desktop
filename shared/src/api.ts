@@ -999,7 +999,7 @@ export const MailAccountViewSchema = z.object({
 export type MailAccountView = z.infer<typeof MailAccountViewSchema>;
 
 /**
- * `PUT /api/v1/mail/account`: the mailbox a person connects. `host` may carry `:port` (default 993). `secure`
+ * `PUT /api/v1/mail-account`: the mailbox a person connects. `host` may carry `:port` (default 993). `secure`
  * may only be `true`: IMAP over TLS is the only connection the engine opens, and a plaintext mailbox is refused.
  */
 export const MailAccountUpdateSchema = z.object({
@@ -1011,7 +1011,7 @@ export const MailAccountUpdateSchema = z.object({
 
 export type MailAccountUpdate = z.infer<typeof MailAccountUpdateSchema>;
 
-/** `POST /api/v1/mail/test`: one actionable sentence, or that the mailbox answered. */
+/** `POST /api/v1/mail-account/test`: one actionable sentence, or that the mailbox answered. */
 export const MailAccountTestResultSchema = z.object({
   ok: z.boolean(),
   reason: z.string().min(1).max(300),
@@ -1024,10 +1024,10 @@ export type MailAccountTestResult = z.infer<typeof MailAccountTestResultSchema>;
  * them yet; the wave-end documentation PR adds them (see the P13 pull requests).
  */
 export const MAIL_ENGINE_ROUTES = [
-  { method: "GET", path: "/api/v1/mail/account" },
-  { method: "PUT", path: "/api/v1/mail/account" },
-  { method: "DELETE", path: "/api/v1/mail/account" },
-  { method: "POST", path: "/api/v1/mail/test" },
+  { method: "GET", path: "/api/v1/mail-account" },
+  { method: "PUT", path: "/api/v1/mail-account" },
+  { method: "DELETE", path: "/api/v1/mail-account" },
+  { method: "POST", path: "/api/v1/mail-account/test" },
 ] as const;
 
 /**

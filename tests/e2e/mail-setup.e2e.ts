@@ -449,7 +449,7 @@ test.describe("verification mail on the desktop mailbox screen", () => {
 
     const stored = MailAccountViewSchema.parse(
       await (
-        await fetch(`${engine.url}/api/v1/mail/account`, {
+        await fetch(`${engine.url}/api/v1/mail-account`, {
           headers: { authorization: `Bearer ${engine.token}` },
         })
       ).json(),
@@ -534,7 +534,7 @@ test.describe("verification mail on the desktop mailbox screen", () => {
 
     const cleared = MailAccountViewSchema.parse(
       await (
-        await fetch(`${engine.url}/api/v1/mail/account`, {
+        await fetch(`${engine.url}/api/v1/mail-account`, {
           headers: { authorization: `Bearer ${engine.token}` },
         })
       ).json(),

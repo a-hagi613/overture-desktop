@@ -76,7 +76,7 @@ export function mailFormValid(value: MailFormValue): boolean {
  * Builds the engine request from the form: the host and address lose surrounding spaces, the app password is
  * sent exactly as typed because it is a secret, not a label.
  * @param value The current form value.
- * @returns The update the engine's `PUT /api/v1/mail/account` accepts.
+ * @returns The update the engine's `PUT /api/v1/mail-account` accepts.
  */
 export function mailUpdateFrom(value: MailFormValue): MailAccountUpdate {
   return {
