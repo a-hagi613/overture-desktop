@@ -162,6 +162,7 @@ export async function completePairing(
     status.data.phonePublicKey,
     pending.relayId,
     pending.secret,
+    { extractable: true },
   );
 
   return { kind: "paired", pairing: { relayId: pending.relayId, key } };

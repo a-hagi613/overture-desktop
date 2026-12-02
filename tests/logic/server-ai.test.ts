@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  batchModelsPriced,
   budgetDecision,
   budgetLeftMicros,
   CHARS_PER_TOKEN,
@@ -14,6 +15,22 @@ import { resultsUrlAllowed } from "@overture/server/routes/ai";
 import { readCappedText } from "@overture/server/http";
 
 const SENTINEL = "PROMPT_SENTINEL_DO_NOT_STORE";
+
+/**
+ * One batch member naming a model, for the pricing check.
+ * @param model The model the batch asks Anthropic for.
+ * @returns A minimal, well-formed batch request.
+ */
+function batchRequest(model: string) {
+  return {
+    custom_id: "c1",
+    params: {
+      messages: [{ role: "user", content: "hi" }],
+      max_tokens: 10,
+      model,
+    },
+  };
+}
 
 describe("§11.3 AI cost and budget", () => {
   test("haiku 5.5 is priced as its own row, not the generic haiku one", () => {
@@ -59,6 +76,26 @@ describe("§11.3 AI cost and budget", () => {
 
     expect(estimate).toBe(18);
     expect(estimateBatchCostMicros({ nope: true })).toBe(0);
+  });
+
+  test("a batch may only name models the rate card prices", () => {
+    expect(
+      batchModelsPriced({ requests: [batchRequest("claude-haiku-5-5")] }),
+    ).toBe(true);
+    expect(
+      batchModelsPriced({ requests: [batchRequest("claude-quantum-9")] }),
+    ).toBe(false);
+    expect(
+      batchModelsPriced({
+        requests: [
+          batchRequest("claude-haiku-5-5"),
+          batchRequest("claude-quantum-9"),
+        ],
+      }),
+    ).toBe(false);
+    expect(batchModelsPriced({ requests: [] })).toBe(false);
+    expect(batchModelsPriced({ requests: "not-an-array" })).toBe(false);
+    expect(batchModelsPriced({ nope: true })).toBe(false);
   });
 
   test("the month budget refuses a call that would cross the allowance", () => {

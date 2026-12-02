@@ -96,7 +96,10 @@ export const applications = sqliteTable(
     needsYouReason: text("needs_you_reason"),
     attempt: integer("attempt").notNull().default(0),
   },
-  (table) => [uniqueIndex("applications_job_unique").on(table.jobId)],
+  (table) => [
+    uniqueIndex("applications_job_unique").on(table.jobId),
+    index("applications_state_index").on(table.state, table.stateChangedAt),
+  ],
 );
 
 export const events = sqliteTable(

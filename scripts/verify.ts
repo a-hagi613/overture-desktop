@@ -14,7 +14,9 @@ const checks: readonly Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "format", command: ["bun", "run", "fmt:check"] },
   { name: "typecheck", command: ["bun", "run", "check"] },
-  { name: "unit", command: ["bun", "test"] },
+  // The unit check mirrors CI: the fast suite in one process and each Camoufox fixture in its own process, so a
+  // local run cannot fail on browser suites closing each other while CI stays green.
+  { name: "unit", command: ["bun", "run", "scripts/test-unit.ts"] },
   { name: "e2e", command: ["bun", "run", "e2e"] },
   {
     name: "private-files",
@@ -28,6 +30,10 @@ const checks: readonly Check[] = [
   {
     name: "copy-dist",
     command: ["bun", "run", "scripts/check-copy-dist.ts"],
+  },
+  {
+    name: "bundle",
+    command: ["bun", "run", "scripts/check-bundle-size.ts"],
   },
 ];
 
@@ -64,7 +70,22 @@ async function runCheck(check: Check): Promise<CheckResult> {
 }
 
 const started = performance.now();
-const results = await Promise.all(checks.map(async (check) => runCheck(check)));
+
+// The bundle guard builds `web/dist`; the copy guard scans it, so that build runs first and alone.
+const bundle = checks.find((check) => check.name === "bundle");
+const rest = checks.filter((check) => check.name !== "bundle");
+
+const bundleResult = bundle === undefined ? null : await runCheck(bundle);
+
+const restResults = await Promise.all(
+  rest.map(async (check) => runCheck(check)),
+);
+
+const results = [
+  ...(bundleResult === null ? [] : [bundleResult]),
+  ...restResults,
+];
+
 const total = (performance.now() - started) / 1000;
 
 process.stdout.write(

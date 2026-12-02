@@ -2,35 +2,94 @@ import { createBrowserRouter } from "react-router";
 import type { RouteObject } from "react-router";
 
 import { AppFrame } from "./components/layout/app-frame.tsx";
+import { LoadingNote } from "./components/onboarding/loading-note.tsx";
+import { copy } from "./lib/copy.ts";
 import { HomeRedirect } from "./routes/home-redirect.tsx";
-import { OnboardingStepRoute } from "./routes/onboarding-step.tsx";
-import { ApplicationDetailRoute } from "./routes/application-detail.tsx";
-import { BoardRoute } from "./routes/board.tsx";
-import { HealthRoute } from "./routes/health.tsx";
-import { NeedsYouRoute } from "./routes/needs-you.tsx";
-import { ReadyRoute } from "./routes/ready.tsx";
-import { ReviewRoute } from "./routes/review.tsx";
-import { SettingsRoute } from "./routes/settings.tsx";
+
+/**
+ * Route-level code splitting: the frame and the redirect load with the first paint, and each screen is a chunk
+ * fetched when the person opens it. The review and board screens carry the most (cards, forms, the live socket),
+ * so a cold start no longer downloads them before showing onboarding.
+ */
 
 /** Routes P7 (review and board) owns: the review queue, the board, the detail, Needs you and Health. */
 export const reviewAndBoardRoutes: RouteObject[] = [
-  { path: "ready", element: <ReadyRoute /> },
-  { path: "review", element: <ReviewRoute /> },
-  { path: "board", element: <BoardRoute /> },
-  { path: "applications/:id", element: <ApplicationDetailRoute /> },
-  { path: "needs-you", element: <NeedsYouRoute /> },
-  { path: "health", element: <HealthRoute /> },
+  {
+    path: "ready",
+    lazy: async () => {
+      const { ReadyRoute } = await import("./routes/ready.tsx");
+
+      return { Component: ReadyRoute };
+    },
+  },
+  {
+    path: "review",
+    lazy: async () => {
+      const { ReviewRoute } = await import("./routes/review.tsx");
+
+      return { Component: ReviewRoute };
+    },
+  },
+  {
+    path: "board",
+    lazy: async () => {
+      const { BoardRoute } = await import("./routes/board.tsx");
+
+      return { Component: BoardRoute };
+    },
+  },
+  {
+    path: "applications/:id",
+    lazy: async () => {
+      const { ApplicationDetailRoute } =
+        await import("./routes/application-detail.tsx");
+
+      return { Component: ApplicationDetailRoute };
+    },
+  },
+  {
+    path: "needs-you",
+    lazy: async () => {
+      const { NeedsYouRoute } = await import("./routes/needs-you.tsx");
+
+      return { Component: NeedsYouRoute };
+    },
+  },
+  {
+    path: "health",
+    lazy: async () => {
+      const { HealthRoute } = await import("./routes/health.tsx");
+
+      return { Component: HealthRoute };
+    },
+  },
 ];
 
 /** The whole desktop route table. Onboarding and Settings belong to P6; everything else is `reviewAndBoardRoutes`. */
 export const appRoutes: RouteObject[] = [
   {
     element: <AppFrame />,
+    HydrateFallback: () => <LoadingNote label={copy.home.checking} />,
     children: [
       { index: true, element: <HomeRedirect /> },
       { path: "onboarding", element: <HomeRedirect /> },
-      { path: "onboarding/:step", element: <OnboardingStepRoute /> },
-      { path: "settings", element: <SettingsRoute /> },
+      {
+        path: "onboarding/:step",
+        lazy: async () => {
+          const { OnboardingStepRoute } =
+            await import("./routes/onboarding-step.tsx");
+
+          return { Component: OnboardingStepRoute };
+        },
+      },
+      {
+        path: "settings",
+        lazy: async () => {
+          const { SettingsRoute } = await import("./routes/settings.tsx");
+
+          return { Component: SettingsRoute };
+        },
+      },
       ...reviewAndBoardRoutes,
     ],
   },

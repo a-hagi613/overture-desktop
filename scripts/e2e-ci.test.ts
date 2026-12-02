@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import {
   assignShards,
+  buildCoverage,
   buildReach,
   computePlan,
   hasFullRunLabel,
@@ -412,6 +413,52 @@ describe("the real repository layout", () => {
     expect(new Set(classified).size).toBe(specs.length);
     expect(ui.every((file) => file.endsWith(".e2e.ts"))).toBe(true);
     expect(browser.every((file) => !ui.includes(file))).toBe(true);
+  });
+
+  test("a full run selects every Playwright spec exactly once", () => {
+    const specs = [
+      ...new Glob("tests/e2e/**/*.e2e.ts").scanSync({ cwd: process.cwd() }),
+    ].toSorted((left, right) => left.localeCompare(right));
+
+    const full = computePlan({
+      changed: [],
+      isMain: true,
+      known: buildCoverage(),
+      reaches: buildReach(),
+    });
+
+    const selected = [
+      ...full.suites.e2e.selected,
+      ...full.suites.browser.selected,
+    ]
+      .filter((file) => file.endsWith(".e2e.ts"))
+      .toSorted((left, right) => left.localeCompare(right));
+
+    const sharded = [...full.suites.e2e.shards, ...full.suites.browser.shards]
+      .flatMap((shard) => shard.files)
+      .filter((file) => file.endsWith(".e2e.ts"))
+      .toSorted((left, right) => left.localeCompare(right));
+
+    expect(selected).toStrictEqual(specs);
+    expect(sharded).toStrictEqual(specs);
+    expect(new Set(sharded).size).toBe(specs.length);
+  });
+
+  test("a web change selects every UI spec, not only the ones a snapshot named", () => {
+    const uiSpecs = buildReach()
+      .filter((reach) => reach.runner === "playwright" && !reach.browser)
+      .map((reach) => reach.file)
+      .toSorted((left, right) => left.localeCompare(right));
+
+    const result = computePlan({
+      changed: ["web/src/routes/review.tsx"],
+      isMain: false,
+      known: buildCoverage(),
+      reaches: buildReach(),
+    });
+
+    expect(uiSpecs).toContain("tests/e2e/review-board.e2e.ts");
+    expect(result.suites.e2e.selected).toStrictEqual(uiSpecs);
   });
 
   test("resolves workspace imports so a browser spec reaches the real driver", () => {

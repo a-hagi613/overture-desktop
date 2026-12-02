@@ -6,8 +6,10 @@
 
 import { createRequire } from "node:module";
 
+import { exportRelayKey, importRelayKey } from "@overture/shared/phone-crypto";
 import { z } from "zod";
 
+import type { RelayPairingStore } from "./pairing-store.ts";
 import type { LocalAnswer, RelayPairing, RelaySocket } from "./relay-client.ts";
 
 /**
@@ -141,4 +143,50 @@ export function pairingHolder(): PairingHolder {
       held = pairing;
     },
   };
+}
+
+/**
+ * Writes a completed pairing to the sealed store and makes it the one the relay uses. The key is exported as raw bytes
+ * only for the store; it is never logged.
+ * @param store The sealed pairing store.
+ * @param holder The holder the relay reads.
+ * @param pairing The completed pairing.
+ */
+export async function persistRelayPairing(
+  store: RelayPairingStore,
+  holder: PairingHolder,
+  pairing: RelayPairing,
+): Promise<void> {
+  store.save({
+    relayId: pairing.relayId,
+    keyRaw: await exportRelayKey(pairing.key),
+  });
+  holder.set(pairing);
+}
+
+/**
+ * Restores the stored pairing at startup. A record that no longer imports is cleared, so the relay stays unpaired
+ * rather than running on a key it cannot use.
+ * @param store The sealed pairing store.
+ * @param holder The holder the relay reads.
+ */
+export async function restoreRelayPairing(
+  store: RelayPairingStore,
+  holder: PairingHolder,
+): Promise<void> {
+  const stored = store.load();
+
+  if (stored === null) {
+    return;
+  }
+
+  try {
+    holder.set({
+      relayId: stored.relayId,
+      key: await importRelayKey(stored.keyRaw),
+    });
+  } catch {
+    store.clear();
+    holder.set(null);
+  }
 }
