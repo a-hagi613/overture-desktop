@@ -1,6 +1,5 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 
 import { copy } from "../../lib/copy.ts";
 import { useMediaQuery } from "../../lib/media-query.ts";
@@ -10,9 +9,23 @@ import { cn } from "../ui/cn.ts";
 import { BoardRail } from "./board-rail.tsx";
 import { MobileTopHeader } from "./mobile-top-header.tsx";
 import { SidebarContent } from "./sidebar-content.tsx";
-import { SidebarDrawer } from "./sidebar-drawer.tsx";
 import { TabBar } from "./tab-bar.tsx";
-import { WorkspaceSearchDialog } from "./workspace-search-dialog.tsx";
+
+/*
+ * The search dialog and the mobile sheet are loaded the first time they open, so the first paint carries neither
+ * `cmdk` nor the sheet's Radix dialog (the first-paint budget in `scripts/check-bundle-size.ts`).
+ */
+const WorkspaceSearchDialog = lazy(async () => {
+  const module = await import("./workspace-search-dialog.tsx");
+
+  return { default: module.WorkspaceSearchDialog };
+});
+
+const SidebarDrawer = lazy(async () => {
+  const module = await import("./sidebar-drawer.tsx");
+
+  return { default: module.SidebarDrawer };
+});
 
 /**
  * The app shell, ported from Overture's root layout: the sidebar (or its collapsed rail) beside the screen, and on
@@ -30,6 +43,39 @@ export function RootLayout() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMounted, setSearchMounted] = useState(false);
+  const [sheetMounted, setSheetMounted] = useState(false);
+
+  const openSearch = useCallback((open: boolean) => {
+    if (open) {
+      setSearchMounted(true);
+    }
+
+    setSearchOpen(open);
+  }, []);
+
+  const openSheet = useCallback((open: boolean) => {
+    if (open) {
+      setSheetMounted(true);
+    }
+
+    setSheetOpen(open);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openSearch(!searchOpen);
+      }
+    };
+
+    globalThis.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      globalThis.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openSearch, searchOpen]);
 
   const toggleRail = useCallback(() => {
     setRailCollapsed((current) => {
@@ -50,7 +96,7 @@ export function RootLayout() {
       return;
     }
 
-    setSheetOpen(true);
+    openSheet(true);
   };
 
   const handleCollapse = () => {
@@ -60,11 +106,11 @@ export function RootLayout() {
       return;
     }
 
-    setSheetOpen(false);
+    openSheet(false);
   };
 
   return (
-    <TooltipProvider delayDuration={250}>
+    <>
       <a
         className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-foreground focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-ink"
         href="#main-content"
@@ -74,8 +120,8 @@ export function RootLayout() {
       <div className="relative overflow-x-clip bg-background text-foreground">
         <div className="relative z-10 flex min-h-screen flex-col md:flex-row">
           <MobileTopHeader
-            onOpenNavigation={() => setSheetOpen(true)}
-            onOpenSearch={() => setSearchOpen(true)}
+            onOpenNavigation={() => openSheet(true)}
+            onOpenSearch={() => openSearch(true)}
           />
           {wide ? (
             <aside
@@ -85,7 +131,7 @@ export function RootLayout() {
               <SidebarContent
                 counts={counts}
                 onCollapse={handleCollapse}
-                onOpenSearch={() => setSearchOpen(true)}
+                onOpenSearch={() => openSearch(true)}
               />
             </aside>
           ) : (
@@ -115,14 +161,25 @@ export function RootLayout() {
           </main>
           <TabBar counts={counts} />
         </div>
-        <SidebarDrawer
-          counts={counts}
-          onOpenChange={setSheetOpen}
-          onOpenSearch={() => setSearchOpen(true)}
-          open={sheetOpen && !desktop}
-        />
-        <WorkspaceSearchDialog onOpenChange={setSearchOpen} open={searchOpen} />
+        {sheetMounted ? (
+          <Suspense fallback={null}>
+            <SidebarDrawer
+              counts={counts}
+              onOpenChange={openSheet}
+              onOpenSearch={() => openSearch(true)}
+              open={sheetOpen && !desktop}
+            />
+          </Suspense>
+        ) : null}
+        {searchMounted ? (
+          <Suspense fallback={null}>
+            <WorkspaceSearchDialog
+              onOpenChange={openSearch}
+              open={searchOpen}
+            />
+          </Suspense>
+        ) : null}
       </div>
-    </TooltipProvider>
+    </>
   );
 }

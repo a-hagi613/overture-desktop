@@ -1,5 +1,5 @@
 import { Command } from "cmdk";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { copy } from "../../lib/copy.ts";
@@ -18,8 +18,8 @@ const GROUP_HEADING_CLASS =
   "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-eyebrow [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:text-muted-foreground";
 
 /**
- * The search dialog: Ctrl+K or Cmd+K opens it from anywhere in the app. With nothing typed it jumps to a page; with
- * text it finds the pages and the cards whose company or title matches.
+ * The search dialog. It is loaded the first time it opens (the layout owns the Ctrl+K or Cmd+K shortcut). With nothing
+ * typed it jumps to a page; with text it finds the pages and the cards whose company or title matches.
  * @param props The open state and its setter.
  * @param props.onOpenChange Called when the dialog opens or closes.
  * @param props.open Whether the dialog is open.
@@ -35,21 +35,6 @@ export function WorkspaceSearchDialog({
   const navigate = useNavigate();
   const applications = useAllApplications();
   const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        onOpenChange(!open);
-      }
-    };
-
-    globalThis.addEventListener("keydown", onKeyDown);
-
-    return () => {
-      globalThis.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onOpenChange, open]);
 
   const go = (to: string) => {
     onOpenChange(false);
