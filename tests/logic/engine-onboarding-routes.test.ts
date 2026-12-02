@@ -279,9 +279,18 @@ describe("the fourteen onboarding routes", () => {
 
     const saved = FactsResponseSchema.parse(await savedResponse.json());
 
-    expect(saved).toEqual({
-      facts: { email: "ada@example.test", legal_name: "Ada Lovelace" },
+    expect(saved.facts).toEqual({
+      email: "ada@example.test",
+      legal_name: "Ada Lovelace",
     });
+    expect(
+      [...(saved.entries ?? [])].toSorted((left, right) =>
+        left.key.localeCompare(right.key),
+      ),
+    ).toEqual([
+      { key: "email", source: "user" },
+      { key: "legal_name", source: "user" },
+    ]);
 
     const progress = OnboardingProgressSchema.parse(
       await (await call(server, "/api/v1/onboarding")).json(),
@@ -328,6 +337,16 @@ describe("the fourteen onboarding routes", () => {
     expect(
       engine.database.db.select().from(facts).all().length,
     ).toBeGreaterThan(0);
+
+    const factsResponse = FactsResponseSchema.parse(
+      await (await call(server, "/api/v1/facts")).json(),
+    );
+
+    const legalName = factsResponse.entries?.find(
+      (entry) => entry.key === "legal_name",
+    );
+
+    expect(legalName?.source).toBe("resume");
 
     const progress = OnboardingProgressSchema.parse(
       await (await call(server, "/api/v1/onboarding")).json(),

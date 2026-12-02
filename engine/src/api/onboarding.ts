@@ -14,12 +14,13 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type {
+  FactEntry,
   FactsMap,
   FactsUpdateRequest,
   ResumeReview,
   SearchProfile,
 } from "@overture/shared/api";
-import { FactsMapSchema } from "@overture/shared/api";
+import { FactSourceSchema, FactsMapSchema } from "@overture/shared/api";
 import {
   facts,
   settings as settingsTable,
@@ -221,6 +222,29 @@ export function readFacts(
   }
 
   return FactsMapSchema.parse(values);
+}
+
+/**
+ * Reads where each confirmed, unscoped fact came from, for the profile screen's source chips.
+ * @param dependencies The database.
+ * @returns One entry per fact key the table holds.
+ */
+export function readFactEntries(
+  dependencies: Pick<OnboardingDependencies, "database">,
+): FactEntry[] {
+  return dependencies.database.db
+    .select()
+    .from(facts)
+    .all()
+    .flatMap((row) => {
+      if (!isFactKey(row.key)) {
+        return [];
+      }
+
+      const source = FactSourceSchema.safeParse(row.source);
+
+      return [{ key: row.key, source: source.success ? source.data : "user" }];
+    });
 }
 
 /**

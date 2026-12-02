@@ -3,6 +3,7 @@ import { isSignedOut, useMe } from "../../lib/desktop-sign-in.ts";
 import { LoadingNote } from "../onboarding/loading-note.tsx";
 import { AccountSection } from "./account-section.tsx";
 import { DiagnosticsSection } from "./diagnostics-section.tsx";
+import { FactsSection } from "./facts-section.tsx";
 import { MailSection } from "./mail-section.tsx";
 import { PhoneSection } from "./phone-section.tsx";
 import { PreferencesSection } from "./preferences-section.tsx";
@@ -21,6 +22,7 @@ export function SettingsSections() {
   return (
     <>
       <PreferencesSection />
+      <FactsSection />
       {me.isPending ? <LoadingNote label={copy.loading.plan} /> : null}
       {me.isError && !isSignedOut(me.error) ? (
         <p className="text-sm text-need" role="alert">

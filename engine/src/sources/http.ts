@@ -34,7 +34,7 @@ export type WalkFailure =
 
 export type RedirectWalk =
   | { ok: true; finalUrl: string; status: number; hops: readonly HttpHop[] }
-  | ({ ok: false } & WalkFailure);
+  | ({ ok: false; hops: readonly HttpHop[] } & WalkFailure);
 
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/u;
 
@@ -165,7 +165,7 @@ export async function walkHeadRedirects(
     const problem = urlProblem(current, previousWasHttps);
 
     if (problem !== null) {
-      return { ok: false, reason: problem, url: current };
+      return { hops, ok: false, reason: problem, url: current };
     }
 
     let response: Response;
@@ -178,7 +178,7 @@ export async function walkHeadRedirects(
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
-      return { ok: false, reason: "network", url: current };
+      return { hops, ok: false, reason: "network", url: current };
     }
 
     const location = response.headers.get("location");
@@ -198,11 +198,16 @@ export async function walkHeadRedirects(
     }
 
     if (location === null || location.trim() === "") {
-      return { ok: false, reason: "missing_location", url: current };
+      return {
+        hops: seen,
+        ok: false,
+        reason: "missing_location",
+        url: current,
+      };
     }
 
     if (hop >= maxRedirects) {
-      return { ok: false, reason: "too_many_hops", url: current };
+      return { hops: seen, ok: false, reason: "too_many_hops", url: current };
     }
 
     let target: string;
@@ -210,7 +215,12 @@ export async function walkHeadRedirects(
     try {
       target = new URL(location, current).toString();
     } catch {
-      return { ok: false, reason: "no_location_target", url: current };
+      return {
+        hops: seen,
+        ok: false,
+        reason: "no_location_target",
+        url: current,
+      };
     }
 
     return walk(target, hop + 1, new URL(current).protocol === "https:", seen);
