@@ -15,7 +15,7 @@ import {
   generatePhoneKeyPair,
 } from "@overture/shared/phone-crypto";
 import type {
-  PhoneApplicationDetail,
+  ApplicationDetail,
   ApplicationSummary,
 } from "@overture/shared/api";
 
@@ -67,11 +67,35 @@ const NEEDS_YOU: ApplicationSummary = {
   needsYouReason: "missing_answer",
 };
 
-const DETAIL: PhoneApplicationDetail = {
+const DETAIL: ApplicationDetail = {
   ...READY,
   applyUrl: "https://boards.example.test/job/ready-1",
-  answers: [],
-  documents: [],
+  approvedHash: "hash_e2e_must_not_reach_the_phone",
+  answers: [
+    {
+      fieldId: "field_email",
+      flagged: false,
+      label: "Email",
+      required: true,
+      source: "fact",
+      value: "fake.person@example.test",
+    },
+    {
+      fieldId: "field_why",
+      flagged: false,
+      label: "Why us",
+      required: false,
+      source: "writing",
+      value: "Because the fake company builds fake support tools.",
+    },
+  ],
+  documents: [
+    {
+      body: "Dear Example Co, I am a fake support engineer.",
+      kind: "cover_letter",
+    },
+  ],
+  flags: [],
   timeline: [
     {
       id: "ev_1",
@@ -315,6 +339,17 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
     await expect(
       page.getByText("Read only. Review and approval happen on your computer."),
     ).toBeVisible();
+    // The relay redacts the detail before it reaches the phone: the labels stay, the values never arrive.
+    await expect(page.getByText("fake.person@example.test")).toHaveCount(0);
+    await expect(
+      page.getByText("Because the fake company builds fake support tools."),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Dear Example Co, I am a fake support engineer."),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("hash_e2e_must_not_reach_the_phone"),
+    ).toHaveCount(0);
 
     await page.goto(`${PHONE}needs-you`);
     await expect(page.getByText("Operations Analyst")).toBeVisible();

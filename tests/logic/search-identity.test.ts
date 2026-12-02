@@ -276,6 +276,36 @@ describe("reading a posting identity from the employer URL (§7.2)", () => {
     ).toEqual({ ats: "greenhouse", postingId: "5312712007", tenant: "acme" });
   });
 
+  test("reads an employer-hosted greenhouse page that dropped its posting id", () => {
+    expect(
+      identifyPostingUrl(
+        "https://www.okta.com/company/careers/rd/staff-software-engineer-8402072/",
+        {
+          atsJobId: "8402072",
+          boardToken: "okta",
+          family: "greenhouse",
+        },
+      ),
+    ).toEqual({
+      ats: "greenhouse",
+      postingId: "8402072",
+      tenant: "okta",
+    });
+  });
+
+  test("does not reuse FreeHire's posting id for a greenhouse board error page", () => {
+    expect(
+      identifyPostingUrl(
+        "https://job-boards.greenhouse.io/altentechnologyusa?error=true",
+        {
+          atsJobId: "5311946007",
+          boardToken: "altentechnologyusa",
+          family: "greenhouse",
+        },
+      ),
+    ).toBeNull();
+  });
+
   test("reads a custom SuccessFactors board from the FreeHire hint", () => {
     expect(
       identifyPostingUrl(
@@ -510,6 +540,69 @@ describe("resolving one posting", () => {
       expect(outcome.familyMismatch).toBe(false);
       expect(outcome.hops).toHaveLength(3);
     }
+  });
+
+  test("keeps an employer-hosted greenhouse job whose page drops gh_jid", async () => {
+    const scripted = fetchScript([
+      () =>
+        redirect(
+          "https://job-boards.greenhouse.io/okta/jobs/8402072?utm_source=freehire.me",
+        ),
+      () =>
+        redirect(
+          "https://www.okta.com/company/careers/rd/staff-software-engineer-8402072/?utm_source=freehire.me",
+        ),
+      () => page(200),
+    ]);
+
+    const outcome = await resolveJobIdentity(
+      record(
+        "greenhouse",
+        "okta:8402072",
+        "https://freehire.me/api/v1/go/a-posting?src=web",
+      ),
+      { ...options, fetchImpl: scripted.fetchImpl },
+    );
+
+    expect(outcome.kind).toBe("identified");
+
+    if (outcome.kind === "identified") {
+      expect(outcome.identity).toEqual({
+        ats: "greenhouse",
+        postingId: "8402072",
+        tenant: "okta",
+      });
+      expect(outcome.applyUrl).toBe(
+        "https://www.okta.com/company/careers/rd/staff-software-engineer-8402072/",
+      );
+      expect(outcome.companyDomain).toBe("okta.com");
+      expect(outcome.hops).toHaveLength(3);
+    }
+  });
+
+  test("drops a greenhouse board error page instead of reviving it", async () => {
+    const scripted = fetchScript([
+      () =>
+        redirect(
+          "https://job-boards.greenhouse.io/altentechnologyusa/jobs/5311946007?utm_source=freehire.me",
+        ),
+      () => redirect("/altentechnologyusa?error=true"),
+      () => page(200),
+    ]);
+
+    const outcome = await resolveJobIdentity(
+      record(
+        "greenhouse",
+        "altentechnologyusa:5311946007",
+        "https://freehire.me/api/v1/go/a-posting?src=web",
+      ),
+      { ...options, fetchImpl: scripted.fetchImpl },
+    );
+
+    expect(outcome.kind).toBe("identity_failed");
+    expect(outcome.kind === "identity_failed" ? outcome.reason : null).toBe(
+      "unparseable_url",
+    );
   });
 
   test("drops an unsupported ATS with the family name", async () => {
