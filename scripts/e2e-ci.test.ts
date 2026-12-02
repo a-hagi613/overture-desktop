@@ -390,6 +390,7 @@ describe("the real repository layout", () => {
     // Importing the browser driver is not the same as launching it; that test runs in the gate.
     expect(browser).not.toContain("tests/logic/browser-driver.test.ts");
     expect(ui).toStrictEqual([
+      "tests/e2e/m1-review-approve.e2e.ts",
       "tests/e2e/mail-setup.e2e.ts",
       "tests/e2e/onboarding-real-engine.e2e.ts",
       "tests/e2e/onboarding-settings.e2e.ts",
