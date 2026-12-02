@@ -8,6 +8,7 @@ import {
   AiUnavailableError,
   askJson,
   createAiClient,
+  extractJsonArray,
   extractJsonObject,
 } from "@overture/engine/ai/client";
 import {
@@ -413,6 +414,10 @@ describe("§8 structured replies: JSON only, never a guess", () => {
     expect(value).toEqual({ kind: "fact" });
     expect(extractJsonObject('prefix {"a":1} suffix')).toBe('{"a":1}');
     expect(extractJsonObject("no json here")).toBeNull();
+    expect(extractJsonArray('prefix [{"a":1},{"b":2}] suffix')).toBe(
+      '[{"a":1},{"b":2}]',
+    );
+    expect(extractJsonArray("no json here")).toBeNull();
   });
 
   test("retries once when the reply fails the schema", async () => {
