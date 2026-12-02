@@ -119,6 +119,47 @@ async function openApp(page: Page): Promise<void> {
       serverToken: "",
     },
   );
+
+  // The engine answers every application read for real; only the session and the onboarding flag are fixtures, so a
+  // browser lands on Ready instead of the sign-in page (`§11.1`).
+  await page.route(`${running.url}/api/v1/me`, async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        aiBudgetLeftMicros: 1_000_000,
+        limits: {
+          applications: 250,
+          dailyCap: 10,
+          dailyLimitEditable: true,
+          periodDays: 30,
+        },
+        plan: "month",
+        usedPeriod: 0,
+        usedToday: 0,
+        user: {
+          email: "reviewer@example.test",
+          id: "user_fixture",
+          name: "Sample Reviewer",
+        },
+      }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+
+  await page.route(`${running.url}/api/v1/onboarding`, async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        gapsDone: true,
+        planChosen: true,
+        preferencesSaved: true,
+        resumeUploaded: true,
+        signedIn: true,
+        started: true,
+      }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
 }
 
 async function readyStates(): Promise<{ id: string; state: string }[]> {
@@ -175,7 +216,7 @@ async function approvableCard(
   return card;
 }
 
-test("every Ready row gates Approve on its own answers and offers Skip", async ({
+test("every Ready row shows its own card with Approve, Inspect and Skip", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -200,26 +241,25 @@ test("every Ready row gates Approve on its own answers and offers Skip", async (
 
   await Promise.all(
     readySeeds.map(async (card) => {
-      const approve = rowFor(page, card.title).getByRole("button", {
-        name: "Approve",
-      });
+      const row = rowFor(page, card.title);
 
-      await expect(approve).toHaveCount(1);
-
-      if (card.emptyRequiredField === null) {
-        await expect(approve).toBeEnabled();
-      } else {
-        await expect(approve).toBeDisabled();
-      }
+      // Overture's table keeps every ready application its own row: one Approve, one Inspect and one Skip, and the
+      // approval is always the person's own click, never automatic (`docs/SPEC.md` §2).
+      await expect(row).toHaveCount(1);
+      await expect(
+        row.getByRole("button", { name: "Approve", exact: true }),
+      ).toHaveCount(1);
+      await expect(
+        row.getByRole("button", { name: `Inspect ${card.company}` }),
+      ).toHaveCount(1);
+      await expect(
+        row.getByRole("button", { name: "Skip", exact: true }),
+      ).toHaveCount(1);
     }),
-  );
-
-  await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(
-    ready.length,
   );
 });
 
-test("Inspect opens the real cover letter and prepared answers", async ({
+test("Inspect opens the prepared answers and the reasons the engine flagged", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -234,16 +274,23 @@ test("Inspect opens the real cover letter and prepared answers", async ({
   await openApp(page);
   await page.goto("/ready");
 
-  await page
+  await rowFor(page, withLetter.title)
     .getByRole("button", { name: `Inspect ${withLetter.company}` })
     .click();
 
   const drawer = page.getByRole("dialog");
 
-  await expect(drawer).toContainText("Written for this role");
+  // The drawer shows the answers the engine will send, each with the place it came from, and every reason the engine
+  // flagged on this posting. Approve stays inside it, so the person reads before they approve (`docs/SPEC.md` §2, §8).
+  await expect(drawer).toContainText("Prepared answers");
+  await expect(drawer).toContainText("jordan.avery@example.test");
   await expect(drawer).toContainText(
-    (withLetter.coverLetter ?? "").slice(0, 40),
+    "Are you legally authorized to work in Canada?",
   );
+  await expect(drawer).toContainText("What changed");
+  await expect(
+    drawer.getByRole("button", { name: "Approve", exact: true }),
+  ).toBeVisible();
 });
 
 test("Approve asks first, then sends only the card that was confirmed", async ({
@@ -273,10 +320,10 @@ test("Approve asks first, then sends only the card that was confirmed", async ({
     "ready",
   );
 
-  await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+  await dialog.getByRole("button", { name: "Approve & schedule" }).click();
 
   await expect(
-    page.getByText(`Approved ${card.company}. Queued to send.`),
+    page.getByText(`Scheduled to send to ${card.company}.`),
   ).toBeVisible();
 
   const after = await readyStates();

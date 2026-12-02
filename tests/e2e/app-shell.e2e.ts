@@ -2,17 +2,22 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
-import type { Page, Route } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import type { ApplicationState, ApplicationSummary } from "@overture/shared";
+
+import { mockShell } from "./shell-fixtures.ts";
 
 /**
  * The app shell in a real browser (`docs/SPEC.md` §9; Overture's sidebar, `DESIGN.md` §5). The engine is answered by
  * `page.route` fixtures; every name and value is fake. `SHELL_SCREENSHOTS=1` also writes the issue #182 evidence
  * images beside the Overture references.
+ *
+ * The shell is Overture's copied frame: one collapsible sidebar (which becomes the icon rail), a sheet on the tablet
+ * width, the phone tab bar below `md`, and the workspace search dialog behind Ctrl+K. Health and Live view are
+ * desktop-only routes (`/health`, `/live`) and are opened by their address, not by a menu entry.
  */
 
-const ENGINE = "http://127.0.0.1:4777";
 const iso = "2026-12-01T10:00:00.000Z";
 
 const EVIDENCE_DIR = join(
@@ -50,75 +55,13 @@ const APPLICATIONS: ApplicationSummary[] = [
   summary("app-3", "needs_you", "Fabrikam Works"),
 ];
 
-const ME = {
-  user: {
-    id: "user-1",
-    email: "reviewer@example.test",
-    name: "Sample Reviewer",
-  },
-  plan: "trial",
-  limits: {
-    applications: 3,
-    periodDays: null,
-    dailyCap: 10,
-    dailyLimitEditable: false,
-  },
-  usedToday: 1,
-  usedPeriod: 1,
-  aiBudgetLeftMicros: 0,
-};
-
-type FixtureBody = ApplicationSummary[] | typeof ME | { error: string };
-
-async function json(
-  route: Route,
-  status: number,
-  payload: FixtureBody,
-): Promise<void> {
-  await route.fulfill({
-    status,
-    headers: {
-      "access-control-allow-origin": "*",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-}
-
+/**
+ * Answers the shell's engine reads so a signed-in, onboarded workspace renders with these cards.
+ * @param page The page under test.
+ * @returns Nothing; the routes stay installed for the page.
+ */
 async function mockEngine(page: Page): Promise<void> {
-  await page.route(`${ENGINE}/**`, async (route) => {
-    const { pathname } = new URL(route.request().url());
-
-    if (route.request().method() === "OPTIONS") {
-      await route.fulfill({
-        status: 204,
-        headers: {
-          "access-control-allow-origin": "*",
-          "access-control-allow-headers": "authorization, content-type",
-          "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
-        },
-      });
-
-      return;
-    }
-
-    if (pathname === "/api/v1/me") {
-      await json(route, 200, ME);
-
-      return;
-    }
-
-    if (pathname === "/api/v1/applications") {
-      await json(route, 200, APPLICATIONS);
-
-      return;
-    }
-
-    await json(route, 404, { error: "not_in_shell_fixture" });
-  });
-  await page.routeWebSocket(/127\.0\.0\.1:4777/u, async (socket) => {
-    await socket.close();
-  });
+  await mockShell(page, { applications: APPLICATIONS });
 }
 
 async function setThemeBeforeLoad(
@@ -131,7 +74,29 @@ async function setThemeBeforeLoad(
 }
 
 /**
- * Writes the expanded, rail, narrow and sheet images for one theme.
+ * The expanded sidebar: Overture's fixed column with the labelled navigation.
+ * @param page The page under test.
+ * @returns The expanded sidebar element.
+ */
+function expandedSidebar(page: Page) {
+  return page
+    .locator("[data-shell-sidebar]")
+    .filter({ has: page.getByRole("button", { name: "Collapse sidebar" }) });
+}
+
+/**
+ * The collapsed rail: the same element, with only icons and the expand control.
+ * @param page The page under test.
+ * @returns The collapsed rail element.
+ */
+function rail(page: Page) {
+  return page
+    .locator("[data-shell-sidebar]")
+    .filter({ has: page.getByRole("button", { name: "Expand sidebar" }) });
+}
+
+/**
+ * Writes the expanded, rail, narrow and drawer images for one theme.
  * @param page A fresh page.
  * @param theme The theme to capture.
  */
@@ -142,21 +107,18 @@ async function captureTheme(
   await setThemeBeforeLoad(page, theme);
   await mockEngine(page);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/board");
-  await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
+  await page.goto("/tracker");
+  await expect(expandedSidebar(page)).toBeVisible();
   await expect(page.getByText("Balance", { exact: true })).toBeVisible();
   await expect(
-    page
-      .locator("[data-shell-sidebar]")
-      .getByRole("button", { name: "Account menu" }),
+    expandedSidebar(page).getByRole("button", { name: "Account menu" }),
   ).toBeVisible();
   await page.mouse.move(0, 0);
   await page.screenshot({
     path: join(EVIDENCE_DIR, `shell-expanded-1280-${theme}.png`),
   });
 
-  await page
-    .locator("[data-shell-sidebar]")
+  await expandedSidebar(page)
     .getByRole("button", { name: "Account menu" })
     .click();
   await expect(
@@ -167,28 +129,28 @@ async function captureTheme(
   });
   await page.keyboard.press("Escape");
 
-  await page
-    .locator("[data-shell-sidebar]")
+  await expandedSidebar(page)
     .getByRole("button", { name: "Collapse sidebar" })
     .click();
-  await expect(page.locator("[data-shell-rail]")).toBeVisible();
+  await expect(rail(page)).toBeVisible();
   await page.mouse.move(0, 0);
   await page.screenshot({
     path: join(EVIDENCE_DIR, `shell-rail-1280-${theme}.png`),
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/board");
-  await expect(
-    page.getByRole("button", { name: "Open navigation" }),
-  ).toBeVisible();
+  await page.goto("/tracker");
+  await expect(page.locator("[data-mobile-header]")).toBeVisible();
   await page.mouse.move(0, 0);
   await page.screenshot({
     path: join(EVIDENCE_DIR, `shell-narrow-390-${theme}.png`),
   });
-  await page.getByRole("button", { name: "Open navigation" }).click();
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/tracker");
+  await rail(page).getByRole("button", { name: "Expand sidebar" }).click();
   await expect(
-    page.getByRole("dialog", { name: "App navigation" }),
+    page.getByRole("dialog", { name: "Workspace navigation" }),
   ).toBeVisible();
   await page.mouse.move(0, 0);
   await page.screenshot({
@@ -202,57 +164,92 @@ test.describe("app shell (#182)", () => {
   }) => {
     await mockEngine(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/board");
+    await page.goto("/tracker");
 
-    const sidebar = page.locator("[data-shell-sidebar]");
-    const rail = page.locator("[data-shell-rail]");
+    const sidebar = expandedSidebar(page);
     const nav = sidebar.getByRole("navigation", { name: "Main" });
 
     await expect(nav.getByRole("link", { name: /^Tracker$/u })).toBeVisible();
     await expect(nav.getByRole("link", { name: /^Ready/u })).toBeVisible();
     await expect(nav.getByRole("link", { name: /^Review/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /^Matches$/u })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Health" })).toHaveCount(0);
+
     await sidebar.getByRole("button", { name: "Account menu" }).click();
-    await expect(page.getByRole("menuitem", { name: "Health" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Billing" })).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Account settings" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Dark mode" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Sign out" }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(sidebar.getByText("Matches")).toHaveCount(0);
+
+    // The desktop build switches the Inbox and Calendar surfaces off (`desktop-features.ts`), so neither entry is
+    // offered, and the drawer's own heading is the only place they could have appeared.
     await expect(sidebar.getByText("Inbox")).toHaveCount(0);
     await expect(sidebar.getByText("Calendar")).toHaveCount(0);
 
+    await expect(
+      nav.getByRole("button", { name: "Applications" }),
+    ).toBeVisible();
+    await expect(sidebar.getByText("Balance", { exact: true })).toBeVisible();
+
     await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
-    await expect(sidebar).toBeHidden();
-    await expect(rail).toBeVisible();
+    await expect(expandedSidebar(page)).toHaveCount(0);
+    await expect(rail(page)).toBeVisible();
 
     await page.reload();
-    await expect(page.locator("[data-shell-sidebar]")).toBeHidden();
-    await expect(page.locator("[data-shell-rail]")).toBeVisible();
+    await expect(expandedSidebar(page)).toHaveCount(0);
+    await expect(rail(page)).toBeVisible();
 
-    await page
-      .locator("[data-shell-rail]")
-      .getByRole("button", { name: "Expand sidebar" })
-      .click();
-    await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
+    await rail(page).getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(expandedSidebar(page)).toBeVisible();
 
     await page.reload();
-    await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
-    await expect(page.locator("[data-shell-rail]")).toBeHidden();
+    await expect(expandedSidebar(page)).toBeVisible();
+    await expect(rail(page)).toHaveCount(0);
   });
 
-  test("on a narrow window the navigation opens as a sheet and closes after a link is followed", async ({
+  test("the tablet rail opens the navigation drawer, and following a link closes it", async ({
+    page,
+  }) => {
+    await mockEngine(page);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto("/tracker");
+
+    await rail(page).getByRole("button", { name: "Expand sidebar" }).click();
+    const drawer = page.getByRole("dialog", { name: "Workspace navigation" });
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole("link", { name: /^Review/u }).click();
+    await expect(page).toHaveURL(/\/review$/u);
+    await expect(drawer).toBeHidden();
+  });
+
+  test("the phone tab bar carries the primary destinations", async ({
     page,
   }) => {
     await mockEngine(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/board");
+    await page.goto("/tracker");
 
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    const sheet = page.getByRole("dialog", { name: "App navigation" });
-    await expect(sheet).toBeVisible();
+    await expect(page.locator("[data-mobile-header]")).toBeVisible();
+    await expect(rail(page)).toHaveCount(0);
 
-    await sheet.getByRole("link", { name: /^Review/u }).click();
-    await expect(page).toHaveURL(/\/needs-you$/u);
-    await expect(sheet).toBeHidden();
+    const tabs = page.getByRole("navigation", { name: "Primary" });
+
+    await expect(tabs.getByRole("link", { name: /^Home$/u })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: /^Tracker$/u })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: /^Ready/u })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: /^Review/u })).toBeVisible();
+
+    await tabs.getByRole("link", { name: /^Review/u }).click();
+    await expect(page).toHaveURL(/\/review$/u);
   });
 
   test("Dark mode sits in the account menu, the only theme control, and switches the theme", async ({
@@ -260,9 +257,10 @@ test.describe("app shell (#182)", () => {
   }) => {
     await mockEngine(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/board");
+    await page.goto("/tracker");
 
-    const sidebar = page.locator("[data-shell-sidebar]");
+    const sidebar = expandedSidebar(page);
+
     await expect(sidebar.getByRole("switch")).toHaveCount(0);
 
     await sidebar.getByRole("button", { name: "Account menu" }).click();
@@ -275,8 +273,8 @@ test.describe("app shell (#182)", () => {
   }) => {
     await mockEngine(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/board");
-    await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
+    await page.goto("/tracker");
+    await expect(expandedSidebar(page)).toBeVisible();
 
     await page.keyboard.press("Control+K");
     const dialog = page.getByRole("dialog", { name: "Search" });
@@ -288,22 +286,21 @@ test.describe("app shell (#182)", () => {
     ).toBeVisible();
 
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/applications\/app-3$/u);
+    await expect(page).toHaveURL(/\/tracker\?application=app-3$/u);
     await expect(dialog).toBeHidden();
   });
 
   test("the search button opens the same dialog", async ({ page }) => {
     await mockEngine(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/board");
+    await page.goto("/tracker");
 
-    await page
-      .locator("[data-shell-sidebar]")
+    await expandedSidebar(page)
       .getByRole("button", { name: /Search/u })
       .click();
     await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
     await page.getByRole("option", { name: "Review" }).click();
-    await expect(page).toHaveURL(/\/needs-you$/u);
+    await expect(page).toHaveURL(/\/review$/u);
   });
 
   test("captures the shell evidence for issue #182", async ({ browser }) => {
