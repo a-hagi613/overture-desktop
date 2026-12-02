@@ -2,14 +2,6 @@ import { Root } from "@radix-ui/react-separator";
 
 import { cn } from "./cn.ts";
 
-/**
- * A hairline divider, as Overture draws it.
- * @param props The separator's options.
- * @param props.className Extra classes.
- * @param props.decorative Whether assistive tech should skip it.
- * @param props.orientation Horizontal or vertical.
- * @returns A divider element.
- */
 export function Separator({
   className,
   decorative = true,

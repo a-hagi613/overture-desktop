@@ -1,3 +1,4 @@
+import { Slot } from "@radix-ui/react-slot";
 import type { VariantProps } from "class-variance-authority";
 import type { MouseEventHandler, ReactNode } from "react";
 
@@ -8,61 +9,87 @@ export interface ButtonProps extends VariantProps<typeof buttonVariants> {
   ariaBusy?: boolean;
   ariaControls?: string;
   ariaExpanded?: boolean;
-  ariaLabel?: string;
+  ariaKeyshortcuts?: string;
+  ariaLabel?: string | undefined;
   ariaPressed?: boolean;
+  asChild?: boolean;
   children?: ReactNode;
   className?: string;
   disabled?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
   submit?: boolean;
-  testId?: string;
+  title?: string;
 }
 
-/**
- * The one button of the desktop app, in the Ember variants of `DESIGN.md`.
- * @param props The button's options.
- * @param props.ariaBusy Whether the button is waiting.
- * @param props.ariaControls The id of the region this button shows or hides.
- * @param props.ariaExpanded Whether the region is open.
- * @param props.ariaLabel An accessible name, when the text is not enough.
- * @param props.ariaPressed Whether a toggle button is pressed.
- * @param props.children The button's label.
- * @param props.className Extra classes.
- * @param props.disabled Whether the button is disabled.
- * @param props.onClick The click handler.
- * @param props.size The Ember size.
- * @param props.submit Whether the button submits its form.
- * @param props.testId A test hook.
- * @param props.variant The Ember variant.
- * @returns A native button.
- */
 export function Button({
   ariaBusy,
   ariaControls,
   ariaExpanded,
+  ariaKeyshortcuts,
   ariaLabel,
   ariaPressed,
+  asChild = false,
   children,
   className,
   disabled,
   onClick,
   size,
   submit = false,
-  testId,
+  title,
   variant,
 }: ButtonProps) {
+  const classes = cn(buttonVariants({ size, variant }), className);
+
+  if (asChild) {
+    return (
+      <Slot
+        aria-busy={ariaBusy || undefined}
+        aria-controls={ariaControls}
+        aria-expanded={ariaExpanded}
+        aria-keyshortcuts={ariaKeyshortcuts}
+        aria-label={ariaLabel}
+        aria-pressed={ariaPressed}
+        className={classes}
+        title={title}
+      >
+        {children}
+      </Slot>
+    );
+  }
+
+  if (submit) {
+    return (
+      <button
+        aria-busy={ariaBusy || undefined}
+        aria-controls={ariaControls}
+        aria-expanded={ariaExpanded}
+        aria-keyshortcuts={ariaKeyshortcuts}
+        aria-label={ariaLabel}
+        aria-pressed={ariaPressed}
+        className={classes}
+        disabled={disabled}
+        onClick={onClick}
+        title={title}
+        type="submit"
+      >
+        {children}
+      </button>
+    );
+  }
+
   return (
     <button
       aria-busy={ariaBusy || undefined}
       aria-controls={ariaControls}
       aria-expanded={ariaExpanded}
+      aria-keyshortcuts={ariaKeyshortcuts}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
-      className={cn(buttonVariants({ size, variant }), className)}
-      data-testid={testId}
+      className={classes}
       disabled={disabled}
       onClick={onClick}
-      type={submit ? "submit" : "button"}
+      title={title}
+      type="button"
     >
       {children}
     </button>

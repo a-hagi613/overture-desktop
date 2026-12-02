@@ -1,112 +1,123 @@
-import type { ReviewAnswer } from "../lib/review-card.ts";
-import { reviewCopy } from "../lib/review-copy.ts";
-import type { ReadySections } from "../lib/ready-view.ts";
-import { ReadyWrittenRow } from "./ready-written-row.tsx";
+import { useState } from "react";
+
+import { copy } from "../../shared/copy.ts";
+import { isDraftedProse } from "../../shared/ready-approval.ts";
+import type { ReadyAnswer } from "../lib/ready-api.ts";
 import { ReadySavedGrid } from "./ready-saved-grid.tsx";
+import { ReadyWrittenRow } from "./ready-written-row.tsx";
 import { dsEyebrow } from "./ui/ds.ts";
+import { Separator } from "./ui/separator.tsx";
+
+function answerText(answer: ReadyAnswer) {
+  return answer.answer ?? answer.sentences.join(" ");
+}
 
 /**
- * The answer breakdown in the inspection drawer: written text first, then the prepared answers (Overture
- * `ready-answers-panel.tsx`, `0f52307d`).
- * @param props The card's sections, the edit state and the callbacks.
- * @param props.answers Every answer on the card, so a written answer can be found for editing.
- * @param props.draft The inline edit draft.
- * @param props.editing The field being edited, or null.
- * @param props.expanded Whether the saved answers overflow is open.
- * @param props.onCancelEdit Invoked when editing is cancelled.
- * @param props.onChangeDraft Invoked as the draft changes.
- * @param props.onEdit Invoked to start editing a written or prepared answer.
- * @param props.onSave Invoked to save an edited answer.
- * @param props.onToggle Invoked by the overflow toggle.
- * @param props.saving Whether a save is in flight.
- * @param props.sections The card's sections.
- * @returns The panel.
+ * Always-visible answer breakdown for an application in the Ready preview pane, showing drafted
+ * prose first (if any) followed directly by a two-column prepared answers and resume grid.
+ * @param props Panel data, edit controls, and overflow toggle callbacks.
+ * @param props.answers Planned application answers.
+ * @param props.cardId Application card identifier.
+ * @param props.editing Currently edited question target, or `null`.
+ * @param props.expanded Whether overflowing saved answers are expanded.
+ * @param props.onCancelEdit Invoked when inline editing is cancelled.
+ * @param props.onEdit Invoked when the user opens inline editing for an answer.
+ * @param props.onSave Invoked when the user submits an edited answer.
+ * @param props.onToggle Invoked when the user toggles overflowing prepared answers.
+ * @param props.resumeFilename Resume PDF filename, or `null`.
+ * @param props.saving Whether an edit mutation is currently pending.
+ * @returns Prepared answers panel.
  */
 export function ReadyAnswersPanel({
   answers,
-  draft,
+  cardId,
   editing,
   expanded,
   onCancelEdit,
-  onChangeDraft,
   onEdit,
   onSave,
   onToggle,
+  resumeFilename,
   saving,
-  sections,
 }: {
-  answers: readonly ReviewAnswer[];
-  draft: string;
-  editing: string | null;
+  answers: readonly ReadyAnswer[];
+  cardId: string;
+  editing: { questionId: string } | null;
   expanded: boolean;
   onCancelEdit: () => void;
-  onChangeDraft: (value: string) => void;
-  onEdit: (answer: ReviewAnswer) => void;
-  onSave: (answer: ReviewAnswer) => void;
+  onEdit: (answer: ReadyAnswer) => void;
+  onSave: (input: { answer: ReadyAnswer; value: string }) => void;
   onToggle: () => void;
+  resumeFilename: string | null;
   saving: boolean;
-  sections: ReadySections;
 }) {
-  const copy = reviewCopy.ready;
-  const writtenAnswers = sections.written.filter((block) => !block.coverLetter);
-  const documents = sections.written.filter((block) => block.coverLetter);
-  const savedCount = sections.saved.length;
+  const [draft, setDraft] = useState("");
 
-  if (sections.written.length === 0 && savedCount === 0) {
+  const drafted = answers.filter((answer) => isDraftedProse(answer));
+  const own = answers.filter((answer) => answer.source === "open_text" && answer.byUser);
+
+  const written = [
+    ...drafted.filter((answer) => !answer.coverLetter),
+    ...own.filter((answer) => !answer.coverLetter),
+    ...drafted.filter((answer) => answer.coverLetter),
+    ...own.filter((answer) => answer.coverLetter),
+  ];
+
+  const saved = answers.filter((answer) => answer.source !== "open_text");
+  const savedCount = saved.length + (resumeFilename === null ? 0 : 1);
+  const compactLimit = written.length > 0 ? 4 : 6;
+
+  const startEdit = (answer: ReadyAnswer) => {
+    setDraft(answerText(answer));
+    onEdit(answer);
+  };
+
+  if (written.length === 0 && savedCount === 0) {
     return null;
   }
 
   return (
-    <div>
-      {sections.written.length === 0 ? null : (
+    <div id={`ready-answers-${cardId}`}>
+      {written.length > 0 ? (
         <div>
-          <p className={dsEyebrow}>{copy.writtenTitle}</p>
+          <p className={dsEyebrow}>{copy.ready.writtenTitle}</p>
           <div className="mt-1.5 divide-y divide-border">
-            {[...writtenAnswers, ...documents].map((block) => {
-              const answer = block.key.startsWith("answer-")
-                ? answers.find((item) => `answer-${item.fieldId}` === block.key)
-                : undefined;
-
-              return (
-                <ReadyWrittenRow
-                  block={block}
-                  draft={draft}
-                  editable={answer !== undefined}
-                  isEditing={answer !== undefined && editing === answer.fieldId}
-                  key={block.key}
-                  onCancel={onCancelEdit}
-                  onChange={onChangeDraft}
-                  onSave={() => {
-                    if (answer !== undefined) {
-                      onSave(answer);
-                    }
-                  }}
-                  onStartEdit={() => {
-                    if (answer !== undefined) {
-                      onEdit(answer);
-                    }
-                  }}
-                  saving={saving}
-                />
-              );
-            })}
+            {written.map((answer) => (
+              <ReadyWrittenRow
+                answer={answer}
+                draft={draft}
+                isEditing={editing?.questionId === answer.questionId}
+                key={answer.questionId}
+                onCancel={onCancelEdit}
+                onChange={setDraft}
+                onSave={() => {
+                  onSave({ answer, value: draft });
+                }}
+                onStartEdit={startEdit}
+                saving={saving}
+              />
+            ))}
           </div>
         </div>
-      )}
+      ) : null}
 
       {savedCount === 0 ? null : (
-        <div className={sections.written.length > 0 ? "mt-3" : ""}>
+        <div className={written.length > 0 ? "mt-3" : ""}>
+          {written.length > 0 ? <Separator className="mb-3" /> : null}
           <ReadySavedGrid
-            compactLimit={sections.written.length > 0 ? 4 : 6}
+            compactLimit={compactLimit}
             draft={draft}
-            editingId={editing}
+            editing={editing}
             expanded={expanded}
             onCancel={onCancelEdit}
-            onChange={onChangeDraft}
-            onSave={onSave}
-            onStartEdit={onEdit}
+            onChange={setDraft}
+            onSave={(answer) => {
+              onSave({ answer, value: draft });
+            }}
+            onStartEdit={startEdit}
             onToggle={onToggle}
-            saved={sections.saved}
+            resumeFilename={resumeFilename}
+            saved={saved}
             saving={saving}
           />
         </div>

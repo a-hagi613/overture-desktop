@@ -6,7 +6,7 @@
  * `main-*.js` filename that the prerendered marketing HTML references.
  */
 @import "tailwindcss" source("../");
-@source "../index.html";
+@source "../../index.html";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -64,12 +64,9 @@
   --text-eyebrow--line-height: 1.2;
   --text-eyebrow--letter-spacing: 0.14em;
   --radius-card: 12px;
-  --shadow-sh:
-    0 1px 0 rgba(21, 19, 17, 0.1), 0 12px 24px -18px rgba(21, 19, 17, 0.38);
-  --shadow-lift:
-    0 1px 0 rgba(21, 19, 17, 0.1), 0 28px 56px -26px rgba(21, 19, 17, 0.46);
-  --shadow-lifth:
-    0 1px 0 rgba(21, 19, 17, 0.1), 0 38px 64px -24px rgba(21, 19, 17, 0.52);
+  --shadow-sh: 0 1px 0 rgba(21, 19, 17, 0.1), 0 12px 24px -18px rgba(21, 19, 17, 0.38);
+  --shadow-lift: 0 1px 0 rgba(21, 19, 17, 0.1), 0 28px 56px -26px rgba(21, 19, 17, 0.46);
+  --shadow-lifth: 0 1px 0 rgba(21, 19, 17, 0.1), 0 38px 64px -24px rgba(21, 19, 17, 0.52);
   --color-edge: rgba(255, 255, 255, 0.75);
   --color-band-bg: #151311;
   --color-band-ink: #fbf8f2;
@@ -81,20 +78,15 @@
   --duration-base: 200ms;
   --default-transition-duration: 150ms;
   --default-transition-timing-function: var(--ease-out);
-  --animate-seg-r:
-    ov-seg-r 1.2s var(--ease-ember) infinite, ov-seg-op 1.2s linear infinite;
-  --animate-seg-l:
-    ov-seg-l 1.2s var(--ease-ember) infinite, ov-seg-op 1.2s linear infinite;
-  --animate-seg-d:
-    ov-seg-d 1.2s var(--ease-ember) infinite, ov-seg-op 1.2s linear infinite;
+  --animate-seg-r: ov-seg-r 1.2s var(--ease-ember) infinite, ov-seg-op 1.2s linear infinite;
+  --animate-seg-l: ov-seg-l 1.2s var(--ease-ember) infinite, ov-seg-op 1.2s linear infinite;
+  --animate-seg-d: ov-seg-d 1.2s var(--ease-ember) infinite, ov-seg-op 1.2s linear infinite;
   --animate-hub-pulse: ov-hub-pulse 4.2s ease-in-out infinite;
   --animate-hint-pulse: ov-hint-pulse 2.6s ease-in-out infinite;
   --animate-live-ping: ov-live-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
-  --animate-live-ping-once: ov-live-ping 1.05s cubic-bezier(0, 0, 0.2, 1) 1
-    forwards;
+  --animate-live-ping-once: ov-live-ping 1.05s cubic-bezier(0, 0, 0.2, 1) 1 forwards;
   --animate-live-core-once: ov-live-core-tick 0.65s ease-out 1;
-  --animate-resume-scan: ov-resume-scan 1.45s cubic-bezier(0.23, 1, 0.32, 1)
-    infinite alternate;
+  --animate-resume-scan: ov-resume-scan 1.45s cubic-bezier(0.23, 1, 0.32, 1) infinite alternate;
 }
 
 @keyframes ov-seg-r {
@@ -280,10 +272,8 @@
   --color-btn-hover: #fffbf2;
   --color-pdf: #f4f0e8;
   --shadow-sh: 0 1px 0 rgba(0, 0, 0, 0.4), 0 12px 26px -20px rgba(0, 0, 0, 0.8);
-  --shadow-lift:
-    0 1px 0 rgba(0, 0, 0, 0.45), 0 30px 60px -26px rgba(0, 0, 0, 0.8);
-  --shadow-lifth:
-    0 1px 0 rgba(0, 0, 0, 0.45), 0 38px 64px -24px rgba(0, 0, 0, 0.85);
+  --shadow-lift: 0 1px 0 rgba(0, 0, 0, 0.45), 0 30px 60px -26px rgba(0, 0, 0, 0.8);
+  --shadow-lifth: 0 1px 0 rgba(0, 0, 0, 0.45), 0 38px 64px -24px rgba(0, 0, 0, 0.85);
   --color-edge: rgba(255, 255, 255, 0.06);
   --color-band-bg: #f3eee4;
   --color-band-ink: #151311;
@@ -324,8 +314,7 @@ html {
 }
 
 * {
-  scrollbar-color: color-mix(in srgb, var(--color-foreground) 18%, transparent)
-    transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-foreground) 18%, transparent) transparent;
   scrollbar-width: thin;
 }
 
@@ -382,12 +371,7 @@ canvas {
   cursor: pointer;
 }
 
-:where(
-  button:disabled,
-  [aria-disabled="true"],
-  input:disabled,
-  select:disabled
-) {
+:where(button:disabled, [aria-disabled="true"], input:disabled, select:disabled) {
   cursor: not-allowed;
   opacity: 0.45;
 }
@@ -447,8 +431,7 @@ dialog[data-sheet-backdrop="lift"]::backdrop {
 .theme-switching *::before,
 .theme-switching *::after {
   transition-duration: 180ms !important;
-  transition-property:
-    background-color, border-color, color, fill, stroke !important;
+  transition-property: background-color, border-color, color, fill, stroke !important;
   transition-timing-function: var(--ease-out) !important;
 }
 
@@ -493,10 +476,8 @@ dialog[data-sheet-backdrop="lift"]::backdrop {
   --color-ok-soft: #1f2e26;
   --color-primary-ink: #12110f;
   --color-btn-hover: #fffbf2;
-  --shadow-sh:
-    0 1px 0 rgba(0, 0, 0, 0.45), 0 12px 26px -20px rgba(0, 0, 0, 0.9);
-  --shadow-lift:
-    0 1px 0 rgba(0, 0, 0, 0.5), 0 30px 60px -26px rgba(0, 0, 0, 0.92);
+  --shadow-sh: 0 1px 0 rgba(0, 0, 0, 0.45), 0 12px 26px -20px rgba(0, 0, 0, 0.9);
+  --shadow-lift: 0 1px 0 rgba(0, 0, 0, 0.5), 0 30px 60px -26px rgba(0, 0, 0, 0.92);
 }
 
 .grain-dark {
@@ -1573,7 +1554,6 @@ dialog[data-sheet-backdrop="lift"]::backdrop {
     box-shadow var(--duration-quick) var(--ease-out);
 }
 
-[data-sonner-toaster]
-  [data-sonner-toast]:not([data-removed="true"]):not([data-visible="false"]) {
+[data-sonner-toaster] [data-sonner-toast]:not([data-removed="true"]):not([data-visible="false"]) {
   opacity: 1;
 }

@@ -45,10 +45,7 @@ export function useTopLayerHost() {
  * @param requestClose Closes the sheet through its own owner, as Escape and the backdrop do.
  * @returns A cleanup that unregisters the sheet.
  */
-export function registerTopLayerHost(
-  element: HTMLElement,
-  requestClose: () => void,
-) {
+export function registerTopLayerHost(element: HTMLElement, requestClose: () => void) {
   hosts.push({ element, requestClose });
   notify();
 

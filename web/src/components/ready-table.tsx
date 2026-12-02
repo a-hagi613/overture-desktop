@@ -1,19 +1,19 @@
-import { reviewCopy } from "../lib/review-copy.ts";
+import { copy } from "../../shared/copy.ts";
+import type { ReadyCard } from "../lib/ready-api.ts";
 import { ReadyTableRow } from "./ready-table-row.tsx";
-import type { ReadyRowCard } from "./ready-table-row.tsx";
 import { Card } from "./ui/card.tsx";
 import { dsEyebrow, dsMono } from "./ui/ds.ts";
 
 /**
- * The approval table of every Ready application, with the column headings and the shortcut footer (Overture
- * `ready-table.tsx`, `0f52307d`).
+ * Stripe/Ramp-style structured approval table displaying all pending Ready applications with inline
+ * match badges, answer summaries, and quick Inspect / Approve / Skip row actions.
  * @param props Table state and row callbacks.
- * @param props.activeId The application open in the inspection drawer, or null.
- * @param props.cards The Ready applications, in the engine's order.
+ * @param props.activeId Card currently open inside the slide-over inspection drawer, or `null`.
+ * @param props.cards Ordered list of pending Ready applications.
  * @param props.onApprove Invoked when Approve is clicked on a row.
- * @param props.onInspect Invoked when a row is inspected.
+ * @param props.onInspect Invoked when the user inspects a row in the drawer.
  * @param props.onSkip Invoked when Skip is clicked on a row.
- * @returns The table.
+ * @returns Approval table card.
  */
 export function ReadyTable({
   activeId,
@@ -23,27 +23,29 @@ export function ReadyTable({
   onSkip,
 }: {
   activeId: string | null;
-  cards: readonly ReadyRowCard[];
-  onApprove: (card: ReadyRowCard) => void;
-  onInspect: (card: ReadyRowCard) => void;
-  onSkip: (card: ReadyRowCard) => void;
+  cards: readonly ReadyCard[];
+  onApprove: (card: ReadyCard) => void;
+  onInspect: (card: ReadyCard) => void;
+  onSkip: (card: ReadyCard) => void;
 }) {
-  const copy = reviewCopy.ready;
-
   return (
-    <Card className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
+    <Card
+      ariaLabel={copy.ready.queueAria}
+      className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden"
+      variant="default"
+    >
       <div className="hidden border-b border-border bg-sidebar/40 px-5 py-2.5 lg:flex lg:items-center lg:gap-4">
         <span className={`${dsEyebrow} lg:min-w-0 lg:flex-1`}>
-          {copy.table.applicationCol}
+          {copy.ready.table.applicationCol}
         </span>
         <span className={`${dsEyebrow} lg:w-24 lg:shrink-0 xl:w-28`}>
-          {copy.table.matchCol}
+          {copy.ready.table.matchCol}
         </span>
         <span className={`${dsEyebrow} lg:w-44 lg:shrink-0 xl:w-48`}>
-          {copy.table.preparedCol}
+          {copy.ready.table.preparedCol}
         </span>
         <span className={`${dsEyebrow} text-right lg:w-60 lg:shrink-0`}>
-          {copy.table.actionsCol}
+          {copy.ready.table.actionsCol}
         </span>
       </div>
 
@@ -54,9 +56,9 @@ export function ReadyTable({
         >
           {cards.map((card) => (
             <ReadyTableRow
-              active={card.summary.id === activeId}
+              active={card.id === activeId}
               card={card}
-              key={card.summary.id}
+              key={card.id}
               onApprove={onApprove}
               onInspect={onInspect}
               onSkip={onSkip}
@@ -66,8 +68,8 @@ export function ReadyTable({
       </div>
 
       <div className="hidden shrink-0 items-center justify-between gap-3 border-t border-border bg-sidebar/30 px-5 py-2 text-xs text-muted-foreground lg:flex">
-        <span>{copy.table.footerHint}</span>
-        <span className={dsMono}>{copy.shortcuts}</span>
+        <span>{copy.ready.table.footerHint}</span>
+        <span className={dsMono}>{copy.ready.shortcuts}</span>
       </div>
     </Card>
   );

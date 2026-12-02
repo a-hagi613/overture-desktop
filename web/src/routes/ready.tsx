@@ -1,130 +1,85 @@
-import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
+import { copy } from "../../shared/copy.ts";
+import { READY_DWELL_MAX_MS } from "../../shared/ready-approval.ts";
 import { PageHeader } from "../components/page-header.tsx";
 import { ReadyConfirmDialog } from "../components/ready-confirm-dialog.tsx";
 import type { ReadyConfirmTarget } from "../components/ready-confirm-dialog.tsx";
 import { ReadyInspectDrawer } from "../components/ready-inspect-drawer.tsx";
-import type { ReadyDrawerCard } from "../components/ready-inspect-drawer.tsx";
+import { ReadyScheduledStrip } from "../components/ready-scheduled-strip.tsx";
 import { ReadyStatus } from "../components/ready-status.tsx";
 import { ReadyTable } from "../components/ready-table.tsx";
-import type { ReadyRowCard } from "../components/ready-table-row.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Card } from "../components/ui/card.tsx";
 import { dsBody, dsCardTitle } from "../components/ui/ds.ts";
 import { MetricStrip } from "../components/ui/metric-strip.tsx";
 import type { MetricStripItem } from "../components/ui/metric-strip.tsx";
+import { useHomeData } from "../lib/home-api.ts";
 import {
-  cardAnswers,
-  getApplication,
-  getToday,
-  listApplications,
-  rejectApplication,
-} from "../lib/p7-api.ts";
-import type { ReviewAnswer } from "../lib/review-card.ts";
-import { reviewCopy } from "../lib/review-copy.ts";
-import {
-  applicationKeys,
-  isStaleApproval,
+  ReadyApiError,
   useApprove,
-  useEditAnswers,
-  useReadyQueue,
-  useReject,
-} from "../lib/review-queries.ts";
-import { readySections } from "../lib/ready-view.ts";
+  useEditAnswer,
+  useReady,
+  useSkipReady,
+} from "../lib/ready-api.ts";
+import type { ReadyAnswer, ReadyCard as ReadyCardData } from "../lib/ready-api.ts";
 
-const copy = reviewCopy.ready;
-
-/** How long a skip waits before it is sent, so Undo can take it back (Overture uses the same window). */
 const SKIP_DELAY_MS = 5000;
 
-/** The reason the engine records for a skip from Ready. */
-const SKIP_REASON = "Skipped from Ready";
-
-function drawerCardFor(row: ReadyRowCard): ReadyDrawerCard {
-  return {
-    answers: row.detail === null ? [] : cardAnswers(row.detail),
-    approvable: row.sections?.emptyRequired === 0,
-    sections: row.sections,
-    summary: row.summary,
-  };
+interface ApproveInput {
+  dwellMs?: number | undefined;
+  id: string;
+  planSha256: string;
 }
 
-/**
- * The Ready screen: every application waiting for the person's approval, as Overture's approval table (Overture
- * `src/web/routes/ready.tsx`, `0f52307d`). Nothing is sent until the person approves it in the confirmation; the
- * answers are the engine's, never invented here (`docs/SPEC.md` §2, §9).
- * @returns The Ready screen.
- */
-export function ReadyRoute() {
+function errorCode(error: Error) {
+  return error instanceof ReadyApiError ? error.code : "request_failed";
+}
+
+function handleEditFailure(error: Error) {
+  toast.error(
+    errorCode(error) === "plan_changed" ? copy.ready.toast.planChanged : copy.ready.toast.failed,
+  );
+}
+
+function elapsedMs() {
+  return globalThis.performance.now();
+}
+
+function boundedDwell(startedAt: number) {
+  return Math.min(Math.max(0, Math.round(elapsedMs() - startedAt)), READY_DWELL_MAX_MS);
+}
+
+function nextIdAfterRemoval(cards: readonly ReadyCardData[], removingId: string) {
+  const index = cards.findIndex((card) => card.id === removingId);
+
+  if (index === -1) {
+    return null;
+  }
+
+  return cards.at(index + 1)?.id ?? cards.at(index - 1)?.id ?? null;
+}
+
+export function ReadyPage() {
   const queryClient = useQueryClient();
-  const ready = useReadyQueue();
-
-  const approvedQuery = useQuery({
-    queryKey: applicationKeys.list("approved"),
-    queryFn: async () => listApplications("approved"),
-  });
-
-  const today = useQuery({ queryKey: ["today"], queryFn: getToday });
+  const { data: ready, isError, isFetching, isPending, isSuccess, refetch } = useReady();
+  const { data: home } = useHomeData();
   const approve = useApprove();
-  const editAnswers = useEditAnswers();
-  const reject = useReject();
+  const skip = useSkipReady();
+  const editAnswer = useEditAnswer();
 
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const recoveringRef = useRef(false);
+  const skipTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const startedAtRef = useRef<Map<string, number>>(new Map());
+  const focusedIdRef = useRef<string | null>(null);
+  const keyHandlerRef = useRef<((event: KeyboardEvent) => void) | null>(null);
+
   const [searchParams, setSearchParams] = useSearchParams();
   const inspectedId = searchParams.get("application");
-
-  const [confirmTarget, setConfirmTarget] = useState<ReadyConfirmTarget | null>(
-    null,
-  );
-
-  const [editing, setEditing] = useState<{
-    applicationId: string;
-    fieldId: string;
-  } | null>(null);
-
-  const [draft, setDraft] = useState("");
-  const [expanded, setExpanded] = useState(false);
-  const [removedIds, setRemovedIds] = useState<readonly string[]>([]);
-
-  const skipTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
-    new Map(),
-  );
-
-  const summaries = ready.data ?? [];
-
-  const detailQueries = useQueries({
-    queries: summaries.map((summary) => ({
-      queryKey: applicationKeys.detail(summary.id),
-      queryFn: async () => getApplication(summary.id),
-    })),
-  });
-
-  const labels = { coverLetter: copy.coverLetterLabel, whyUs: copy.whyUsLabel };
-
-  const rows: ReadyRowCard[] = summaries
-    .map((summary, index) => {
-      const detail = detailQueries[index]?.data ?? null;
-
-      return {
-        detail,
-        sections: detail === null ? null : readySections(detail, labels),
-        summary,
-      };
-    })
-    .filter((row) => !removedIds.includes(row.summary.id));
-
-  const inspectedIndex =
-    inspectedId === null
-      ? -1
-      : rows.findIndex((row) => row.summary.id === inspectedId);
-
-  const inspectedRow =
-    inspectedIndex >= 0 ? (rows.at(inspectedIndex) ?? null) : null;
-
-  const activeRow = inspectedRow ?? rows.at(0) ?? null;
 
   const setInspectedId = (id: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -138,136 +93,182 @@ export function ReadyRoute() {
     setSearchParams(next, { replace: true });
   };
 
-  const inspectRow = (row: ReadyRowCard) => {
-    setInspectedId(row.summary.id);
-    setExpanded(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [removedIds, setRemovedIds] = useState<readonly string[]>([]);
+  const [confirmTarget, setConfirmTarget] = useState<ReadyConfirmTarget | null>(null);
+
+  const [editing, setEditing] = useState<{ applicationId: string; questionId: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (recoveringRef.current && !isFetching) {
+      recoveringRef.current = false;
+      headingRef.current?.focus();
+    }
+  }, [isFetching]);
+
+  useEffect(
+    () => () => {
+      for (const [id, timer] of skipTimers.current) {
+        globalThis.clearTimeout(timer);
+        void (async () => {
+          try {
+            await fetch(`/api/applications/${encodeURIComponent(id)}/withdraw`, {
+              keepalive: true,
+              method: "POST",
+            });
+          } catch {}
+        })();
+      }
+
+      skipTimers.current.clear();
+    },
+    [],
+  );
+
+  const rawCards = ready?.cards ?? [];
+
+  const pendingCards = rawCards.filter(
+    (card) => card.status === "ready" && !removedIds.includes(card.id),
+  );
+
+  const approvedCards = rawCards.filter((card) => card.status === "approved");
+  const sendableCards = pendingCards.filter((card) => card.plan !== null);
+
+  const inspectedIndex =
+    inspectedId === null ? -1 : pendingCards.findIndex((card) => card.id === inspectedId);
+
+  const inspectedCard = inspectedIndex >= 0 ? (pendingCards.at(inspectedIndex) ?? null) : null;
+  const activeShortcutCard = inspectedCard ?? pendingCards.at(0) ?? null;
+  const trackedId = inspectedCard?.id ?? pendingCards.at(0)?.id ?? null;
+  const pendingKey = pendingCards.map((card) => card.id).join("|");
+
+  useEffect(() => {
+    const liveIds = pendingKey === "" ? [] : pendingKey.split("|");
+    const live = new Set(liveIds);
+
+    for (const id of startedAtRef.current.keys()) {
+      if (!live.has(id)) {
+        startedAtRef.current.delete(id);
+      }
+    }
+
+    for (const id of liveIds) {
+      if (!startedAtRef.current.has(id)) {
+        startedAtRef.current.set(id, elapsedMs());
+      }
+    }
+
+    if (trackedId !== focusedIdRef.current) {
+      focusedIdRef.current = trackedId;
+
+      if (trackedId !== null) {
+        startedAtRef.current.set(trackedId, elapsedMs());
+      }
+    }
+  }, [focusedIdRef, pendingKey, startedAtRef, trackedId]);
+
+  const stale = isError && ready !== undefined;
+  const failedToLoad = isError && ready === undefined;
+  const confirmedEmpty = isSuccess && pendingCards.length === 0;
+
+  const sentToday = home?.sentToday ?? 0;
+  const dailyCap = home?.dailyCap ?? 10;
+  const fill = dailyCap === 0 ? 0 : Math.min(100, Math.round((sentToday / dailyCap) * 100));
+  const timeZone = home?.timeZone ?? "UTC";
+
+  const metricItems: MetricStripItem[] = [
+    {
+      id: "pending",
+      label: copy.ready.metrics.pendingLabel,
+      unit: copy.ready.metrics.pendingUnit(pendingCards.length),
+      value: String(pendingCards.length),
+    },
+    {
+      badge:
+        approvedCards.length > 0 ? (
+          <Badge className="tabular-nums" variant="ok">
+            {copy.ready.scheduledCount(approvedCards.length)}
+          </Badge>
+        ) : undefined,
+      id: "scheduled",
+      label: copy.ready.metrics.scheduledLabel,
+      subcontent: <ReadyScheduledStrip cards={approvedCards} zone={timeZone} />,
+      unit: copy.ready.metrics.scheduledUnit,
+      value: String(approvedCards.length),
+    },
+    {
+      detail: copy.ready.sentToday(sentToday, dailyCap),
+      id: "daily-limit",
+      label: copy.ready.metrics.dailyLimitLabel,
+      progress: fill,
+      value: `${String(sentToday)} / ${String(dailyCap)}`,
+    },
+  ];
+
+  const retry = () => {
+    recoveringRef.current = true;
+    void refetch();
+  };
+
+  const refreshLinkedQueries = () => {
+    void queryClient.invalidateQueries({ queryKey: ["board"] });
+    void queryClient.invalidateQueries({ queryKey: ["home"] });
+    void queryClient.invalidateQueries({ queryKey: ["nav"] });
+    void queryClient.invalidateQueries({ queryKey: ["profile-facts"] });
+    void queryClient.invalidateQueries({ queryKey: ["ready"] });
+  };
+
+  const dwellFor = (id: string) => {
+    const startedAt = startedAtRef.current.get(id);
+
+    return startedAt === undefined ? null : boundedDwell(startedAt);
+  };
+
+  const inspectCard = (card: ReadyCardData) => {
+    setInspectedId(card.id);
+    setExpandedId(null);
     setEditing(null);
   };
 
   const stepDrawer = (delta: number) => {
-    if (rows.length <= 1 || inspectedIndex < 0) {
+    if (pendingCards.length <= 1 || inspectedIndex < 0) {
       return;
     }
 
-    const next = rows.at((inspectedIndex + delta + rows.length) % rows.length);
+    const next = pendingCards.at(
+      (inspectedIndex + delta + pendingCards.length) % pendingCards.length,
+    );
 
     if (next !== undefined) {
-      inspectRow(next);
+      inspectCard(next);
     }
   };
 
-  // Skip hides the row at once and sends the reject after SKIP_DELAY_MS; Undo cancels the send (Overture's withdraw window).
-  const restoreRow = (id: string) => {
-    setRemovedIds((current) => current.filter((removed) => removed !== id));
-  };
-
-  const skipRow = (row: ReadyRowCard) => {
-    const { company, id } = row.summary;
-
-    const existing = skipTimers.current.get(id);
-
-    if (existing !== undefined) {
-      globalThis.clearTimeout(existing);
-    }
-
-    if (inspectedId === id) {
-      setInspectedId(null);
-    }
-
-    setRemovedIds((current) =>
-      current.includes(id) ? current : [...current, id],
-    );
-
-    const timer = globalThis.setTimeout(() => {
-      skipTimers.current.delete(id);
-
-      reject.mutate(
-        { id, reason: SKIP_REASON },
-        {
-          onError: () => {
-            restoreRow(id);
-            toast.error(copy.toast.failed);
-          },
-        },
-      );
-    }, SKIP_DELAY_MS);
-
-    skipTimers.current.set(id, timer);
-
-    toast.success(copy.toast.skippedCompany(company), {
-      action: {
-        label: copy.undo,
-        onClick: () => {
-          const pending = skipTimers.current.get(id);
-
-          if (pending !== undefined) {
-            globalThis.clearTimeout(pending);
-            skipTimers.current.delete(id);
-          }
-
-          restoreRow(id);
-        },
-      },
-    });
-  };
-
-  // Leaving the screen sends the skips still inside their Undo window, as Overture does.
-  useEffect(() => {
-    const timers = skipTimers.current;
-
-    return () => {
-      for (const [id, timer] of timers) {
-        globalThis.clearTimeout(timer);
-        void (async () => {
-          try {
-            await rejectApplication(id, SKIP_REASON);
-          } catch {
-            // The screen is gone; there is nothing to show.
-          }
-        })();
-      }
-
-      timers.clear();
-    };
-  }, []);
-
-  const requestApprove = (row: ReadyRowCard) => {
-    if (
-      row.detail === null ||
-      row.sections === null ||
-      row.sections.emptyRequired > 0
-    ) {
-      return;
-    }
-
+  const requestApprove = (card: ReadyCardData) => {
     setConfirmTarget({
-      company: row.summary.company,
-      id: row.summary.id,
-      title: row.summary.title,
+      company: card.company,
+      id: card.id,
+      kind: "single",
+      title: card.title ?? card.plan?.postingTitle ?? card.company,
     });
   };
 
-  const requestEdit = (row: ReadyRowCard) => {
-    if (row.detail === null) {
+  const requestEdit = (card: ReadyCardData) => {
+    const answers = card.plan?.answers ?? [];
+
+    const answer =
+      answers.find((candidate) => candidate.source === "open_text" && !candidate.coverLetter) ??
+      answers.find((candidate) => candidate.source === "open_text") ??
+      answers.at(0);
+
+    if (answer === undefined) {
       return;
     }
 
-    const answers = cardAnswers(row.detail).filter(
-      (answer) => answer.fieldType !== "file",
-    );
-
-    const target =
-      answers.find((answer) => answer.source === "writing") ??
-      answers.at(0) ??
-      null;
-
-    if (target === null) {
-      return;
-    }
-
-    setInspectedId(row.summary.id);
-    setEditing({ applicationId: row.summary.id, fieldId: target.fieldId });
-    setDraft(target.value);
+    setInspectedId(card.id);
+    setEditing({ applicationId: card.id, questionId: answer.questionId });
   };
 
   const executeConfirm = () => {
@@ -275,62 +276,103 @@ export function ReadyRoute() {
       return;
     }
 
-    const row = rows.find(
-      (candidate) => candidate.summary.id === confirmTarget.id,
-    );
-
-    const detail = row?.detail ?? null;
+    const card = sendableCards.find((entry) => entry.id === confirmTarget.id);
+    const planSha256 = card?.plan?.planSha256 ?? null;
+    const dwellMs = card === undefined ? null : dwellFor(card.id);
 
     setConfirmTarget(null);
 
-    if (detail === null) {
-      toast.error(copy.toast.failed);
-
+    if (card === undefined || planSha256 === null) {
       return;
     }
 
-    if (inspectedId === confirmTarget.id) {
-      setInspectedId(null);
+    const input: ApproveInput = {
+      id: card.id,
+      planSha256,
+    };
+
+    if (dwellMs !== null) {
+      input.dwellMs = dwellMs;
     }
 
-    approve.mutate(detail, {
+    if (inspectedId === card.id) {
+      setInspectedId(nextIdAfterRemoval(pendingCards, card.id));
+    }
+
+    setRemovedIds((current) => [...current, card.id]);
+
+    approve.mutate(input, {
       onError: (error) => {
-        toast.error(
-          isStaleApproval(error) ? copy.toast.planChanged : copy.toast.failed,
-        );
+        setRemovedIds((current) => current.filter((id) => id !== card.id));
+        handleEditFailure(error);
       },
       onSuccess: () => {
-        toast.success(copy.toast.sentTo(confirmTarget.company));
-        void queryClient.invalidateQueries({ queryKey: ["today"] });
+        setEditing((current) => (current?.applicationId === card.id ? null : current));
+        toast.success(copy.ready.toast.sentTo(card.company));
+        refreshLinkedQueries();
       },
     });
   };
 
-  const saveAnswer = (answer: ReviewAnswer) => {
-    if (editing === null) {
-      return;
+  const skipCard = (card: ReadyCardData) => {
+    const existingTimer = skipTimers.current.get(card.id);
+
+    if (existingTimer !== undefined) {
+      globalThis.clearTimeout(existingTimer);
     }
 
-    editAnswers.mutate(
-      {
-        edits: [{ fieldId: answer.fieldId, remember: false, value: draft }],
-        id: editing.applicationId,
-      },
-      {
+    if (inspectedId === card.id) {
+      setInspectedId(nextIdAfterRemoval(pendingCards, card.id));
+    }
+
+    setRemovedIds((current) => (current.includes(card.id) ? current : [...current, card.id]));
+
+    const timer = globalThis.setTimeout(() => {
+      skipTimers.current.delete(card.id);
+
+      skip.mutate(card.id, {
         onError: () => {
-          toast.error(copy.toast.failed);
+          setRemovedIds((current) => current.filter((id) => id !== card.id));
+          toast.error(copy.ready.toast.failed);
         },
+        onSuccess: refreshLinkedQueries,
+      });
+    }, SKIP_DELAY_MS);
+
+    skipTimers.current.set(card.id, timer);
+
+    toast.success(copy.ready.toast.skippedCompany(card.company), {
+      action: {
+        label: copy.ready.undo,
+        onClick: () => {
+          const pendingTimer = skipTimers.current.get(card.id);
+
+          if (pendingTimer !== undefined) {
+            globalThis.clearTimeout(pendingTimer);
+            skipTimers.current.delete(card.id);
+          }
+
+          setRemovedIds((current) => current.filter((id) => id !== card.id));
+        },
+      },
+    });
+  };
+
+  const saveAnswer = (card: ReadyCardData, answer: ReadyAnswer, value: string) => {
+    editAnswer.mutate(
+      { applicationId: card.id, questionId: answer.questionId, value },
+      {
+        onError: handleEditFailure,
         onSuccess: () => {
           setEditing(null);
-          toast.success(copy.toast.saved);
+          toast.success(copy.ready.toast.saved);
         },
       },
     );
   };
 
-  const busy = approve.isPending || editAnswers.isPending;
+  const busy = approve.isPending || skip.isPending;
 
-  // The shortcut handler reads the latest state on every key press, so it never acts on a stale card.
   const handleShortcut = (event: KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -346,55 +388,43 @@ export function ReadyRoute() {
 
     if (
       target instanceof HTMLElement &&
-      target.closest(
-        'input, textarea, select, [contenteditable="true"], [contenteditable=""]',
-      ) !== null
+      target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !==
+        null
     ) {
       return;
     }
 
-    if (
-      confirmTarget !== null ||
-      editing !== null ||
-      busy ||
-      activeRow === null
-    ) {
+    if (confirmTarget !== null || editing !== null || busy || activeShortcutCard === null) {
       return;
     }
 
     const key = event.key.toLowerCase();
 
-    if (key === "arrowleft" && inspectedRow !== null && rows.length > 1) {
+    if (key === "arrowleft" && inspectedCard !== null && pendingCards.length > 1) {
       event.preventDefault();
       stepDrawer(-1);
-    } else if (
-      key === "arrowright" &&
-      inspectedRow !== null &&
-      rows.length > 1
-    ) {
+    } else if (key === "arrowright" && inspectedCard !== null && pendingCards.length > 1) {
       event.preventDefault();
       stepDrawer(1);
     } else if (key === "a") {
       event.preventDefault();
-      requestApprove(activeRow);
+      requestApprove(activeShortcutCard);
     } else if (key === "e") {
       event.preventDefault();
-      requestEdit(activeRow);
+      requestEdit(activeShortcutCard);
     } else if (key === "s") {
       event.preventDefault();
-      skipRow(activeRow);
+      skipCard(activeShortcutCard);
     }
   };
 
-  const shortcutRef = useRef(handleShortcut);
-
   useEffect(() => {
-    shortcutRef.current = handleShortcut;
+    keyHandlerRef.current = handleShortcut;
   });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      shortcutRef.current(event);
+      keyHandlerRef.current?.(event);
     };
 
     globalThis.addEventListener("keydown", onKeyDown);
@@ -402,148 +432,84 @@ export function ReadyRoute() {
     return () => {
       globalThis.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
-
-  const retry = () => {
-    void ready.refetch();
-  };
-
-  const metricItems: MetricStripItem[] = [
-    {
-      id: "pending",
-      label: copy.pendingLabel,
-      unit: copy.pendingUnit(rows.length),
-      value: String(rows.length),
-    },
-    {
-      id: "scheduled",
-      badge:
-        (approvedQuery.data?.length ?? 0) > 0 ? (
-          <Badge className="tabular-nums" variant="ok">
-            {copy.scheduledCount(approvedQuery.data?.length ?? 0)}
-          </Badge>
-        ) : undefined,
-      label: copy.scheduledLabel,
-      unit: copy.scheduledUnit,
-      value: String(approvedQuery.data?.length ?? 0),
-    },
-  ];
-
-  const dailyCap = today.data?.dailyCap ?? null;
-
-  if (dailyCap !== null && today.data !== undefined) {
-    const used = today.data.usedToday;
-    metricItems.push({
-      detail: copy.sentToday(used, dailyCap),
-      id: "daily-limit",
-      label: copy.dailyLimitLabel,
-      progress:
-        dailyCap === 0 ? 0 : Math.min(100, Math.round((used / dailyCap) * 100)),
-      value: `${String(used)} / ${String(dailyCap)}`,
-    });
-  }
-
-  const inspectedDrawer =
-    inspectedRow === null ? null : drawerCardFor(inspectedRow);
+  }, [keyHandlerRef]);
 
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader
         headingRef={headingRef}
-        titleNode={`${copy.titlePlain} ${copy.titleItalic}`}
+        titleNode={`${copy.ready.titlePlain} ${copy.ready.titleItalic}`}
       />
 
-      {ready.isError && ready.data !== undefined ? (
-        <ReadyStatus busy={ready.isFetching} onRetry={retry} variant="stale" />
-      ) : null}
+      {stale ? <ReadyStatus busy={isFetching} onRetry={retry} variant="stale" /> : null}
 
-      {ready.data === undefined ? null : (
-        <MetricStrip
-          ariaLabel={copy.summaryAria}
-          className="mt-3"
-          items={metricItems}
-        />
+      {ready === undefined ? null : (
+        <MetricStrip ariaLabel={copy.ready.summaryAria} className="mt-3" items={metricItems} />
       )}
 
-      {ready.isPending ? <ReadyStatus variant="loading" /> : null}
+      {isPending ? <ReadyStatus variant="loading" /> : null}
 
-      {ready.isError && ready.data === undefined ? (
-        <ReadyStatus busy={ready.isFetching} onRetry={retry} variant="failed" />
-      ) : null}
+      {failedToLoad ? <ReadyStatus busy={isFetching} onRetry={retry} variant="failed" /> : null}
 
-      {ready.isSuccess && rows.length === 0 ? (
+      {confirmedEmpty ? (
         <Card className="mt-3 flex flex-1 flex-col items-center justify-center p-6 text-center">
-          <h2 className={dsCardTitle}>{copy.emptyTitle}</h2>
-          <p className={`${dsBody} mt-1.5`}>{copy.emptyBody}</p>
+          <h2 className={dsCardTitle}>{copy.ready.emptyTitle}</h2>
+          <p className={`${dsBody} mt-1.5`}>{copy.ready.emptyBody}</p>
         </Card>
       ) : null}
 
-      {rows.length === 0 ? null : (
+      {pendingCards.length === 0 ? null : (
         <ReadyTable
-          activeId={inspectedRow?.summary.id ?? null}
-          cards={rows}
+          activeId={inspectedCard?.id ?? null}
+          cards={pendingCards}
           onApprove={requestApprove}
-          onInspect={inspectRow}
-          onSkip={skipRow}
+          onInspect={inspectCard}
+          onSkip={skipCard}
         />
       )}
 
       <ReadyInspectDrawer
-        card={inspectedDrawer}
-        count={rows.length}
-        draft={draft}
+        card={inspectedCard}
+        count={pendingCards.length}
         editing={
-          editing !== null &&
-          inspectedRow !== null &&
-          editing.applicationId === inspectedRow.summary.id
-            ? editing.fieldId
+          editing !== null && inspectedCard !== null && editing.applicationId === inspectedCard.id
+            ? { questionId: editing.questionId }
             : null
         }
-        expanded={expanded}
+        expanded={inspectedCard !== null && expandedId === inspectedCard.id}
         index={Math.max(0, inspectedIndex)}
-        onApprove={() => {
-          if (inspectedRow !== null) {
-            requestApprove(inspectedRow);
-          }
-        }}
+        onApprove={requestApprove}
         onCancelEdit={() => {
           setEditing(null);
         }}
-        onChangeDraft={setDraft}
         onClose={() => {
           setInspectedId(null);
           setEditing(null);
         }}
         onEdit={(answer) => {
-          if (inspectedRow !== null) {
-            setEditing({
-              applicationId: inspectedRow.summary.id,
-              fieldId: answer.fieldId,
-            });
-            setDraft(answer.value);
+          if (inspectedCard !== null) {
+            setEditing({ applicationId: inspectedCard.id, questionId: answer.questionId });
           }
         }}
-        onSkip={() => {
-          if (inspectedRow !== null) {
-            skipRow(inspectedRow);
-          }
-        }}
-        onEditFirst={() => {
-          if (inspectedRow !== null) {
-            requestEdit(inspectedRow);
-          }
-        }}
+        onEditRecommended={requestEdit}
         onNext={() => {
           stepDrawer(1);
         }}
         onPrev={() => {
           stepDrawer(-1);
         }}
-        onSave={saveAnswer}
-        onToggle={() => {
-          setExpanded((current) => !current);
+        onSave={(input) => {
+          if (inspectedCard !== null) {
+            saveAnswer(inspectedCard, input.answer, input.value);
+          }
         }}
-        saving={editAnswers.isPending}
+        onSkip={skipCard}
+        onToggle={() => {
+          if (inspectedCard !== null) {
+            setExpandedId((current) => (current === inspectedCard.id ? null : inspectedCard.id));
+          }
+        }}
+        saving={editAnswer.isPending}
       />
 
       <ReadyConfirmDialog

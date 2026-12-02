@@ -18,11 +18,7 @@ export function SegmentedControl({
   value: string;
 }) {
   const groupRef = useRef<HTMLFieldSetElement>(null);
-
-  const context = useMemo(
-    () => ({ groupRef, onValueChange, value }),
-    [onValueChange, value],
-  );
+  const context = useMemo(() => ({ groupRef, onValueChange, value }), [onValueChange, value]);
 
   return (
     <fieldset

@@ -1,12 +1,13 @@
 import { Check, X } from "lucide-react";
 import { useId, useRef } from "react";
 
-import { reviewCopy } from "../lib/review-copy.ts";
+import { copy } from "../../shared/copy.ts";
 import { useModalSheet } from "../lib/use-modal-sheet.ts";
 import { Button } from "./ui/button.tsx";
 import { dsBody, dsCardTitle } from "./ui/ds.ts";
 
 export interface ReadyConfirmTarget {
+  kind: "single";
   company: string;
   id: string;
   title: string;
@@ -14,14 +15,14 @@ export interface ReadyConfirmTarget {
 
 function copyFor(target: ReadyConfirmTarget) {
   return {
-    body: reviewCopy.ready.confirm.body,
-    confirm: reviewCopy.ready.confirm.action,
-    title: reviewCopy.ready.confirm.title(target.company),
+    body: copy.ready.confirm.singleBody,
+    confirm: copy.ready.confirm.singleAction,
+    title: copy.ready.confirm.singleTitle(target.company),
   };
 }
 
 /**
- * The open Ready confirmation as a native modal `<dialog>` (Overture `ready-confirm-dialog-panel.tsx`, `0f52307d`).
+ * The open Ready confirmation as a native modal `<dialog>`.
  *
  * `showModal()` stacks it above the Ready inspection sheet, keeps focus inside it, closes it on
  * Escape and a backdrop click, and returns focus to the control that opened it.
@@ -62,16 +63,11 @@ export function ReadyConfirmDialogPanel({
       tabIndex={-1}
     >
       <div className="flex items-start justify-between gap-3">
-        <h2
-          className={dsCardTitle}
-          data-confirm-title=""
-          id={titleId}
-          tabIndex={-1}
-        >
+        <h2 className={dsCardTitle} data-confirm-title="" id={titleId} tabIndex={-1}>
           {text.title}
         </h2>
         <Button
-          ariaLabel={reviewCopy.ready.closeAria}
+          ariaLabel={copy.codePaste.close}
           className="h-11 w-11 shrink-0"
           onClick={onCancel}
           size="icon"
@@ -80,27 +76,15 @@ export function ReadyConfirmDialogPanel({
           <X aria-hidden="true" size={16} />
         </Button>
       </div>
-      <p className="mt-1 text-sm font-medium text-muted-foreground">
-        {target.title}
-      </p>
+      <p className="mt-1 text-sm font-medium text-muted-foreground">{target.title}</p>
       <p className={`${dsBody} mt-2.5`} id={descriptionId}>
         {text.body}
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2.5">
-        <Button
-          disabled={busy}
-          onClick={onCancel}
-          size="default"
-          variant="outline"
-        >
-          {reviewCopy.ready.cancel}
+        <Button disabled={busy} onClick={onCancel} size="default" variant="outline">
+          {copy.ready.cancel}
         </Button>
-        <Button
-          disabled={busy}
-          onClick={onConfirm}
-          size="default"
-          variant="primary"
-        >
+        <Button disabled={busy} onClick={onConfirm} size="default" variant="primary">
           <Check aria-hidden="true" size={15} />
           <span>{text.confirm}</span>
         </Button>

@@ -1,27 +1,26 @@
 import { useEffect, useState } from "react";
 
 /**
- * Tracks a CSS media query, so the shell can switch between the sidebar, the rail and the sheet.
- * @param query The media query, such as `(min-width: 1280px)`.
- * @returns Whether the query matches right now.
+ * Tracks a CSS media query against the viewport.
+ *
+ * @param query A CSS media query, for example `(min-width: 1280px)`.
+ * @returns Whether the query currently matches.
  */
-export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(
-    () => globalThis.matchMedia(query).matches,
-  );
+export function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => globalThis.matchMedia(query).matches);
 
   useEffect(() => {
     const list = globalThis.matchMedia(query);
 
-    const update = () => {
+    const onChange = () => {
       setMatches(list.matches);
     };
 
-    update();
-    list.addEventListener("change", update);
+    onChange();
+    list.addEventListener("change", onChange);
 
     return () => {
-      list.removeEventListener("change", update);
+      list.removeEventListener("change", onChange);
     };
   }, [query]);
 

@@ -7,5 +7,4 @@ export interface SegmentedControlState {
   value: string;
 }
 
-export const SegmentedControlContext =
-  createContext<SegmentedControlState | null>(null);
+export const SegmentedControlContext = createContext<SegmentedControlState | null>(null);

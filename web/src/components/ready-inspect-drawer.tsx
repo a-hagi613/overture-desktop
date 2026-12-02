@@ -1,102 +1,110 @@
 import { Check, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 
-import type { ApplicationSummary } from "@overture/shared";
-
-import type { ReviewAnswer } from "../lib/review-card.ts";
-import { reviewCopy } from "../lib/review-copy.ts";
-import { readyCompanyLine, readyProseStatus } from "../lib/ready-view.ts";
-import type { ReadySections } from "../lib/ready-view.ts";
+import { copy } from "../../shared/copy.ts";
+import type { ReadyAnswer, ReadyCard as ReadyCardData } from "../lib/ready-api.ts";
 import { CompanyAvatar } from "./company-avatar.tsx";
 import { ReadyAnswersPanel } from "./ready-answers-panel.tsx";
 import { Badge } from "./ui/badge.tsx";
 import { Button } from "./ui/button.tsx";
+import { Card } from "./ui/card.tsx";
 import { dsCardTitle, dsMono } from "./ui/ds.ts";
 import { SlideOverDrawer } from "./ui/slide-over-drawer.tsx";
 
-/** The application the drawer shows, with its sections once the detail has loaded. */
-export interface ReadyDrawerCard {
-  answers: readonly ReviewAnswer[];
-  approvable: boolean;
-  sections: ReadySections | null;
-  summary: ApplicationSummary;
-}
-
 /**
- * The slide-over inspection drawer: the prepared answers of one Ready application, Prev and Next across the list, and
- * Approve, Edit and Skip (Overture `ready-inspect-drawer.tsx`, `0f52307d`). Skip is a reject with a reason; see the PR.
- * @param props The open card, its position and the callbacks.
- * @param props.card The card to show, or null when the drawer is closed.
- * @param props.count How many Ready applications there are.
- * @param props.draft The inline edit draft.
- * @param props.editing The field being edited, or null.
- * @param props.expanded Whether the saved answers overflow is open.
- * @param props.index The card's position in the list, from zero.
- * @param props.onApprove Invoked when Approve is pressed.
- * @param props.onCancelEdit Invoked when editing is cancelled.
- * @param props.onChangeDraft Invoked as the draft changes.
- * @param props.onClose Invoked when the drawer closes.
- * @param props.onEdit Invoked to edit an answer.
- * @param props.onEditFirst Invoked to edit the first editable answer.
- * @param props.onNext Invoked for the next card.
- * @param props.onPrev Invoked for the previous card.
- * @param props.onSave Invoked to save an edited answer.
- * @param props.onSkip Invoked when Skip is pressed.
- * @param props.onToggle Invoked by the saved-answers overflow toggle.
- * @param props.saving Whether a save is in flight.
- * @returns The drawer.
+ * Slide-over inspection drawer for reading drafted answers, editing saved responses, stepping
+ * Prev/Next across Ready rows, and approving or skipping an application.
+ * @param props Drawer props wrapping active application state and callbacks.
+ * @returns Slide-over inspection dialog.
  */
 export function ReadyInspectDrawer(props: {
-  card: ReadyDrawerCard | null;
+  card: ReadyCardData | null;
   count: number;
-  draft: string;
-  editing: string | null;
+  editing: { questionId: string } | null;
   expanded: boolean;
   index: number;
-  onApprove: () => void;
+  onApprove: (card: ReadyCardData) => void;
   onCancelEdit: () => void;
-  onChangeDraft: (value: string) => void;
   onClose: () => void;
-  onEdit: (answer: ReviewAnswer) => void;
-  onEditFirst: () => void;
+  onEdit: (answer: ReadyAnswer) => void;
+  onEditRecommended: (card: ReadyCardData) => void;
   onNext: () => void;
   onPrev: () => void;
-  onSave: (answer: ReviewAnswer) => void;
-  onSkip: () => void;
+  onSave: (input: { answer: ReadyAnswer; value: string }) => void;
+  onSkip: (card: ReadyCardData) => void;
   onToggle: () => void;
   saving: boolean;
 }) {
-  const copy = reviewCopy.ready;
-  const { card, count, index, onClose } = props;
+  const {
+    card,
+    count,
+    editing,
+    expanded,
+    index,
+    onApprove,
+    onCancelEdit,
+    onClose,
+    onEdit,
+    onEditRecommended,
+    onNext,
+    onPrev,
+    onSave,
+    onSkip,
+    onToggle,
+    saving,
+  } = props;
 
   if (card === null) {
-    return null;
+    return (
+      <SlideOverDrawer
+        header={null}
+        onOpenChange={(open) => {
+          if (!open) {
+            onClose();
+          }
+        }}
+        open={false}
+        title={copy.ready.table.drawerAria}
+      >
+        {null}
+      </SlideOverDrawer>
+    );
   }
 
-  const { summary, sections } = card;
-  const status = readyProseStatus(sections);
+  const { plan } = card;
+  const roleTitle = card.title ?? plan?.postingTitle ?? card.company;
+  const companyLine = card.location === null ? card.company : `${card.company} · ${card.location}`;
+
+  let proseBadge: "ok" | "secondary" | null = null;
+  let proseLabel: string | null = null;
+
+  if (plan?.hasGeneratedProse === true) {
+    proseBadge = "secondary";
+    proseLabel = copy.ready.newProseBadge;
+  } else if (plan !== null) {
+    proseBadge = "ok";
+    proseLabel = copy.ready.savedOnlyBadge;
+  }
 
   const header = (
     <div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className={dsMono}>
-            {copy.carousel.position(index + 1, count)}
-          </span>
+          <span className={dsMono}>{copy.ready.carousel.position(index + 1, count)}</span>
           <Button
-            ariaLabel={copy.carousel.previousAria}
+            ariaLabel={copy.ready.carousel.previousAria}
             className="h-7 w-7 max-md:h-11 max-md:w-11"
             disabled={count <= 1}
-            onClick={props.onPrev}
+            onClick={onPrev}
             size="icon"
             variant="outline"
           >
             <ChevronLeft aria-hidden="true" size={14} />
           </Button>
           <Button
-            ariaLabel={copy.carousel.nextAria}
+            ariaLabel={copy.ready.carousel.nextAria}
             className="h-7 w-7 max-md:h-11 max-md:w-11"
             disabled={count <= 1}
-            onClick={props.onNext}
+            onClick={onNext}
             size="icon"
             variant="outline"
           >
@@ -104,7 +112,7 @@ export function ReadyInspectDrawer(props: {
           </Button>
         </div>
         <Button
-          ariaLabel={reviewCopy.ready.closeAria}
+          ariaLabel={copy.codePaste.close}
           className="h-8 w-8 max-md:h-11 max-md:w-11"
           onClick={onClose}
           size="icon"
@@ -116,55 +124,69 @@ export function ReadyInspectDrawer(props: {
 
       <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <CompanyAvatar company={summary.company} size="sm" />
+          <CompanyAvatar company={card.company} logoUrl={card.logoUrl} size="sm" />
           <div className="min-w-0 flex-1">
-            <h2 className={dsCardTitle}>{summary.title}</h2>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {readyCompanyLine(summary)}
-            </p>
+            <h2 className={dsCardTitle}>{roleTitle}</h2>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{companyLine}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {summary.score === null ? null : (
+          {card.score === null ? null : (
             <Badge className="tabular-nums" variant="signal">
-              {copy.matchPercent(summary.score)}
+              {copy.board.matchPercent(card.score)}
             </Badge>
           )}
-          {status === null ? null : (
-            <Badge variant={status.variant}>{status.label}</Badge>
-          )}
+          {proseBadge !== null && proseLabel !== null ? (
+            <Badge variant={proseBadge}>{proseLabel}</Badge>
+          ) : null}
         </div>
       </div>
     </div>
   );
 
   const footer =
-    sections === null ? undefined : (
+    plan === null ? undefined : (
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          ariaKeyshortcuts="A"
           className="max-md:flex-1"
-          disabled={!card.approvable}
-          onClick={props.onApprove}
+          onClick={() => {
+            onApprove(card);
+          }}
           size="sm"
           variant="primary"
         >
           <Check aria-hidden="true" size={14} />
-          <span>{copy.approve}</span>
+          <span>{copy.ready.approve}</span>
         </Button>
-        <Button onClick={props.onEditFirst} size="sm" variant="secondary">
+        <Button
+          ariaKeyshortcuts="E"
+          onClick={() => {
+            onEditRecommended(card);
+          }}
+          size="sm"
+          variant="secondary"
+        >
           <Pencil aria-hidden="true" size={14} />
-          <span>{copy.edit}</span>
+          <span>{copy.ready.edit}</span>
         </Button>
-        <Button onClick={props.onSkip} size="sm" variant="outline">
+        <Button
+          ariaKeyshortcuts="S"
+          onClick={() => {
+            onSkip(card);
+          }}
+          size="sm"
+          variant="outline"
+        >
           <X aria-hidden="true" size={14} />
-          <span>{copy.skip}</span>
+          <span>{copy.ready.skip}</span>
         </Button>
       </div>
     );
 
   return (
     <SlideOverDrawer
-      description={`${summary.company} · ${summary.title}`}
+      description={`${card.company} · ${roleTitle}`}
       footer={footer}
       header={header}
       onOpenChange={(open) => {
@@ -173,23 +195,31 @@ export function ReadyInspectDrawer(props: {
         }
       }}
       open
-      title={copy.drawerAria}
+      title={copy.ready.table.drawerAria}
     >
-      {sections === null ? (
-        <p className="text-sm text-muted-foreground">{copy.noPlan}</p>
+      {card.changes.length === 0 ? null : (
+        <Card className="mb-3.5 border-need/35 bg-need-soft/45 px-3.5 py-2 shadow-none">
+          <p className="text-xs leading-relaxed text-foreground">
+            <span className="font-semibold text-need">{copy.ready.changesTitle}</span>
+            {`: ${card.changes.join(". ")}.`}
+          </p>
+        </Card>
+      )}
+
+      {plan === null ? (
+        <p className="text-sm text-muted-foreground">{copy.ready.noPlan}</p>
       ) : (
         <ReadyAnswersPanel
-          answers={card.answers}
-          draft={props.draft}
-          editing={props.editing}
-          expanded={props.expanded}
-          onCancelEdit={props.onCancelEdit}
-          onChangeDraft={props.onChangeDraft}
-          onEdit={props.onEdit}
-          onSave={props.onSave}
-          onToggle={props.onToggle}
-          saving={props.saving}
-          sections={sections}
+          answers={plan.answers}
+          cardId={card.id}
+          editing={editing}
+          expanded={expanded}
+          onCancelEdit={onCancelEdit}
+          onEdit={onEdit}
+          onSave={onSave}
+          onToggle={onToggle}
+          resumeFilename={plan.resume?.filename ?? null}
+          saving={saving}
         />
       )}
     </SlideOverDrawer>

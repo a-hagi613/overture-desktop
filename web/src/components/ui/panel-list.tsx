@@ -16,9 +16,5 @@ export function PanelList({
   children: ReactNode;
   className?: string | undefined;
 }) {
-  return (
-    <div className={cn("divide-y divide-border px-4 sm:px-5", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("divide-y divide-border px-4 sm:px-5", className)}>{children}</div>;
 }

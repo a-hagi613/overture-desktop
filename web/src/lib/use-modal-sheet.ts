@@ -68,8 +68,7 @@ export function useModalSheet(
         (element) => element.offsetParent !== null,
       );
 
-    const target =
-      firstVisible(focusSelector) ?? firstVisible(FOCUSABLE) ?? node;
+    const target = firstVisible(focusSelector) ?? firstVisible(FOCUSABLE) ?? node;
 
     target.focus();
 
@@ -83,11 +82,8 @@ export function useModalSheet(
         return;
       }
 
-      const focusable = [
-        ...node.querySelectorAll<HTMLElement>(FOCUSABLE),
-      ].filter(
-        (element) =>
-          element.offsetParent !== null && !element.matches(":disabled"),
+      const focusable = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (element) => element.offsetParent !== null && !element.matches(":disabled"),
       );
 
       const first = focusable.at(0);
@@ -100,10 +96,7 @@ export function useModalSheet(
       if (event.shiftKey && globalThis.document.activeElement === first) {
         event.preventDefault();
         last.focus();
-      } else if (
-        !event.shiftKey &&
-        globalThis.document.activeElement === last
-      ) {
+      } else if (!event.shiftKey && globalThis.document.activeElement === last) {
         event.preventDefault();
         first.focus();
       }

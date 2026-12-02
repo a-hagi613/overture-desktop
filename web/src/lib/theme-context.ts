@@ -1,20 +1,35 @@
 import { createContext, useContext } from "react";
 
-import type { ThemeMode } from "./theme-mode.ts";
+import { copy } from "../../shared/copy.ts";
 
-export interface ThemeState {
-  theme: ThemeMode;
+export type Theme = "light" | "dark";
+
+const themeStorageKey = "overture.theme";
+
+const keepTheme = () => undefined;
+
+interface ThemeState {
+  theme: Theme;
   toggleTheme: () => void;
+  label: string;
 }
 
-export const ThemeContext = createContext<ThemeState>({
+const fallbackThemeState: ThemeState = {
   theme: "light",
-  toggleTheme: () => undefined,
-});
+  toggleTheme: keepTheme,
+  label: copy.shell.themeToDark,
+};
 
-/**
- * @returns The current theme and a toggle for it.
- */
-export function useTheme(): ThemeState {
+const ThemeContext = createContext<ThemeState>(fallbackThemeState);
+
+export function useTheme() {
   return useContext(ThemeContext);
 }
+
+export function themeStorageKeyOf() {
+  return themeStorageKey;
+}
+
+export { ThemeContext, fallbackThemeState };
+
+export type { ThemeState };
