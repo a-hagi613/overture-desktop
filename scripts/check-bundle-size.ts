@@ -128,8 +128,8 @@ export function inspectBundle(
   }
 
   for (const chunk of chunks) {
-
     const isCharts = /\/charts-[^/]+\.js$/u.test(chunk.path);
+
     const budget = isCharts
       ? BUNDLE_BUDGETS.vendorChartsRaw
       : BUNDLE_BUDGETS.chunkRaw;
