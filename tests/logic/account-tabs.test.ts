@@ -11,17 +11,12 @@ describe("Account settings tabs (#182)", () => {
     const slugs = ACCOUNT_TABS.map((tab) => tab.slug);
 
     expect(new Set(slugs).size).toBe(slugs.length);
-    expect(slugs).toEqual([
-      "limits",
-      "mail",
-      "phone",
-      "recovery",
-      "diagnostics",
-    ]);
+    expect(slugs).toEqual(["mail", "preferences", "security"]);
     expect(accountTabPath("mail")).toBe("/profile/account/mail");
   });
 
-  test("the default tab is one of the tabs", () => {
+  test("the default tab is Mail & applications", () => {
+    expect(ACCOUNT_DEFAULT_TAB).toBe("mail");
     expect(ACCOUNT_TABS.map((tab) => tab.slug)).toContain(ACCOUNT_DEFAULT_TAB);
   });
 

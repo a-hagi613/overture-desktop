@@ -90,7 +90,7 @@ test.describe("in-app updates", () => {
   }) => {
     await installFake(page, FEED_WITH_UPDATE);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/settings#settings-about");
+    await page.goto("/profile/account/security#settings-about");
 
     await expect(
       page.getByRole("heading", { name: "About Overture", level: 2 }),
@@ -115,7 +115,7 @@ test.describe("in-app updates", () => {
   }) => {
     await installFake(page, FEED_WITH_UPDATE);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/settings#settings-about");
+    await page.goto("/profile/account/security#settings-about");
     await page.getByRole("button", { name: "Check for updates" }).click();
 
     const banner = page.getByRole("region", { name: "Update" });
@@ -140,7 +140,7 @@ test.describe("in-app updates", () => {
     page,
   }) => {
     await installFake(page, FEED_WITH_UPDATE);
-    await page.goto("/settings#settings-about");
+    await page.goto("/profile/account/security#settings-about");
     await page.getByRole("button", { name: "Check for updates" }).click();
 
     await page
@@ -163,7 +163,7 @@ test.describe("in-app updates", () => {
     page,
   }) => {
     await installFake(page, { ...FEED_WITH_UPDATE, submitting: true });
-    await page.goto("/settings#settings-about");
+    await page.goto("/profile/account/security#settings-about");
     await page.getByRole("button", { name: "Check for updates" }).click();
 
     await page
@@ -187,7 +187,7 @@ test.describe("in-app updates", () => {
   }) => {
     await installFake(page, { ...FEED_WITH_UPDATE, checkFails: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/settings#settings-about");
+    await page.goto("/profile/account/security#settings-about");
 
     await page.getByRole("button", { name: "Check for updates" }).click();
 
@@ -207,7 +207,7 @@ test.describe("in-app updates", () => {
   }) => {
     await installFake(page, FEED_WITH_UPDATE, "dark");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/settings#settings-about");
+    await page.goto("/profile/account/security#settings-about");
     await page.getByRole("button", { name: "Check for updates" }).click();
 
     await expect(page.getByRole("region", { name: "Update" })).toBeVisible();

@@ -25,7 +25,7 @@ import type {
  * request is answered by the test. No real account, no real data, nothing leaves the loopback address.
  */
 
-const PHONE = "http://127.0.0.1:5174/app/";
+const PHONE = `http://127.0.0.1:${process.env.OVERTURE_E2E_PHONE_PORT ?? "5174"}/app/`;
 
 const PairBodySchema = z.object({
   relayId: z.string(),
