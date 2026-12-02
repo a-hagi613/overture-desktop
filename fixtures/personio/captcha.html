@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="job-application">
+      <form method="post" action="/job/personio-7004/apply">
+        <div class="form-group">
+          <label for="first_name">First name<span class="required">*</span></label>
+          <input id="first_name" name="first_name" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="email">Email<span class="required">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-group">
+          <label for="documents.cv">Resume<span class="required">*</span></label>
+          <input id="documents.cv" name="documents.cv" type="file" required />
+        </div>
+        <div class="h-captcha" data-sitekey="10000000-ffff-ffff-ffff-000000000001">
+          Please verify that you are human
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+  </body>
+</html>

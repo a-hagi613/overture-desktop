@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="job-show">
+      <form id="new_candidate" method="post" action="/o/recruitee-6004/c/new">
+        <div class="form-field">
+          <label for="candidate_name">Full name<span aria-hidden="true">*</span></label>
+          <input id="candidate_name" name="candidate[name]" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="candidate_email">Email<span aria-hidden="true">*</span></label>
+          <input id="candidate_email" name="candidate[email]" type="email" required />
+        </div>
+        <div class="h-captcha" data-sitekey="10000000-ffff-ffff-ffff-000000000001">
+          Please verify that you are human
+        </div>
+        <button type="submit">Send application</button>
+      </form>
+    </main>
+  </body>
+</html>
