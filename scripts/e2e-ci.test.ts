@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
   assignShards,
   buildReach,
@@ -131,6 +135,16 @@ test("the high-risk label runs the full suite", () => {
   ]);
 });
 
+test("the desktop-build label runs the full suite before a milestone merge", () => {
+  const result = plan(["docs/SPEC.md"], {
+    labels: parseLabels("desktop-build"),
+  });
+
+  expect(result.full).toBe(true);
+  expect(result.suites.e2e.selected).toHaveLength(2);
+  expect(result.suites.browser.selected).toHaveLength(2);
+});
+
 test("a push to main runs everything", () => {
   const result = plan(["docs/SPEC.md"], { isMain: true });
 
@@ -243,6 +257,89 @@ test("a non-empty selection yields one matrix entry per shard", () => {
     { shard: 1 },
     { shard: 2 },
   ]);
+});
+
+function runShard(args: readonly string[]) {
+  const child = Bun.spawnSync({
+    cmd: [process.execPath, "scripts/e2e-ci.ts", "shard", ...args],
+    cwd: join(import.meta.dir, ".."),
+  });
+
+  expect(child.exitCode).toBe(0);
+
+  return child.stdout.toString();
+}
+
+describe("the shard command", () => {
+  test("prints exactly this shard's files and can filter by runner", () => {
+    const directory = mkdtempSync(join(tmpdir(), "overture-e2e-plan-"));
+    const planPath = join(directory, "plan.json");
+
+    writeFileSync(
+      planPath,
+      JSON.stringify({
+        full: false,
+        reason: "test fixture",
+        suites: {
+          browser: {
+            selected: [
+              "tests/e2e/greenhouse-fixture.e2e.ts",
+              "tests/logic/greenhouse-filler.test.ts",
+            ],
+            shards: [
+              {
+                shard: 1,
+                files: [
+                  "tests/e2e/greenhouse-fixture.e2e.ts",
+                  "tests/logic/greenhouse-filler.test.ts",
+                ],
+              },
+            ],
+          },
+          e2e: { selected: [], shards: [] },
+        },
+        version: 1,
+      }),
+    );
+
+    try {
+      expect(
+        runShard(["--plan", planPath, "--suite", "browser", "--shard", "1"]),
+      ).toBe(
+        "tests/e2e/greenhouse-fixture.e2e.ts tests/logic/greenhouse-filler.test.ts",
+      );
+      expect(
+        runShard([
+          "--plan",
+          planPath,
+          "--suite",
+          "browser",
+          "--shard",
+          "1",
+          "--runner",
+          "bun",
+        ]),
+      ).toBe("tests/logic/greenhouse-filler.test.ts");
+      expect(
+        runShard([
+          "--plan",
+          planPath,
+          "--suite",
+          "browser",
+          "--shard",
+          "1",
+          "--runner",
+          "playwright",
+        ]),
+      ).toBe("tests/e2e/greenhouse-fixture.e2e.ts");
+      // An empty suite prints nothing, which the workflow turns into a successful no-op.
+      expect(
+        runShard(["--plan", planPath, "--suite", "e2e", "--shard", "1"]),
+      ).toBe("");
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
 });
 
 describe("the real repository layout", () => {
