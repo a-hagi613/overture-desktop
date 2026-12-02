@@ -17,6 +17,8 @@ import type { RelayPayload } from "@overture/shared/phone-crypto";
 import type { RelayEnvelope } from "@overture/shared/relay";
 import { z } from "zod";
 
+import { redactPhoneAnswer } from "./phone-view.ts";
+
 /** Where the device token comes from. The engine's token store satisfies this; the relay never caches its value. */
 export interface DeviceTokenSource {
   get: () => string | null;
@@ -171,7 +173,7 @@ async function answerSafely(
   context: FrameContext,
 ): Promise<LocalAnswer> {
   try {
-    return await context.answer("GET", path);
+    return redactPhoneAnswer(path, await context.answer("GET", path));
   } catch {
     return { status: 500, body: '{"error":"internal"}' };
   }
