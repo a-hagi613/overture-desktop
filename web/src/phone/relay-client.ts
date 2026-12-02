@@ -110,7 +110,41 @@ export async function pairFromQr(
  * @param deps The store, the transport and how long to wait for the desktop.
  * @returns The answer, offline, or unpaired.
  */
+let turn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Reads one allowed route from the desktop through the relay. Reads run one at a time: each one reads and writes the
+ * stored counters, so two overlapping reads could otherwise move the stored counter backwards and make every later
+ * request look like a replay.
+ * @param path The route, from the phone allow-list.
+ * @param deps The store, the transport and how long to wait for the desktop.
+ * @returns The answer, offline, or unpaired.
+ */
 export async function requestFromDesktop(
+  path: string,
+  deps: { store: PhoneStore; transport: PhoneTransport; timeoutMs: number },
+): Promise<RequestOutcome> {
+  const previous = turn;
+  const gate = Promise.withResolvers<unknown>();
+
+  turn = gate.promise;
+
+  try {
+    await previous;
+
+    return await readOnce(path, deps);
+  } finally {
+    gate.resolve(undefined);
+  }
+}
+
+/**
+ * One read, with the counters read and written inside it.
+ * @param path The route.
+ * @param deps The store, the transport and the timeout.
+ * @returns The answer, offline, or unpaired.
+ */
+async function readOnce(
   path: string,
   deps: { store: PhoneStore; transport: PhoneTransport; timeoutMs: number },
 ): Promise<RequestOutcome> {
@@ -228,7 +262,13 @@ async function acceptAnswer(
     return null;
   }
 
-  await input.store.write({ ...input.pairing, desktopCounter: opened.counter });
+  // Merge only the desktop's counter into the current pairing. The snapshot taken when the read began predates the
+  // phone's own counter write, so writing it back would move the phone's counter backwards.
+  const latest = await input.store.read();
+
+  if (latest !== null) {
+    await input.store.write({ ...latest, desktopCounter: opened.counter });
+  }
 
   return {
     kind: "answer",

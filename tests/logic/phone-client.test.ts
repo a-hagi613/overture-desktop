@@ -331,3 +331,28 @@ describe("§13 phone reads an allowed route through the relay", () => {
     expect(opened).toBe(0);
   });
 });
+
+describe("§13 phone counters move forward under overlapping reads", () => {
+  test("two reads at once both get answers and the stored phone counter never moves back", async () => {
+    const desktop = await desktopFor(RELAY_ID);
+    const { store } = await pairPhone(desktop);
+    const transport = transportTo(desktop);
+
+    const [first, second] = await Promise.all([
+      requestFromDesktop("/api/v1/today", {
+        store,
+        transport,
+        timeoutMs: 2000,
+      }),
+      requestFromDesktop("/api/v1/today", {
+        store,
+        transport,
+        timeoutMs: 2000,
+      }),
+    ]);
+
+    expect(first.kind).toBe("answer");
+    expect(second.kind).toBe("answer");
+    expect(store.held()?.phoneCounter).toBe(2);
+  });
+});
