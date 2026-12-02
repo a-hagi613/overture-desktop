@@ -62,15 +62,22 @@ jobs:
         shell: bash
         env:
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # The installer and the updater feed carry the tag's version (v0.1.2 -> 0.1.2), not the repo's placeholder.
+          version="${RELEASE_TAG#v}"
+          if ! printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::release tag ${RELEASE_TAG} is not vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
           if [ -n "${TAURI_UPDATER_PUBKEY}" ]; then
-            printf '{"plugins":{"updater":{"pubkey":"%s"}},"bundle":{"createUpdaterArtifacts":true}}\n' \
-              "${TAURI_UPDATER_PUBKEY}" > shell/src-tauri/updater.signing.json
+            printf '{"version":"%s","plugins":{"updater":{"pubkey":"%s"}},"bundle":{"createUpdaterArtifacts":true}}\n' \
+              "${version}" "${TAURI_UPDATER_PUBKEY}" > shell/src-tauri/updater.signing.json
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Building signed updater artifacts."
           else
-            printf '{}\n' > shell/src-tauri/updater.signing.json
+            printf '{"version":"%s"}\n' "${version}" > shell/src-tauri/updater.signing.json
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "::notice::TAURI_UPDATER_PUBKEY is not set; producing unsigned installers only."
           fi
