@@ -466,7 +466,8 @@
         "web/src/components/landing/landing-step-feed-card.tsx",
         "web/src/components/landing/landing-copy.ts",
         "web/src/components/landing/landing-hero-stack.tsx",
-        "web/src/components/time-language-section.tsx"
+        "web/src/components/time-language-section.tsx",
+        "web/shared/copy.ts"
       ],
       "rules": {
         "overture/no-hardcoded-geography": "off"
