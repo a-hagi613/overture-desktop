@@ -41,7 +41,8 @@ function sourceOrUser(source: string): ApplicationAnswer["source"] {
     source === "bank" ||
     source === "guess" ||
     source === "writing" ||
-    source === "user"
+    source === "user" ||
+    source === "blank"
   ) {
     return source;
   }

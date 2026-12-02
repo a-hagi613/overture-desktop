@@ -236,6 +236,86 @@ describe("§7.3/§8: a stored job becomes a card", () => {
     expect(engine.applications.list()).toHaveLength(0);
   });
 
+  test("keeps a required question nobody can answer as an empty, highlighted row", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    engine.seedJob();
+
+    const prep = prepService(engine, {
+      reader: {
+        read: async () =>
+          await Promise.resolve({
+            kind: "questions",
+            plan: {
+              fields: [
+                {
+                  fieldId: "name",
+                  fieldName: "name",
+                  fieldType: "text",
+                  label: "Full name",
+                  options: [],
+                  position: 0,
+                  required: true,
+                },
+                {
+                  fieldId: "office_code",
+                  fieldName: "office_code",
+                  fieldType: "text",
+                  label: "Preferred office code",
+                  options: [],
+                  position: 1,
+                  required: true,
+                },
+                {
+                  fieldId: "notes",
+                  fieldName: "notes",
+                  fieldType: "textarea",
+                  label: "Anything else we should know (optional)",
+                  options: [],
+                  position: 2,
+                  required: false,
+                },
+              ],
+              readPath: "greenhouse_questions_api",
+            },
+          }),
+      },
+    });
+
+    expect(await prep.prepareNext()).toBe("ready");
+
+    const [card] = engine.applications.list();
+    const detail = engine.applications.detail(card?.id ?? "");
+
+    const blank = detail.answers.find(
+      (answer) => answer.fieldId === "office_code",
+    );
+
+    expect(blank).toMatchObject({
+      flagged: false,
+      label: "Preferred office code",
+      required: true,
+      source: "blank",
+      value: "",
+    });
+
+    // An optional question the engine could not answer stays off the card instead of blocking Approve.
+    expect(detail.answers.some((answer) => answer.fieldId === "notes")).toBe(
+      false,
+    );
+
+    // The engine refuses the approval too, not only the card's disabled button.
+    expect(() =>
+      engine.applications.approve(
+        card?.id ?? "",
+        engine.applications.hashAnswers(card?.id ?? ""),
+      ),
+    ).toThrow("a required field is still empty");
+  });
+
   test("writes the letter from the resume the user uploaded", async () => {
     const engine = createHarness();
     harnesses.push(engine);

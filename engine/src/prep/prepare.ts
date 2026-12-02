@@ -126,11 +126,31 @@ function unansweredCard(
   };
 }
 
+/**
+ * The card's answers, as `application_answers` stores them.
+ *
+ * Every answered field comes through with its source. A required field the plan could not answer without guessing
+ * is stored as one `blank` row: the card shows it empty and highlighted and Approve stays disabled until the person
+ * fills it (`§8` step 4). An optional unknown field stays off the card, as before.
+ * @param fields The planned fields, in form order.
+ * @returns The answers to store.
+ */
 function answersFrom(fields: readonly PlannedField[]): ApplicationAnswer[] {
   const answers: ApplicationAnswer[] = [];
 
   for (const field of fields) {
     if (field.value === null || field.source === null) {
+      if (field.field.required) {
+        answers.push({
+          fieldId: field.field.fieldId,
+          label: field.field.label,
+          value: "",
+          source: "blank",
+          flagged: false,
+          required: true,
+        });
+      }
+
       continue;
     }
 
@@ -140,6 +160,7 @@ function answersFrom(fields: readonly PlannedField[]): ApplicationAnswer[] {
       value: field.value,
       source: field.source,
       flagged: field.flagged,
+      required: field.field.required,
     });
   }
 

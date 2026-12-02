@@ -26,12 +26,17 @@ export const NeedsYouReasonSchema = z.enum(NEEDS_YOU_REASONS);
 
 export const AtsSchema = z.enum(ATS_VALUES);
 
+/**
+ * Where an answer's value came from. `blank` marks a required field the engine could not answer without guessing:
+ * the card shows it empty and highlighted, and Approve stays disabled until the person fills it (`docs/SPEC.md` §8).
+ */
 export const AnswerSourceSchema = z.enum([
   "fact",
   "bank",
   "guess",
   "writing",
   "user",
+  "blank",
 ]);
 
 export const DocumentKindSchema = z.enum(["cover_letter", "why_us", "dossier"]);
@@ -40,6 +45,7 @@ export const DocumentKindSchema = z.enum(["cover_letter", "why_us", "dossier"]);
 export const ApplicationAnswerSchema = z.object({
   fieldId: IdSchema,
   label: z.string().min(1),
+  /** Empty for a `blank` required field the person still has to fill. */
   value: z.string(),
   source: AnswerSourceSchema,
   flagged: z.boolean(),

@@ -462,13 +462,28 @@ export function createApplicationService(
 
     approve: (id, answersHash) => {
       const row = selectRow(dependencies, id);
-      const current = hashAnswers(readAnswers(dependencies, id));
+      const answers = readAnswers(dependencies, id);
+      const current = hashAnswers(answers);
 
       if (answersHash !== current) {
         throw new ApplicationError(
           409,
           "stale_hash",
           "the answers changed since the card was shown; refresh before approving",
+        );
+      }
+
+      // §8 step 4, §9: a required field the engine could not answer without guessing is shown empty and blocks
+      // Approve until the person fills it. The card disables the button; this refuses a request that skips it.
+      if (
+        answers.some(
+          (answer) => answer.required === true && answer.value.trim() === "",
+        )
+      ) {
+        throw new ApplicationError(
+          409,
+          "required_answer_missing",
+          "a required field is still empty; fill it before approving",
         );
       }
 

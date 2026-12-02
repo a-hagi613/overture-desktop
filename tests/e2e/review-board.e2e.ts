@@ -109,7 +109,7 @@ function seed(): EngineState {
           fieldId: "start",
           label: "Start date",
           value: "",
-          source: "user",
+          source: "blank",
           flagged: false,
           required: true,
         },
@@ -437,6 +437,12 @@ test.describe("review and board (P7)", () => {
     await expect(
       page.getByText("Fill every required answer to approve."),
     ).toBeVisible();
+
+    // The engine stores an unanswered required field as a `blank` row; the card shows it empty and highlighted.
+    await expect(page.getByTestId("review-card")).toContainText("Start date");
+    await expect(page.getByTestId("review-card")).toContainText(
+      "Required and empty",
+    );
 
     await page.getByTestId("edit").click();
     await page.getByLabel("Start date").fill("2027-01-15");
