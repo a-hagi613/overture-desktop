@@ -15,14 +15,14 @@ export const PHONE_APP_PREFIX = "/app";
 /**
  * The phone app's content policy. Scripts, workers and the manifest come only from this origin; nothing is inline,
  * nothing is evaluated, and no other origin can frame the app. Styles may be inline because React and Motion set
- * some styles as attributes.
+ * some styles as attributes; fonts may be data URLs because Vite inlines the small subsets the build uses.
  */
 export const PHONE_APP_CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "font-src 'self'",
+  "font-src 'self' data:",
   "connect-src 'self'",
   "manifest-src 'self'",
   "worker-src 'self'",
