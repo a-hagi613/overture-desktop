@@ -1,0 +1,839 @@
+/**
+ * The server's end-to-end suite (`docs/SPEC.md` §20): every route against a real `wrangler dev` Worker and a real
+ * `AccountDO`, with local stand-ins for Google and Anthropic so no test touches the internet or a real account.
+ *
+ * The suite proves the parts unit tests cannot: the OAuth round trip, PKCE token exchange, invite-only waitlist,
+ * quota idempotency and caps over HTTP, AI pass-through with a month budget, metadata-only usage rows, and the
+ * exact §16 website claim.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  DesktopTokenResponseSchema,
+  MeResponseSchema,
+  QuotaClaimResponseSchema,
+} from "@overture/shared/server-api";
+
+import { z } from "zod";
+
+import { pkceChallenge, randomToken } from "@overture/server/crypto";
+import { WEBSITE_CLAIM } from "@overture/server/pages";
+
+const root = join(import.meta.dir, "..", "..");
+const wrangler = join(root, "node_modules", ".bin", "wrangler");
+const ADMIN_TOKEN = "e2e-admin-token";
+const BETTER_AUTH_SECRET = "e2e-only-not-a-real-auth-secret-x";
+const AI_BUDGET_MICROS = 1000;
+
+interface FakeServer {
+  port: number;
+  url: string;
+  stop: () => void;
+}
+
+interface FakeGoogle extends FakeServer {
+  setEmail: (email: string) => void;
+}
+
+interface FakeAnthropic extends FakeServer {
+  messageBodies: string[];
+}
+
+interface EngineCallback {
+  port: number;
+  code: Promise<string>;
+  stop: () => void;
+}
+
+const processes: (() => void)[] = [];
+let worker: ReturnType<typeof Bun.spawn> | null = null;
+let google: FakeGoogle;
+let anthropic: FakeAnthropic;
+let base = "";
+let logs = "";
+
+function listeningPort(server: { port: number | undefined }): number {
+  if (server.port === undefined) {
+    throw new Error("the local test server did not bind a port");
+  }
+
+  return server.port;
+}
+
+function freePort(): number {
+  const server = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+  const port = listeningPort(server);
+
+  void server.stop(true);
+
+  return port;
+}
+
+function startFakeGoogle(): FakeGoogle {
+  let currentEmail = "e2e-default@example.com";
+
+  const codes = new Map<
+    string,
+    { challenge: string; redirectUri: string; email: string }
+  >();
+
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/o/oauth2/v2/auth") {
+        const challenge = url.searchParams.get("code_challenge") ?? "";
+        const redirectUri = url.searchParams.get("redirect_uri") ?? "";
+
+        if (challenge === "" || redirectUri === "") {
+          return new Response("bad authorize request", { status: 400 });
+        }
+
+        const code = crypto.randomUUID();
+
+        codes.set(code, {
+          challenge,
+          redirectUri,
+          email: currentEmail,
+        });
+
+        const target = new URL(redirectUri);
+
+        target.searchParams.set("code", code);
+        target.searchParams.set("state", url.searchParams.get("state") ?? "");
+
+        return Response.redirect(target.toString(), 302);
+      }
+
+      if (url.pathname === "/token") {
+        const form = await request.formData();
+        const code = z.string().parse(form.get("code"));
+        const verifier = z.string().parse(form.get("code_verifier"));
+        const pending = codes.get(code);
+
+        if (pending === undefined) {
+          return Response.json({ error: "invalid_grant" }, { status: 400 });
+        }
+
+        if ((await pkceChallenge(verifier)) !== pending.challenge) {
+          return Response.json({ error: "invalid_grant" }, { status: 400 });
+        }
+
+        codes.delete(code);
+
+        return Response.json({
+          access_token: "e2e-google-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+        });
+      }
+
+      if (url.pathname === "/userinfo") {
+        return Response.json({
+          sub: "e2e-google-subject",
+          email: currentEmail,
+          email_verified: true,
+          name: "E2E Person",
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    },
+  });
+
+  const entry: FakeGoogle = {
+    port: listeningPort(server),
+    url: `http://127.0.0.1:${String(listeningPort(server))}`,
+    stop: () => {
+      void server.stop(true);
+    },
+    setEmail: (email) => {
+      currentEmail = email;
+    },
+  };
+
+  processes.push(entry.stop);
+
+  return entry;
+}
+
+function startFakeAnthropic(): FakeAnthropic {
+  const messageBodies: string[] = [];
+  let boundPort = 0;
+
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/v1/messages" && request.method === "POST") {
+        messageBodies.push(await request.text());
+
+        return Response.json({
+          id: "msg_e2e",
+          type: "message",
+          role: "assistant",
+          model: "claude-haiku-5-5",
+          content: [{ type: "text", text: "ok" }],
+          usage: { input_tokens: 100, output_tokens: 50 },
+        });
+      }
+
+      if (
+        url.pathname === "/v1/messages/batches" &&
+        request.method === "POST"
+      ) {
+        return Response.json({
+          id: "batch_e2e",
+          type: "message_batch",
+          processing_status: "in_progress",
+          request_counts: {
+            processing: 1,
+            succeeded: 0,
+            errored: 0,
+            canceled: 0,
+            expired: 0,
+          },
+          results_url: null,
+        });
+      }
+
+      if (url.pathname === "/v1/messages/batches/batch_e2e") {
+        return Response.json({
+          id: "batch_e2e",
+          type: "message_batch",
+          processing_status: "ended",
+          results_url: `http://127.0.0.1:${String(boundPort)}/results/batch_e2e`,
+        });
+      }
+
+      if (url.pathname === "/results/batch_e2e") {
+        return new Response(
+          `${JSON.stringify({
+            custom_id: "c1",
+            result: {
+              type: "succeeded",
+              message: {
+                id: "msg_batch",
+                model: "claude-haiku-5-5",
+                content: [{ type: "text", text: "ok" }],
+                usage: { input_tokens: 10, output_tokens: 5 },
+              },
+            },
+          })}\n`,
+          { headers: { "content-type": "application/x-ndjson" } },
+        );
+      }
+
+      return new Response("not found", { status: 404 });
+    },
+  });
+
+  boundPort = listeningPort(server);
+
+  const entry: FakeAnthropic = {
+    port: boundPort,
+    url: `http://127.0.0.1:${String(boundPort)}`,
+    stop: () => {
+      void server.stop(true);
+    },
+    messageBodies,
+  };
+
+  processes.push(entry.stop);
+
+  return entry;
+}
+
+function startEngineCallback(): EngineCallback {
+  const { promise: code, resolve: resolveCode } =
+    Promise.withResolvers<string>();
+
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const url = new URL(request.url);
+
+      if (url.pathname !== "/auth/callback") {
+        return new Response("not found", { status: 404 });
+      }
+
+      resolveCode(url.searchParams.get("code") ?? "");
+
+      return new Response("ok");
+    },
+  });
+
+  return {
+    port: listeningPort(server),
+    code,
+    stop: () => {
+      void server.stop(true);
+    },
+  };
+}
+
+function absorbCookies(jar: Map<string, string>, response: Response): void {
+  for (const cookie of response.headers.getSetCookie()) {
+    const pair = cookie.split(";")[0] ?? "";
+    const equals = pair.indexOf("=");
+
+    if (equals > 0) {
+      jar.set(pair.slice(0, equals), pair.slice(equals + 1));
+    }
+  }
+}
+
+function cookieHeader(jar: Map<string, string>): string {
+  return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
+async function adminCall(
+  path: string,
+  body: Record<string, string>,
+  token: string = ADMIN_TOKEN,
+): Promise<Response> {
+  return await fetch(`${base}/v1/admin/${path}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function startSignIn(): Promise<{
+  jar: Map<string, string>;
+  finish: Response;
+  engine: EngineCallback;
+  verifier: string;
+}> {
+  const engine = startEngineCallback();
+  const verifier = randomToken(32);
+  const challenge = await pkceChallenge(verifier);
+  const state = randomToken(16);
+  const jar = new Map<string, string>();
+
+  const start = await fetch(
+    `${base}/desktop/sign-in?state=${state}&challenge=${challenge}&port=${String(engine.port)}`,
+    { redirect: "manual" },
+  );
+
+  expect(start.status).toBe(302);
+
+  absorbCookies(jar, start);
+
+  const authorize = await fetch(start.headers.get("location") ?? "", {
+    redirect: "manual",
+  });
+
+  const callbackUrl = authorize.headers.get("location") ?? "";
+
+  const callback = await fetch(callbackUrl, {
+    redirect: "manual",
+    headers: { cookie: cookieHeader(jar) },
+  });
+
+  absorbCookies(jar, callback);
+
+  if (callback.status !== 302) {
+    engine.stop();
+
+    return { jar, finish: callback, engine, verifier };
+  }
+
+  const finish = await fetch(
+    new URL(callback.headers.get("location") ?? "", base).toString(),
+    { redirect: "manual", headers: { cookie: cookieHeader(jar) } },
+  );
+
+  return { jar, finish, engine, verifier };
+}
+
+async function signIn(email: string): Promise<string> {
+  const invited = await adminCall("invite", { email });
+
+  expect(invited.status).toBe(200);
+
+  google.setEmail(email);
+
+  const flow = await startSignIn();
+
+  expect(flow.finish.status).toBe(302);
+
+  const location = flow.finish.headers.get("location") ?? "";
+
+  expect(
+    location.startsWith(`http://127.0.0.1:${flow.engine.port}/auth/callback`),
+  ).toBe(true);
+
+  const delivered = await fetch(location);
+
+  expect(delivered.status).toBe(200);
+
+  const code = await flow.engine.code;
+
+  flow.engine.stop();
+
+  const tokenResponse = await fetch(`${base}/v1/desktop/token`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, verifier: flow.verifier }),
+  });
+
+  expect(tokenResponse.status).toBe(200);
+
+  const parsed = DesktopTokenResponseSchema.parse(await tokenResponse.json());
+
+  return parsed.token;
+}
+
+async function me(token: string): Promise<Response> {
+  return await fetch(`${base}/v1/me`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
+async function claim(token: string, applicationId: string): Promise<Response> {
+  return await fetch(`${base}/v1/quota/claim`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ applicationId }),
+  });
+}
+
+async function release(
+  token: string,
+  applicationId: string,
+): Promise<Response> {
+  return await fetch(`${base}/v1/quota/release`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ applicationId }),
+  });
+}
+
+async function waitForWorker(attempts: number): Promise<void> {
+  if (attempts === 0) {
+    throw new Error(`wrangler dev did not start\n${logs}`);
+  }
+
+  try {
+    const response = await fetch(`${base}/download`);
+
+    if (response.ok) {
+      return;
+    }
+  } catch {
+    // The local server is still starting.
+  }
+
+  await Bun.sleep(500);
+  await waitForWorker(attempts - 1);
+}
+
+async function startWorker(
+  googleStub: FakeGoogle,
+  anthropicStub: FakeAnthropic,
+): Promise<void> {
+  const port = freePort();
+  const inspectorPort = freePort();
+  const persistence = mkdtempSync(join(tmpdir(), "overture-server-e2e-"));
+
+  base = `http://127.0.0.1:${String(port)}`;
+
+  worker = Bun.spawn({
+    cmd: [
+      wrangler,
+      "dev",
+      "--config",
+      "server/wrangler.jsonc",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--inspector-port",
+      String(inspectorPort),
+      "--persist-to",
+      persistence,
+      "--var",
+      `PUBLIC_ORIGIN:${base}`,
+      "--var",
+      `ADMIN_TOKEN:${ADMIN_TOKEN}`,
+      "--var",
+      `BETTER_AUTH_SECRET:${BETTER_AUTH_SECRET}`,
+      "--var",
+      "GOOGLE_CLIENT_ID:e2e-client",
+      "--var",
+      "GOOGLE_CLIENT_SECRET:e2e-secret",
+      "--var",
+      `GOOGLE_AUTHORIZE_URL:${googleStub.url}/o/oauth2/v2/auth`,
+      "--var",
+      `GOOGLE_TOKEN_URL:${googleStub.url}/token`,
+      "--var",
+      `GOOGLE_USERINFO_URL:${googleStub.url}/userinfo`,
+      "--var",
+      "ANTHROPIC_API_KEY:not-a-real-anthropic-key",
+      "--var",
+      `ANTHROPIC_BASE_URL:${anthropicStub.url}`,
+      "--var",
+      `AI_MONTHLY_BUDGET_MICROS:${String(AI_BUDGET_MICROS)}`,
+    ],
+    cwd: root,
+    env: {
+      ...process.env,
+      CI: "1",
+      NO_COLOR: "1",
+      WRANGLER_SEND_METRICS: "false",
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  const decoder = new TextDecoder();
+
+  const pump = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
+    for await (const chunk of stream) {
+      logs += decoder.decode(chunk);
+    }
+  };
+
+  if (worker.stdout instanceof ReadableStream) {
+    void pump(worker.stdout);
+  }
+
+  if (worker.stderr instanceof ReadableStream) {
+    void pump(worker.stderr);
+  }
+
+  processes.push(() => {
+    worker?.kill();
+  });
+
+  await waitForWorker(120);
+}
+
+async function claimEach(
+  token: string,
+  applicationIds: readonly string[],
+): Promise<void> {
+  const [first, ...rest] = applicationIds;
+
+  if (first === undefined) {
+    return;
+  }
+
+  expect((await claim(token, first)).status).toBe(200);
+
+  await claimEach(token, rest);
+}
+
+describe("§15 server routes against wrangler dev", () => {
+  beforeAll(async () => {
+    google = startFakeGoogle();
+    anthropic = startFakeAnthropic();
+
+    await startWorker(google, anthropic);
+  }, 180_000);
+
+  afterAll(() => {
+    for (const stop of processes) {
+      stop();
+    }
+
+    if (process.env.OVERTURE_E2E_TRACE === "1") {
+      process.stderr.write(logs);
+    }
+  });
+
+  test("serves the exact §16 website claim on / and /download", async () => {
+    const pages = await Promise.all(
+      ["/", "/download"].map(async (path) => {
+        const response = await fetch(`${base}${path}`);
+
+        return {
+          body: await response.text(),
+          status: response.status,
+        };
+      }),
+    );
+
+    for (const page of pages) {
+      expect(page.status).toBe(200);
+      expect(page.body).toContain(WEBSITE_CLAIM);
+    }
+  }, 30_000);
+
+  test("/v1/admin/* requires the admin token", async () => {
+    const missing = await fetch(`${base}/v1/admin/invite`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "nobody@example.com" }),
+    });
+
+    expect(missing.status).toBe(401);
+
+    const wrong = await adminCall(
+      "invite",
+      { email: "nobody@example.com" },
+      "wrong-token",
+    );
+
+    expect(wrong.status).toBe(401);
+  }, 30_000);
+
+  test("a non-invited Google account sees the waitlist and ends the flow", async () => {
+    const email = `waitlist-${String(Date.now())}@example.com`;
+
+    google.setEmail(email);
+
+    const flow = await startSignIn();
+
+    expect(flow.finish.status).toBe(200);
+    expect(await flow.finish.text()).toContain("You're on the waitlist");
+    expect(flow.finish.headers.get("location")).toBeNull();
+  }, 30_000);
+
+  test("PKCE S256: a wrong verifier is refused and the right one still works", async () => {
+    const email = `pkce-${String(Date.now())}@example.com`;
+
+    await adminCall("invite", { email });
+
+    google.setEmail(email);
+
+    const flow = await startSignIn();
+
+    expect(flow.finish.status).toBe(302);
+
+    const delivered = await fetch(flow.finish.headers.get("location") ?? "");
+
+    expect(delivered.status).toBe(200);
+
+    const code = await flow.engine.code;
+
+    flow.engine.stop();
+
+    const wrong = await fetch(`${base}/v1/desktop/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, verifier: randomToken(32) }),
+    });
+
+    expect(wrong.status).toBe(400);
+
+    const right = await fetch(`${base}/v1/desktop/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, verifier: flow.verifier }),
+    });
+
+    expect(right.status).toBe(200);
+
+    const parsed = DesktopTokenResponseSchema.parse(await right.json());
+    const days = (Date.parse(parsed.expiresAt) - Date.now()) / 86_400_000;
+
+    expect(days).toBeGreaterThan(89);
+    expect(days).toBeLessThan(91);
+  }, 30_000);
+
+  test("trial, monthly plans and quota claim idempotency, release and caps", async () => {
+    const email = `quota-${String(Date.now())}@example.com`;
+    const token = await signIn(email);
+
+    const first = MeResponseSchema.parse(await (await me(token)).json());
+
+    expect(first.plan).toBe("trial");
+    expect(first.limits.applications).toBe(3);
+    expect(first.usedToday).toBe(0);
+
+    const firstClaim = QuotaClaimResponseSchema.parse(
+      await (await claim(token, "app-a")).json(),
+    );
+
+    expect(firstClaim.remainingToday).toBe(9);
+
+    const repeated = QuotaClaimResponseSchema.parse(
+      await (await claim(token, "app-a")).json(),
+    );
+
+    expect(repeated.remainingToday).toBe(9);
+
+    expect((await claim(token, "app-b")).status).toBe(200);
+    expect((await claim(token, "app-c")).status).toBe(200);
+
+    const overTrial = await claim(token, "app-d");
+
+    expect(overTrial.status).toBe(429);
+    expect(await overTrial.json()).toEqual({ reason: "period_cap" });
+
+    const released = await release(token, "app-c");
+
+    expect(released.status).toBe(200);
+    expect(await released.json()).toEqual({ released: true });
+
+    expect((await claim(token, "app-c")).status).toBe(200);
+
+    const monthly = await adminCall("plan", {
+      email,
+      plan: "month",
+    });
+
+    expect(monthly.status).toBe(200);
+
+    await claimEach(token, [
+      "app-e",
+      "app-f",
+      "app-g",
+      "app-h",
+      "app-i",
+      "app-j",
+      "app-k",
+    ]);
+
+    const overDaily = await claim(token, "app-l");
+
+    expect(overDaily.status).toBe(429);
+    expect(await overDaily.json()).toEqual({ reason: "daily_cap" });
+
+    const monthlyMe = MeResponseSchema.parse(await (await me(token)).json());
+
+    expect(monthlyMe.plan).toBe("month");
+    expect(monthlyMe.limits.applications).toBe(250);
+    expect(monthlyMe.limits.periodDays).toBe(30);
+    expect(monthlyMe.usedToday).toBe(10);
+    expect(monthlyMe.usedPeriod).toBe(10);
+  }, 60_000);
+
+  test("AI pass-through records metadata only, enforces the month budget and never logs a prompt", async () => {
+    const email = `ai-${String(Date.now())}@example.com`;
+    const token = await signIn(email);
+    const sentinel = `SENTINEL_${randomToken(12)}`;
+
+    const small = await fetch(`${base}/v1/ai/messages`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        purpose: "prep_question",
+        model: "claude-haiku-5-5",
+        maxTokens: 10,
+        messages: [{ role: "user", content: sentinel }],
+      }),
+    });
+
+    expect(small.status).toBe(200);
+
+    const afterSmall = MeResponseSchema.parse(await (await me(token)).json());
+
+    // 100 input tokens at $0.05/M plus 50 output at $0.25/M = 18 micros.
+    expect(afterSmall.aiBudgetLeftMicros).toBe(AI_BUDGET_MICROS - 18);
+
+    const tooBig = await fetch(`${base}/v1/ai/messages`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        purpose: "prep_writing",
+        model: "claude-haiku-5-5",
+        maxTokens: 8192,
+        messages: [{ role: "user", content: `${sentinel} big` }],
+      }),
+    });
+
+    expect(tooBig.status).toBe(429);
+
+    const batch = await fetch(`${base}/v1/ai/batches?purpose=prep_score`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        requests: [
+          {
+            custom_id: "c1",
+            params: {
+              model: "claude-haiku-5-5",
+              max_tokens: 10,
+              messages: [{ role: "user", content: sentinel }],
+            },
+          },
+        ],
+      }),
+    });
+
+    expect(batch.status).toBe(200);
+
+    const results = await fetch(
+      `${base}/v1/ai/batches/batch_e2e?purpose=prep_score`,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+
+    expect(results.status).toBe(200);
+    expect(await results.text()).toContain("c1");
+
+    const usage = await fetch(`${base}/v1/admin/usage`, {
+      headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+    });
+
+    expect(usage.status).toBe(200);
+
+    const usageText = await usage.text();
+
+    expect(usageText).not.toContain(sentinel);
+    expect(usageText).toContain("prep_question");
+    expect(usageText).toContain("prep_score");
+
+    const rows = z
+      .object({
+        usage: z.array(
+          z.object({
+            purpose: z.string(),
+            model: z.string(),
+            tokensIn: z.number(),
+            tokensOut: z.number(),
+            costMicros: z.number(),
+            at: z.string(),
+          }),
+        ),
+      })
+      .parse(JSON.parse(usageText));
+
+    const purposes = rows.usage.map((row) => row.purpose);
+
+    expect(purposes).toContain("prep_question");
+    expect(purposes).toContain("prep_score");
+
+    expect(logs).not.toContain(sentinel);
+  }, 60_000);
+
+  test("a revoked account's token stops working", async () => {
+    const email = `revoke-${String(Date.now())}@example.com`;
+    const token = await signIn(email);
+
+    expect((await me(token)).status).toBe(200);
+
+    const revoked = await adminCall("revoke", { email });
+
+    expect(revoked.status).toBe(200);
+    expect(await revoked.json()).toEqual({ revoked: true });
+    expect((await me(token)).status).toBe(401);
+  }, 30_000);
+});

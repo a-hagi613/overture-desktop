@@ -1,0 +1,286 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  adminRequestFor,
+  parseAdminCommand,
+  runAdminCommand,
+  USAGE,
+} from "@overture/server/admin";
+import {
+  constantTimeEqual,
+  parseJsonPayload,
+  pkceChallenge,
+  randomToken,
+  signPayload,
+  verifyPayload,
+} from "@overture/server/crypto";
+import { tokenHash } from "@overture/server/auth/session";
+import { createRateLimiter } from "@overture/server/auth/rate-limit";
+import { normaliseEmail } from "@overture/server/auth/accounts";
+import {
+  clearCookie,
+  parseCookies,
+  serialiseCookie,
+} from "@overture/server/auth/cookies";
+import { crossSiteRefusal, originAllowed } from "@overture/server/auth/origin";
+
+describe("§11.1 PKCE S256", () => {
+  test("matches the RFC 7636 appendix B vector", async () => {
+    expect(
+      await pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+    ).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  });
+
+  test("random tokens are unpadded base64url and do not repeat", () => {
+    const first = randomToken(32);
+    const second = randomToken(32);
+
+    expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    expect(first).not.toBe(second);
+  });
+});
+
+describe("§11.1 signed OAuth state", () => {
+  const secret = "test-only-not-a-real-auth-secret";
+
+  test("round-trips a payload", async () => {
+    const payload = {
+      state: "engine-state-1234",
+      challenge: "challenge".repeat(5),
+      port: 47_123,
+      exp: 1_800_000_000_000,
+    };
+
+    const token = await signPayload(secret, payload);
+
+    expect(await verifyPayload(secret, token)).toEqual(payload);
+  });
+
+  test("refuses a tampered value, another secret and a malformed token", async () => {
+    const token = await signPayload(secret, { state: "abc", exp: 1 });
+    const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
+
+    expect(await verifyPayload(secret, tampered)).toBeNull();
+    expect(
+      await verifyPayload("another-secret-another-secret-12", token),
+    ).toBeNull();
+    expect(await verifyPayload(secret, "no-dot")).toBeNull();
+    expect(await verifyPayload(secret, "!!!.???")).toBeNull();
+  });
+
+  test("parses only JSON payloads", () => {
+    expect(parseJsonPayload('{"a":1}')).toEqual({ a: 1 });
+    expect(parseJsonPayload("not json")).toBeNull();
+    expect(parseJsonPayload("undefined")).toBeNull();
+  });
+
+  test("constant-time comparison is exact", () => {
+    expect(constantTimeEqual("abc", "abc")).toBe(true);
+    expect(constantTimeEqual("abc", "abd")).toBe(false);
+    expect(constantTimeEqual("abc", "ab")).toBe(false);
+  });
+});
+
+describe("§11.1 token storage", () => {
+  test("stores a namespaced hash, never the raw token", async () => {
+    const token = randomToken(32);
+    const sessionHash = await tokenHash("session", token);
+    const codeHash = await tokenHash("desktop-code", token);
+
+    expect(sessionHash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(sessionHash).not.toBe(codeHash);
+    expect(sessionHash).not.toContain(token);
+    expect(await tokenHash("session", token)).toBe(sessionHash);
+  });
+});
+
+describe("§16 cookies and cross-site writes", () => {
+  test("session cookies are HttpOnly, SameSite=Lax, scoped and Secure on https", () => {
+    const secure = serialiseCookie("overture_session", "value", {
+      maxAgeSeconds: 60,
+      secure: true,
+    });
+
+    expect(secure).toContain("HttpOnly");
+    expect(secure).toContain("SameSite=Lax");
+    expect(secure).toContain("Path=/");
+    expect(secure).toContain("Max-Age=60");
+    expect(secure).toContain("Secure");
+    expect(
+      serialiseCookie("overture_session", "value", {
+        maxAgeSeconds: 60,
+        secure: false,
+      }),
+    ).not.toContain("Secure");
+    expect(clearCookie("overture_session", true)).toContain("Max-Age=0");
+  });
+
+  test("reads repeated and malformed cookies without throwing", () => {
+    const cookies = parseCookies("a=1; b=two=2; broken; overture_session=abc");
+
+    expect(cookies.get("a")).toBe("1");
+    expect(cookies.get("b")).toBe("two=2");
+    expect(cookies.get("overture_session")).toBe("abc");
+    expect(parseCookies(null).size).toBe(0);
+  });
+
+  test("refuses a cross-site write and allows same-origin and server calls", () => {
+    const origin = "https://overture-next.example.workers.dev";
+
+    const crossSite = new Request(`${origin}/v1/admin/invite`, {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    });
+
+    expect(originAllowed(crossSite, origin)).toBe(false);
+    expect(crossSiteRefusal(crossSite, origin)?.status).toBe(403);
+
+    const sameOrigin = new Request(`${origin}/v1/admin/invite`, {
+      method: "POST",
+      headers: { origin },
+    });
+
+    expect(crossSiteRefusal(sameOrigin, origin)).toBeNull();
+
+    const serverToServer = new Request(`${origin}/v1/admin/invite`, {
+      method: "POST",
+    });
+
+    expect(crossSiteRefusal(serverToServer, origin)).toBeNull();
+
+    const safeRead = new Request(`${origin}/v1/me`, {
+      method: "GET",
+      headers: { origin: "https://evil.example" },
+    });
+
+    expect(crossSiteRefusal(safeRead, origin)).toBeNull();
+  });
+});
+
+describe("§16 rate limits", () => {
+  test("allows the max, refuses the next and resets after the window", () => {
+    const limiter = createRateLimiter();
+
+    expect(limiter.consume("k", 0, 1000, 2).allowed).toBe(true);
+    expect(limiter.consume("k", 100, 1000, 2).allowed).toBe(true);
+
+    const refused = limiter.consume("k", 200, 1000, 2);
+
+    expect(refused.allowed).toBe(false);
+    expect(refused.retryAfterMs).toBe(800);
+    expect(limiter.consume("k", 1000, 1000, 2).allowed).toBe(true);
+  });
+});
+
+describe("§11.4 admin CLI", () => {
+  test("parses the three commands and normalises the address", () => {
+    expect(parseAdminCommand(["invite", "Person@Example.com"])).toEqual({
+      kind: "invite",
+      email: "person@example.com",
+    });
+    expect(parseAdminCommand(["plan", "a@b.co", "month"])).toEqual({
+      kind: "plan",
+      email: "a@b.co",
+      plan: "month",
+    });
+    expect(parseAdminCommand(["revoke", "a@b.co"])).toEqual({
+      kind: "revoke",
+      email: "a@b.co",
+    });
+  });
+
+  test("rejects a bad command, address or plan", () => {
+    expect(parseAdminCommand([])).toEqual({ message: USAGE });
+    expect(messageOf(["delete", "a@b.co"])).toContain("unknown command");
+    expect(messageOf(["invite", "nope"])).toContain("email");
+    expect(messageOf(["plan", "a@b.co", "platinum"])).toContain(
+      "trial, week, month or owner",
+    );
+  });
+
+  test("sends the expected path and bearer token", async () => {
+    const calls: { url: string; init: { headers: Record<string, string> } }[] =
+      [];
+
+    const code = await runAdminCommand(
+      { kind: "plan", email: "a@b.co", plan: "week" },
+      {
+        origin: "https://overture-next.example.workers.dev/",
+        token: "admin-token",
+      },
+      {
+        fetch: async (url, init): Promise<Response> => {
+          await Bun.sleep(0);
+          calls.push({ url, init });
+
+          return Response.json({ email: "a@b.co", plan: "week" });
+        },
+        write: () => undefined,
+        writeError: () => undefined,
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(
+      "https://overture-next.example.workers.dev/v1/admin/plan",
+    );
+    expect(calls[0]?.init.headers.authorization).toBe("Bearer admin-token");
+  });
+
+  test("a refused request exits non-zero and writes the error", async () => {
+    const errors: string[] = [];
+
+    const code = await runAdminCommand(
+      adminCommandForTest(),
+      { origin: "https://example.test", token: "bad" },
+      {
+        fetch: async (): Promise<Response> => {
+          await Bun.sleep(0);
+
+          return Response.json({ error: "unauthorized" }, { status: 401 });
+        },
+        write: () => undefined,
+        writeError: (text) => {
+          errors.push(text);
+        },
+      },
+    );
+
+    expect(code).toBe(1);
+    expect(errors.join("")).toContain("401");
+  });
+
+  test("maps each command to its route", () => {
+    expect(adminRequestFor({ kind: "invite", email: "a@b.co" }).path).toBe(
+      "/v1/admin/invite",
+    );
+    expect(adminRequestFor({ kind: "revoke", email: "a@b.co" }).path).toBe(
+      "/v1/admin/revoke",
+    );
+  });
+
+  test("email normalisation is trim and lowercase only", () => {
+    expect(normaliseEmail("  Person@Example.COM ")).toBe("person@example.com");
+  });
+});
+
+function messageOf(args: readonly string[]): string {
+  const parsed = parseAdminCommand(args);
+
+  if (!("message" in parsed)) {
+    throw new Error("expected the command to be rejected");
+  }
+
+  return parsed.message;
+}
+
+function adminCommandForTest() {
+  const parsed = parseAdminCommand(["revoke", "a@b.co"]);
+
+  if ("message" in parsed) {
+    throw new Error("test command did not parse");
+  }
+
+  return parsed;
+}

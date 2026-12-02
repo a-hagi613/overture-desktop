@@ -1,0 +1,41 @@
+// The `overture-next` Worker (`docs/SPEC.md` §4.2). Never add routes, zones or resources belonging to the
+// existing tryoverture.com deployment: this Worker is separate and deploys only by name.
+//
+// PUBLISHED AT: https://overture-next.<account>.workers.dev (workers.dev). The deploy workflow overrides
+// `PUBLIC_ORIGIN` with the repository variable of the same name; the value below is only the local dev origin.
+// Allowed bindings only: Durable Objects on the Workers Paid plan. No Containers, Browser Run, Queues, D1, KV or
+// Workers AI.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "overture-next",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "minify": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
+  "vars": {
+    "PUBLIC_ORIGIN": "http://127.0.0.1:8787",
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ACCOUNT",
+        "class_name": "AccountDO",
+      },
+      {
+        "name": "RELAY",
+        "class_name": "RelayDO",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AccountDO", "RelayDO"],
+    },
+  ],
+}
