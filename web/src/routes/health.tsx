@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { HealthResponse } from "@overture/shared";
 
+import { PageHeader } from "../components/page-header.tsx";
 import { MetricRow } from "../components/health/metric-row.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
@@ -56,7 +57,7 @@ export function HealthRoute() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-workspace-title">{reviewCopy.health.heading}</h1>
+      <PageHeader titleNode={reviewCopy.health.heading} />
 
       <Card ariaLabelledBy="health-engine" className="space-y-3 p-4">
         <h2 className="text-sm font-medium" id="health-engine">
