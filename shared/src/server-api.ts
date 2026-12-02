@@ -122,17 +122,33 @@ export const PushSubscribeRequestSchema = z.object({
   auth: z.string().min(1),
 });
 
-/** `POST /v1/pair/start` and `/v1/pair/finish`: ECDH P-256 public keys only (`§13`). */
+/** `POST /v1/pair/start` (desktop): the relay id, the desktop public key and the verifier of the pairing secret. */
 export const PairStartRequestSchema = z.object({
   relayId: IdSchema,
   desktopPublicKey: z.string().min(1).max(512),
+  /** base64url SHA-256 of the auth key; the secret itself never reaches the server (`§13`). */
+  verifier: z.string().length(43),
 });
 
+export const PairStartResponseSchema = z.object({
+  expiresAt: z.string(),
+});
+
+/** `POST /v1/pair/finish` (phone, signed in to the same account): the phone's key and its auth key. */
 export const PairFinishRequestSchema = z.object({
   relayId: IdSchema,
   phonePublicKey: z.string().min(1).max(512),
-  pairingSecret: z.string().min(16).max(256),
-  code: z.string().regex(/^\d{6}$/u),
+  authKey: z.string().length(43),
+});
+
+export const PairFinishResponseSchema = z.object({
+  paired: z.literal(true),
+});
+
+/** `GET /v1/pair/status?relayId=` (desktop): whether the phone has finished, with its public key once it has. */
+export const PairStatusResponseSchema = z.object({
+  state: z.enum(["waiting", "paired", "expired"]),
+  phonePublicKey: z.string().nullable(),
 });
 
 /** `/v1/admin/*`: invite, plan and revoke, called with `ADMIN_TOKEN` (`§11.4`). */
@@ -163,6 +179,7 @@ export const SERVER_ROUTES = [
   { method: "POST", path: "/v1/push/subscribe" },
   { method: "POST", path: "/v1/pair/start" },
   { method: "POST", path: "/v1/pair/finish" },
+  { method: "GET", path: "/v1/pair/status" },
   { method: "WS", path: "/v1/relay" },
   { method: "ALL", path: "/v1/admin/*" },
   { method: "ALL", path: "/api/auth/*" },

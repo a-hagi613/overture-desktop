@@ -9,8 +9,14 @@ export const bundledMigrations = {
     entries: [
       {
         idx: 0,
-        when: 1_796_168_190_852,
+        when: 1796168190852,
         tag: "0000_rich_the_phantom",
+        breakpoints: true,
+      },
+      {
+        idx: 1,
+        when: 1796182304976,
+        tag: "0001_high_hellfire_club",
         breakpoints: true,
       },
     ],
@@ -18,5 +24,7 @@ export const bundledMigrations = {
   migrations: {
     m0000:
       "CREATE TABLE `ai_usage` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`month` text NOT NULL,\n\t`purpose` text NOT NULL,\n\t`model` text NOT NULL,\n\t`tokens_in` integer NOT NULL,\n\t`tokens_out` integer NOT NULL,\n\t`cost_micros` integer NOT NULL,\n\t`at` text NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `ai_usage_month_index` ON `ai_usage` (`user_id`,`month`);--> statement-breakpoint\nCREATE TABLE `invites` (\n\t`email` text PRIMARY KEY NOT NULL,\n\t`created_by` text NOT NULL,\n\t`created_at` text NOT NULL,\n\t`consumed_at` text\n);\n--> statement-breakpoint\nCREATE TABLE `pairings` (\n\t`relay_id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`desktop_public_key` text NOT NULL,\n\t`phone_public_key` text,\n\t`created_at` text NOT NULL,\n\t`revoked_at` text,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `pairings_user_index` ON `pairings` (`user_id`);--> statement-breakpoint\nCREATE TABLE `plans` (\n\t`user_id` text PRIMARY KEY NOT NULL,\n\t`kind` text NOT NULL,\n\t`assigned_at` text NOT NULL,\n\t`assigned_by` text NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE TABLE `push_subscriptions` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`endpoint` text NOT NULL,\n\t`p256dh` text NOT NULL,\n\t`auth` text NOT NULL,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `push_subscriptions_endpoint_unique` ON `push_subscriptions` (`endpoint`);--> statement-breakpoint\nCREATE TABLE `quota_claims` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`application_id` text NOT NULL,\n\t`day` text NOT NULL,\n\t`state` text NOT NULL,\n\t`created_at` text NOT NULL,\n\t`released_at` text,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `quota_claims_application_unique` ON `quota_claims` (`user_id`,`application_id`);--> statement-breakpoint\nCREATE INDEX `quota_claims_day_index` ON `quota_claims` (`user_id`,`day`);--> statement-breakpoint\nCREATE TABLE `sessions` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`created_at` text NOT NULL,\n\t`expires_at` text NOT NULL,\n\t`revoked_at` text,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `sessions_token_hash_unique` ON `sessions` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `sessions_user_index` ON `sessions` (`user_id`);--> statement-breakpoint\nCREATE TABLE `users` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`email` text NOT NULL,\n\t`name` text,\n\t`created_at` text NOT NULL,\n\t`last_seen_at` text,\n\t`revoked_at` text\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `users_email_unique` ON `users` (`email`);",
+    m0001:
+      "DROP INDEX `pairings_user_index`;--> statement-breakpoint\nDROP TABLE `pairings`;--> statement-breakpoint\nCREATE TABLE `pairings` (\n\t`relay_id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`desktop_public_key` text NOT NULL,\n\t`phone_public_key` text,\n\t`verifier` text NOT NULL,\n\t`expires_at` text NOT NULL,\n\t`consumed_at` text,\n\t`created_at` text NOT NULL,\n\t`revoked_at` text,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action\n);--> statement-breakpoint\nCREATE INDEX `pairings_user_index` ON `pairings` (`user_id`);\n",
   },
 };
