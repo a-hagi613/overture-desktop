@@ -249,24 +249,6 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
     return;
   }
 
-  if (pathname === "/api/v1/resume" && method === "GET") {
-    if (!seed.resumeUploaded) {
-      await answer(route, 404, {
-        error: { code: "no_resume", message: "no resume has been uploaded" },
-      });
-
-      return;
-    }
-
-    await answer(route, 200, {
-      facts: RESUME_FACTS,
-      filename: "resume.pdf",
-      lines: RESUME_LINES,
-    });
-
-    return;
-  }
-
   if (pathname === "/api/v1/facts" && method === "GET") {
     await answer(route, 200, { facts: seed.facts });
 

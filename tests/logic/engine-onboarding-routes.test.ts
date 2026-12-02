@@ -1,7 +1,7 @@
 /**
  * The onboarding and recovery route contracts (`docs/SPEC.md` §7.0, §14.1).
  *
- * The web onboarding screens are built against these fifteen routes, so every one is exercised here against a real
+ * The web onboarding screens are built against these fourteen routes, so every one is exercised here against a real
  * migrated database: progress, facts, resume reading, places, roles, matches and the passphrase recovery file.
  */
 
@@ -167,9 +167,9 @@ afterEach(async () => {
   }
 });
 
-describe("the fifteen onboarding routes", () => {
+describe("the fourteen onboarding routes", () => {
   test("registers exactly the shared route list", () => {
-    expect(ONBOARDING_ENGINE_ROUTES).toHaveLength(15);
+    expect(ONBOARDING_ENGINE_ROUTES).toHaveLength(14);
   });
 
   test("records the plan step", async () => {
@@ -334,43 +334,6 @@ describe("the fifteen onboarding routes", () => {
     );
 
     expect(progress).toMatchObject({ resumeUploaded: true });
-  });
-
-  test("reads the stored resume back, with the facts the reader found", async () => {
-    const { server } = setup({
-      ai: clientReturning([JSON.stringify(extracted)]),
-    });
-
-    const bytes = new Uint8Array(await Bun.file(pdfPath).arrayBuffer());
-
-    await call(server, "/api/v1/resume", {
-      body: JSON.stringify({
-        pdfBase64: Buffer.from(bytes).toString("base64"),
-      }),
-      method: "POST",
-    });
-
-    const response = await call(server, "/api/v1/resume");
-    const review = ResumeReviewSchema.parse(await response.json());
-
-    expect(response.status).toBe(200);
-    expect(review.filename).toBe("resume.pdf");
-    expect(review.lines.length).toBeGreaterThan(0);
-    expect(review.facts).toMatchObject({
-      email: "jordan.avery@example.test",
-      legal_name: "Jordan Avery",
-    });
-  });
-
-  test("answers 404 when no resume has been uploaded yet", async () => {
-    const { server } = setup();
-
-    const response = await call(server, "/api/v1/resume");
-
-    expect(response.status).toBe(404);
-    expect(ErrorBodySchema.parse(await response.json()).error.code).toBe(
-      "no_resume",
-    );
   });
 
   test("refuses a resume that is not a readable PDF", async () => {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { copy } from "../../lib/copy.ts";
-import { useStoredResume } from "../../lib/onboarding-api.ts";
+import { useCachedResume } from "../../lib/onboarding-api.ts";
 import { Button } from "../ui/button.tsx";
 import { ResumeStep } from "./resume-step.tsx";
 
@@ -14,8 +14,8 @@ import { ResumeStep } from "./resume-step.tsx";
  */
 export function ResumeStepWithNext({ onNext }: { onNext: () => void }) {
   const [read, setRead] = useState(false);
-  const stored = useStoredResume();
-  const ready = read || (stored.data !== undefined && stored.data !== null);
+  const cached = useCachedResume();
+  const ready = read || cached !== null;
 
   return (
     <div className="space-y-6">

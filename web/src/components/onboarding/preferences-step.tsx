@@ -1,5 +1,9 @@
+import { SearchProfilesSchema } from "@overture/shared";
+import { useQuery } from "@tanstack/react-query";
+
 import { copy } from "../../lib/copy.ts";
-import { useFacts, useSearchProfiles } from "../../lib/onboarding-api.ts";
+import { engineClient } from "../../lib/engine.ts";
+import { useFacts } from "../../lib/onboarding-api.ts";
 import {
   preferencesFromFacts,
   preferencesFromProfile,
@@ -23,7 +27,16 @@ export function PreferencesStep({
   submitLabel: string;
 }) {
   const facts = useFacts();
-  const profiles = useSearchProfiles();
+
+  const profiles = useQuery({
+    queryFn: async () =>
+      engineClient().request(
+        "GET",
+        "/api/v1/search-profiles",
+        SearchProfilesSchema,
+      ),
+    queryKey: ["search-profiles"],
+  });
 
   if (facts.isPending || profiles.isPending) {
     return <LoadingNote label={copy.loading.preferences} />;

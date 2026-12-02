@@ -579,7 +579,6 @@ export const ONBOARDING_ENGINE_ROUTES = [
   { method: "GET", path: "/api/v1/facts" },
   { method: "PUT", path: "/api/v1/facts" },
   { method: "POST", path: "/api/v1/resume" },
-  { method: "GET", path: "/api/v1/resume" },
   { method: "GET", path: "/api/v1/places" },
   { method: "GET", path: "/api/v1/roles" },
   { method: "POST", path: "/api/v1/matches/count" },

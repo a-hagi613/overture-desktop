@@ -14,12 +14,10 @@ import {
   OnboardingStartResponseSchema,
   PlacesResponseSchema,
   ResumeReviewSchema,
-  SearchProfilesSchema,
 } from "@overture/shared";
 import type { FactValues, ResumeReview, SearchProfile } from "@overture/shared";
 
 import { useMe } from "./desktop-sign-in.ts";
-import { EngineApiError } from "./engine-client.ts";
 import { engineClient } from "./engine.ts";
 import type { OnboardingProgress } from "./onboarding-flow.ts";
 
@@ -163,45 +161,13 @@ export function useUploadResume() {
 const storedResumeKey = ["resume", "stored"] as const;
 
 /**
- * @returns The resume already on file, or null before one has been uploaded. Reading it lets Back and Forward show
- * the same lines and facts the upload showed (`docs/SPEC.md` §7.0 step 2).
+ * @returns The resume review from this session's upload, or null. Keeping it in the query cache means Back to the
+ * resume step shows the same lines without a second upload; a cold start resumes at the first unfinished step.
  */
-export function useStoredResume() {
-  return useQuery({
-    queryKey: storedResumeKey,
-    queryFn: async (): Promise<ResumeReview | null> => {
-      try {
-        return await engineClient().request(
-          "GET",
-          onboardingPath("/api/v1/resume"),
-          ResumeReviewSchema,
-        );
-      } catch (error) {
-        if (error instanceof EngineApiError && error.status === 404) {
-          return null;
-        }
+export function useCachedResume(): ResumeReview | null {
+  const queryClient = useQueryClient();
 
-        throw error;
-      }
-    },
-    retry: false,
-    staleTime: Infinity,
-  });
-}
-
-/**
- * @returns The saved search profiles, shared with Settings → Preferences so both screens read the same answer.
- */
-export function useSearchProfiles() {
-  return useQuery({
-    queryKey: ["search-profiles"],
-    queryFn: async () =>
-      engineClient().request(
-        "GET",
-        "/api/v1/search-profiles",
-        SearchProfilesSchema,
-      ),
-  });
+  return queryClient.getQueryData<ResumeReview>(storedResumeKey) ?? null;
 }
 
 /**

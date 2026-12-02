@@ -82,10 +82,24 @@ export function OnboardingStepRoute() {
   }
 
   const next = stepAfter(step);
+  const backTo = BACK_TO[step] ?? null;
 
   return (
     <OnboardingShell
-      backTo={BACK_TO[step] ?? null}
+      backControl={
+        backTo === null ? null : (
+          <a
+            className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
+            href={backTo}
+            onClick={(event) => {
+              event.preventDefault();
+              void navigate(backTo);
+            }}
+          >
+            {copy.shell.back}
+          </a>
+        )
+      }
       lede={copy.steps[step].lede}
       step={step}
       title={copy.steps[step].title}
