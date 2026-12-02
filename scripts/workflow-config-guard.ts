@@ -132,6 +132,73 @@ function triggerBlock(source: string) {
 }
 
 /**
+ * The `cancel-in-progress` value a workflow sets in its top-level `concurrency:` block.
+ * @param source The workflow source.
+ * @returns The trimmed expression or boolean literal, or null when there is none.
+ */
+export function readCancelInProgress(source: string): string | null {
+  const lines = source.split("\n");
+  const start = lines.findIndex((line) => /^concurrency:\s*$/u.test(line));
+
+  if (start === -1) {
+    return null;
+  }
+
+  for (const line of lines.slice(start + 1)) {
+    if (/^\S/u.test(line)) {
+      break;
+    }
+
+    const value = /^\s+cancel-in-progress:\s*(?<value>[^#]+)/u.exec(line)
+      ?.groups?.["value"];
+
+    if (value !== undefined) {
+      return value.trim();
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Whether a `cancel-in-progress` expression leaves the running `main` push run alone. A literal `true` (or any
+ * expression that does not single out `refs/heads/main`) cancels it, so a burst of merges can keep `main` from ever
+ * finishing a run.
+ * @param expression The workflow's `cancel-in-progress` value, or null when it has none.
+ * @returns True when the expression is false for `refs/heads/main`.
+ */
+export function keepsRunningMainRun(expression: string | null): boolean {
+  if (expression === null) {
+    return false;
+  }
+
+  return /github\.ref\s*!=\s*['"]refs\/heads\/main['"]/u.test(expression);
+}
+
+/**
+ * Flags a `ci.yml` that cancels its running push run on `main`.
+ * @param workflows Every workflow source.
+ * @returns One problem per offending `ci.yml`.
+ */
+export function findMainCancellationProblems(
+  workflows: readonly WorkflowSource[],
+): string[] {
+  const ci = workflows.find((workflow) => workflow.path === "ci.yml");
+
+  if (ci === undefined) {
+    return [];
+  }
+
+  if (keepsRunningMainRun(readCancelInProgress(ci.source))) {
+    return [];
+  }
+
+  return [
+    "ci.yml cancels the running push run on main, so a burst of merges can keep main from finishing a run; set cancel-in-progress to an expression that is false for refs/heads/main",
+  ];
+}
+
+/**
  * The triggers that fire this workflow without a person choosing it, in declaration order.
  * @param source The workflow source.
  * @returns The automatic triggers found in the workflow's `on:` block.
@@ -312,6 +379,7 @@ if (import.meta.main) {
       })),
     }),
     ...findScheduledSpendProblems({ workflows, allow: SPEND_ALLOWLIST }),
+    ...findMainCancellationProblems(workflows),
   ];
 
   for (const problem of problems) {
