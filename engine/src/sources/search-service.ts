@@ -39,6 +39,15 @@ export const SEARCH_POLL_OVERLAP_MS = 60 * 60_000;
 export const SEARCH_PAGE_SIZE = 100;
 export const SEARCH_MAX_PAGES = 5;
 export const SEARCH_CHANGES_MAX_PAGES = 5;
+
+/**
+ * How many postings one page resolves at once. Each resolution follows the posting's own `apply_url` redirects, so
+ * this is the slowest part of a poll: one at a time, a 500-posting backfill spends minutes before prep can start
+ * (`§7.1`, `§7.2`). The FreeHire page requests keep their own 2-per-second pace; this bounds only the parallel
+ * employer reads, so no single page is held open while hundreds of links are checked one by one.
+ */
+export const SEARCH_IDENTITY_CONCURRENCY = 6;
+
 export const SEARCH_RECHECK_MAX_ATTEMPTS = 3;
 export const SEARCH_RECHECK_RETRY_MS = 15 * 60_000;
 
@@ -239,20 +248,37 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     }
   }
 
+  /**
+   * Resolves and stores one page's postings, a few at a time.
+   * @param jobs The page's postings.
+   * @param report The poll counters.
+   * @param excluded The folded employer exclusions.
+   */
   async function processJobs(
     jobs: readonly FreehireJobRecord[],
-    index: number,
     report: SearchPollReport,
     excluded: ReadonlySet<string>,
   ): Promise<void> {
-    const job = jobs[index];
+    let next = 0;
 
-    if (job === undefined) {
-      return;
-    }
+    const worker = async (): Promise<void> => {
+      const job = jobs[next];
 
-    await processJob(job, report, excluded);
-    await processJobs(jobs, index + 1, report, excluded);
+      if (job === undefined) {
+        return;
+      }
+
+      next += 1;
+      await processJob(job, report, excluded);
+      await worker();
+    };
+
+    await Promise.all(
+      Array.from(
+        { length: Math.min(SEARCH_IDENTITY_CONCURRENCY, jobs.length) },
+        worker,
+      ),
+    );
   }
 
   async function pullPages(
@@ -281,7 +307,7 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
 
     report.pages += 1;
 
-    await processJobs(page.jobs, 0, report, excluded);
+    await processJobs(page.jobs, report, excluded);
 
     const reachedBoundary =
       mode === "fresh" &&
