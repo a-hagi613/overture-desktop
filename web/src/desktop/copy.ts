@@ -99,3 +99,18 @@ export const desktopSignInCopy = {
   browser:
     "Your browser opened the sign-in page. Finish there, then come back to this window; it will move on by itself.",
 } as const;
+
+export const recoveryCopy = {
+  title: "Keep a way back into your data",
+  lede: "Save one encrypted copy of the key that opens this computer's data. If it is ever lost, this file and its passphrase are the only way back.",
+  exportHeading: "Export recovery file",
+  body: "The key that opens your data lives in this computer's keychain. If it is ever lost, this file and its passphrase are the only way back. Store the file somewhere safe; we cannot recover it for you.",
+  passphrase: "Passphrase",
+  passphraseHelp: (count: number) => `At least ${String(count)} characters.`,
+  confirm: "Type it again",
+  mismatch: "The two passphrases do not match.",
+  save: "Save recovery file",
+  saving: "Saving",
+  saved: (path: string) => `Saved to ${path}`,
+  saveFailed: "The file was not saved. Try again.",
+} as const;
