@@ -2,49 +2,259 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Sample Role Application</title>
+    <title>Sample Clinical Research Coordinator | Paylocity</title>
   </head>
   <body>
-    <!-- Shape recorded from a live Paylocity apply page, with an invented employer and ids. -->
+    <!--
+      Shape recorded from a live Paylocity apply page (issue #154), with an invented employer, ids and person.
+      The Information and Work History blocks keep the live control vocabulary: `info.*` personal fields, the
+      `public-site-address-*` contact address, the react-select country widget (`aria-autocomplete="list"` with
+      its single-value node and a filtered option menu), the `workHistory.*` history block and its separate
+      `public-candidate-work-history-address-0-*` address, plus the education block's own city.
+    -->
     <div id="appDetailDiv" class="row">
       <div id="pcty-wr-apply-info" class="section-wrapper">
         <div class="section-heading">Information</div>
-        <div class="form-group form-required">
-          <label>First Name<span><em> (required)</em></span></label>
-          <input id="info.firstName" type="text" />
-        </div>
-        <div class="form-group form-required">
-          <label>Last Name<span><em> (required)</em></span></label>
-          <input id="info.lastName" type="text" />
-        </div>
-        <div class="form-group form-required">
-          <label>Email Address<span><em> (required)</em></span></label>
-          <input id="info.email" type="text" />
-        </div>
-        <div class="form-group form-required">
-          <label>Mobile Number<span><em> (required)</em></span></label>
-          <input id="info.cellPhone" type="text" />
+        <div class="form-group">
+          <label for="info.firstName" data-automation-id="info.firstName-label"><span>First Name</span></label>
+          <input id="info.firstName" type="text" required />
         </div>
         <div class="form-group">
-          <label>Address Line 1</label>
+          <label for="info.lastName"><span>Last Name</span></label>
+          <input id="info.lastName" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="info.email"><span>Email Address</span></label>
+          <input id="info.email" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="info.cellPhone"><span>Mobile Number</span></label>
+          <input id="info.cellPhone" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="public-site-address-country"
+            ><span>Country</span>
+            <div class="pcty-input-select" id="public-site-address-country-select-wrapper" data-select-options="United States|Canada|Mexico">
+              <div class="pcty-input-select-input-container">
+                <div class="input-select-input-single-value">United States</div>
+                <div class="pcty-input-select__input">
+                  <input
+                    id="public-site-address-country"
+                    type="text"
+                    aria-autocomplete="list"
+                    required
+                  />
+                </div>
+                <div class="pcty-input-select-clear" tabindex="0">
+                  <i aria-label="delete" role="img"></i>
+                </div>
+              </div>
+              <div
+                class="pcty-input-select-menu"
+                id="public-site-address-country-dropdown-list-container"
+                role="list"
+                hidden
+              ></div>
+              <div class="pcty-input-select-clear pcty-input-select-expand">
+                <i aria-label="expand" role="img"></i>
+              </div>
+            </div>
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="public-site-address-address-1"><span>Address Line 1</span></label>
           <input id="public-site-address-address-1" type="text" />
         </div>
         <div class="form-group">
-          <label>Zip Code</label>
-          <input id="public-site-address-zip" type="text" />
+          <label for="public-site-address-address-2"><span>Address Line 2</span></label>
+          <input id="public-site-address-address-2" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="public-site-address-city" id="public-site-address-city-label"
+            ><span>City</span></label
+          >
+          <input id="public-site-address-city" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="public-site-address-county"><span>County</span></label>
+          <input id="public-site-address-county" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="public-site-address-us-state" id="public-site-address-us-state-label"
+            ><span>State</span></label
+          >
+          <input id="public-site-address-us-state" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="public-site-address-zip" id="public-site-address-zip-label"
+            ><span>Zip Code</span></label
+          >
+          <input id="public-site-address-zip" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="btn-resume"><span>Resume</span></label>
+          <input id="btn-resume" type="file" accept=".pdf,.doc,.docx" required />
         </div>
       </div>
       <div id="pcty-wr-apply-workhistory" class="section-wrapper">
-        <div class="section-heading">Work History</div>
-        <div class="form-group form-required">
-          <label>Company Name<span><em> (required)</em></span></label>
-          <input id="workHistory.companyName.0" type="text" />
+        <div class="section-heading">Work History 1</div>
+        <div class="form-group">
+          <label data-for="Company Name"><span>Company Name</span></label>
+          <input id="workHistory.companyName.0" type="text" required />
         </div>
-        <div class="form-group form-required">
-          <label>Position<span><em> (required)</em></span></label>
-          <input id="workHistory.position.0" type="text" />
+        <div class="form-group">
+          <label data-for="Position"><span>Position</span></label>
+          <input id="workHistory.position.0" type="text" required />
+        </div>
+        <div class="form-group">
+          <label data-for="Company Phone Number"><span>Company Phone Number</span></label>
+          <input id="workHistory.companyPhone.0" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="public-candidate-work-history-address-0-country"
+            ><span>Country</span>
+            <div class="pcty-input-select" id="public-candidate-work-history-address-0-country-select-wrapper" data-select-options="United States|Canada|Mexico">
+              <div class="pcty-input-select-input-container">
+                <div class="input-select-input-single-value">United States</div>
+                <div class="pcty-input-select__input">
+                  <input
+                    id="public-candidate-work-history-address-0-country"
+                    type="text"
+                    aria-autocomplete="list"
+                    required
+                  />
+                </div>
+                <div class="pcty-input-select-clear" tabindex="0">
+                  <i aria-label="delete" role="img"></i>
+                </div>
+              </div>
+              <div
+                class="pcty-input-select-menu"
+                id="public-candidate-work-history-address-0-country-dropdown-list-container"
+                role="list"
+                hidden
+              ></div>
+              <div class="pcty-input-select-clear pcty-input-select-expand">
+                <i aria-label="expand" role="img"></i>
+              </div>
+            </div>
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="public-candidate-work-history-address-0-city"><span>City</span></label>
+          <input id="public-candidate-work-history-address-0-city" type="text" required />
+        </div>
+        <label class="config-app-checkbox-label">
+          <input id="workHistory.currentlyWorkingHere.0" type="checkbox" />
+          Currently Working Here
+        </label>
+      </div>
+      <div id="pcty-wr-apply-education" class="section-wrapper">
+        <div class="section-heading">Education History 1</div>
+        <div class="form-group">
+          <label data-for="School Name"><span>School Name</span></label>
+          <input id="educationHistory.name.0" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="educationHistory.city.0"><span>City</span></label>
+          <input id="educationHistory.city.0" type="text" />
         </div>
       </div>
     </div>
+    <script>
+      // The live Paylocity country widget: a text input drives a filtered option menu and the chosen value is
+      // shown in its own node, never in the input (react-select's single-value behaviour).
+      for (const box of document.querySelectorAll("[data-select-options]")) {
+        const input = box.querySelector("input");
+        const shown = box.querySelector(".input-select-input-single-value");
+        const menu = box.querySelector("[role='list']");
+        const clear = box.querySelector("[aria-label='delete']");
+        const expand = box.querySelector("[aria-label='expand']");
+        const all = box.dataset.selectOptions.split("|");
+
+        const render = () => {
+          const query = input.value.trim().toLowerCase();
+          menu.replaceChildren(
+            ...all
+              .filter((option) => option.toLowerCase().includes(query))
+              .map((option) => {
+                const node = document.createElement("div");
+                node.setAttribute("role", "listitem");
+                node.setAttribute("title", option);
+                node.textContent = option;
+                node.addEventListener("mousedown", (event) => {
+                  event.preventDefault();
+                  shown.textContent = option;
+                  input.value = "";
+                  menu.hidden = true;
+
+                  // The live board re-keys the contact address for a non-US country and clears the old values.
+                  if (
+                    option === "Canada" &&
+                    input.id === "public-site-address-country"
+                  ) {
+                    const rename = (from, to, text) => {
+                      const element = document.getElementById(from);
+                      const label = document.querySelector(
+                        `label[for="${from}"]`,
+                      );
+
+                      if (element !== null) {
+                        element.setAttribute("id", to);
+                        element.value = "";
+                      }
+
+                      if (label !== null) {
+                        label.setAttribute("for", to);
+                        const span = label.querySelector("span");
+
+                        if (span !== null) {
+                          span.textContent = text;
+                        }
+                      }
+                    };
+
+                    rename(
+                      "public-site-address-city",
+                      "public-site-address-locality",
+                      "Locality",
+                    );
+                    rename(
+                      "public-site-address-us-state",
+                      "public-site-address-admin-area",
+                      "Administrative Area",
+                    );
+                    rename(
+                      "public-site-address-zip",
+                      "public-site-address-postal-code",
+                      "Postal Code",
+                    );
+                  }
+                });
+                return node;
+              }),
+          );
+          menu.hidden = false;
+        };
+
+        input.addEventListener("focus", () => {
+          input.value = shown.textContent;
+        });
+        input.addEventListener("input", render);
+        input.addEventListener("blur", () => {
+          input.value = "";
+          menu.hidden = true;
+        });
+        expand.addEventListener("click", () => {
+          render();
+        });
+        clear.addEventListener("click", (event) => {
+          event.preventDefault();
+          shown.textContent = "";
+          input.value = "";
+          menu.hidden = true;
+        });
+      }
+    </script>
   </body>
 </html>

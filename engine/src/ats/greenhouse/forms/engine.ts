@@ -162,17 +162,25 @@ async function optionEntries(list: Locator) {
 
 async function chosenComboboxValue(field: Locator) {
   return field.evaluate((element) => {
-    const container = element.closest(".select__container");
+    // react-select and Paylocity's input-select keep the chosen label in their own node, never in the input.
+    let ancestor = element.parentElement;
 
-    if (container === null) {
-      return element instanceof HTMLInputElement ? element.value : "";
+    for (let depth = 0; depth < 4 && ancestor !== null; depth += 1) {
+      const shown = ancestor.querySelector(
+        ".select__single-value, .Select-value-label, [class*='single-value']",
+      );
+
+      const text = (shown?.textContent ?? "").replaceAll(/\s+/gu, " ").trim();
+
+      if (text !== "") {
+        return text;
+      }
+
+      ancestor = ancestor.parentElement;
     }
 
-    const shown =
-      container.querySelector(".select__single-value")?.textContent ?? "";
-
-    if (shown.trim() !== "") {
-      return shown.replaceAll(/\s+/gu, " ").trim();
+    if (element instanceof HTMLInputElement && element.value.trim() !== "") {
+      return element.value;
     }
 
     const id = element.getAttribute("id") ?? "";
@@ -191,9 +199,9 @@ async function verifyComboboxChoice(
   field: Locator,
   option: ComboboxOption | undefined,
 ) {
-  await field.press("Escape");
-
   if (option === undefined) {
+    await field.press("Escape");
+
     return false;
   }
 
@@ -206,7 +214,15 @@ async function verifyComboboxChoice(
       target.startsWith(norm(chosen)) ||
       norm(chosen).includes(target));
 
-  return shown || (option.value !== "" && chosen === option.value);
+  if (shown || (option.value !== "" && chosen === option.value)) {
+    // The option click already closed the menu. Escape clears a react-select's value, so only reset a
+    // choice that did not stick.
+    return true;
+  }
+
+  await field.press("Escape");
+
+  return false;
 }
 
 async function chooseFromCombobox(page: Page, field: Locator, wanted: string) {
@@ -249,7 +265,10 @@ async function chooseFromCombobox(page: Page, field: Locator, wanted: string) {
     return false;
   }
 
-  const searched = await optionEntries(await comboboxList(page, field));
+  // Re-query after typing: the menu replaces its nodes, and the list from before the search may be a
+  // different element (a selected `role="option"` label) that would click the wrong entry.
+  const searchedList = await comboboxList(page, field);
+  const searched = await optionEntries(searchedList);
 
   if (searched.length === 0) {
     return false;
@@ -261,7 +280,7 @@ async function chooseFromCombobox(page: Page, field: Locator, wanted: string) {
   );
 
   if (index >= 0) {
-    await list.nth(index).click();
+    await searchedList.nth(index).click();
 
     return verifyComboboxChoice(field, searched[index]);
   }
@@ -280,7 +299,7 @@ async function chooseFromCombobox(page: Page, field: Locator, wanted: string) {
     );
 
     if (fallback >= 0) {
-      await list.nth(fallback).click();
+      await searchedList.nth(fallback).click();
 
       return verifyComboboxChoice(field, searched[fallback]);
     }
@@ -603,6 +622,34 @@ const normaliseLabel = (raw: string) =>
       .replace(/:\s*$/u, ""),
   );
 
+/** The same address question under another country's wording: City/Locality, State/Province, Zip/Postal code. */
+const ADDRESS_LABEL_GROUPS: readonly (readonly RegExp[])[] = [
+  [/\bcity\b/u, /\blocalit(?:y|ies)\b/u, /\btown\b/u],
+  [/\bstate\b/u, /\bprovince\b/u, /\bregion\b/u, /\badministrative area\b/u],
+  [/\bzip\b/u, /\bzip code\b/u, /\bpostal code\b/u, /\bpostcode\b/u],
+  [/\bcounty\b/u, /\bdistrict\b/u],
+];
+
+/**
+ * Whether two labels name the same address question in different locales. A form that switches its country
+ * re-keys City to Locality and State to Administrative Area; the person's city and state answers still apply.
+ *
+ * @param left One normalised label.
+ * @param right Another normalised label.
+ * @returns True when both fall in one address group.
+ */
+export function sameAddressQuestion(left: string, right: string) {
+  if (left === "" || right === "") {
+    return false;
+  }
+
+  return ADDRESS_LABEL_GROUPS.some(
+    (group) =>
+      group.some((pattern) => pattern.test(left)) &&
+      group.some((pattern) => pattern.test(right)),
+  );
+}
+
 export const isPositiveAnswer = (answer: string | null) =>
   answer !== null &&
   !["", "0", "false", "no", "unchecked"].includes(norm(answer));
@@ -626,14 +673,23 @@ function liveMatchesExpectation(
       return true;
     }
 
-    return wanted !== "" && live === wanted && !control.hidden;
+    return (
+      wanted !== "" &&
+      (live === wanted || sameAddressQuestion(live, wanted)) &&
+      !control.hidden
+    );
   }
 
   if (wanted === "" || live === "") {
     return false;
   }
 
-  return live === wanted || live.includes(wanted) || wanted.includes(live);
+  return (
+    live === wanted ||
+    live.includes(wanted) ||
+    wanted.includes(live) ||
+    sameAddressQuestion(live, wanted)
+  );
 }
 
 const optionValueMatches = (option: LiveOption, wanted: string) => {
@@ -1147,7 +1203,11 @@ async function readLiveForm(scope: FormScope) {
           return null;
         }
 
-        if (element.getAttribute("role") === "combobox") {
+        if (
+          element.getAttribute("role") === "combobox" ||
+          element.getAttribute("aria-autocomplete") === "list" ||
+          element.getAttribute("aria-haspopup") === "listbox"
+        ) {
           return "select";
         }
 
@@ -1223,6 +1283,22 @@ async function readLiveForm(scope: FormScope) {
        * @returns True when the control is the phone field's country selector.
        */
       isPhoneCountryOf: (element: Element) => {
+        const named = `${element.getAttribute("id") ?? ""} ${element.getAttribute("name") ?? ""} ${element.getAttribute("aria-label") ?? ""}`;
+
+        const dialCode =
+          /phone.{0,20}country|country.{0,20}(?:code|phone)|dial(?:ling)?.{0,4}code/iu.test(
+            named,
+          ) ||
+          /dial(?:ling)?.{0,4}code/iu.test(
+            dom.textOf(element.closest("label")),
+          );
+
+        if (dialCode) {
+          const form = element.closest("form") ?? element.ownerDocument;
+
+          return form.querySelector("input[type='tel']") !== null;
+        }
+
         if (element.getAttribute("role") !== "combobox") {
           return false;
         }
@@ -1235,6 +1311,40 @@ async function readLiveForm(scope: FormScope) {
           wrapper !== null &&
           wrapper.querySelector("input[type='tel']") !== null
         );
+      },
+      /**
+       * Whether a select's shown text is its prompt rather than a chosen value.
+       * @param text The text the widget shows.
+       * @returns True for a placeholder such as "Select a state".
+       */
+      blankOptionText: (text: string) =>
+        /^(?:-|–|none|no answer|prefer not to say|keine angabe|bitte wählen|please select|select|select an option|select a state|choose an option)$/iu.test(
+          text.trim(),
+        ),
+      /**
+       * The text a select widget shows for its chosen option. react-select and Paylocity's input-select keep it
+       * in their own node beside the search input.
+       * @param element The select's search input.
+       * @returns The chosen label, or an empty string when nothing is chosen.
+       */
+      shownSelectValueOf: (element: Element) => {
+        let node = element.parentElement;
+
+        for (let depth = 0; depth < 4 && node !== null; depth += 1) {
+          const shown = node.querySelector(
+            ".select__single-value, .Select-value-label, [class*='single-value']",
+          );
+
+          const text = dom.textOf(shown);
+
+          if (text !== "") {
+            return text;
+          }
+
+          node = node.parentElement;
+        }
+
+        return "";
       },
       hostNameOf: (element: Element) => {
         let node = element.parentElement;
@@ -1393,7 +1503,7 @@ async function readLiveForm(scope: FormScope) {
         if (id !== null && id !== "") {
           for (const label of root.querySelectorAll("label[for]")) {
             if (label.getAttribute("for") === id) {
-              return dom.textOf(label);
+              return dom.ownTextOf(label);
             }
           }
         }
@@ -1415,7 +1525,7 @@ async function readLiveForm(scope: FormScope) {
             }
           }
 
-          return dom.textOf(wrapping);
+          return dom.ownTextOf(wrapping);
         }
 
         const before = dom.labelBeforeOf(element);
@@ -1507,6 +1617,26 @@ async function readLiveForm(scope: FormScope) {
       },
       textOf: (node: Node | null) =>
         (node?.textContent ?? "").replaceAll(/\s+/gu, " ").trim(),
+      // A design-system label wraps its own control, whose chosen value is not part of the question.
+      ownTextOf: (node: Element | null) => {
+        if (node === null) {
+          return "";
+        }
+
+        const clone = node.cloneNode(true);
+
+        if (!(clone instanceof Element)) {
+          return dom.textOf(node);
+        }
+
+        for (const child of clone.querySelectorAll(
+          "input, select, textarea, [role='combobox'], [role='listbox'], [class*='single-value'], [class*='Select-value']",
+        )) {
+          child.remove();
+        }
+
+        return dom.textOf(clone);
+      },
     };
 
     const controls: LiveControl[] = [];
@@ -1657,10 +1787,7 @@ async function readLiveForm(scope: FormScope) {
 
         const blank = selected.every(
           (option) =>
-            option.value === "" ||
-            /^(?:-|–|none|no answer|prefer not to say|keine angabe|bitte wählen|please select|select|select an option|choose an option)$/iu.test(
-              dom.textOf(option).trim(),
-            ),
+            option.value === "" || dom.blankOptionText(dom.textOf(option)),
         );
 
         controls.push({
@@ -1680,6 +1807,7 @@ async function readLiveForm(scope: FormScope) {
           value: blank
             ? ""
             : selected.map((option) => dom.textOf(option)).join(", "),
+          widget: dom.isPhoneCountryOf(element) ? "phone_country" : null,
         });
 
         continue;
@@ -1765,7 +1893,7 @@ async function readLiveForm(scope: FormScope) {
           continue;
         }
 
-        if (element.getAttribute("role") === "combobox") {
+        if (fieldType === "select") {
           const listboxId = element.getAttribute("aria-controls") ?? "";
           const listbox = listboxId === "" ? null : dom.byId(listboxId);
 
@@ -1784,13 +1912,10 @@ async function readLiveForm(scope: FormScope) {
                   }),
                 );
 
-          const container = element.closest(".select__container");
+          const shown = dom.shownSelectValueOf(element);
 
-          const shown = dom.textOf(
-            container?.querySelector(".select__single-value") ?? null,
-          );
-
-          let selected = shown;
+          // "Select a state" is the widget's prompt, not a chosen value.
+          let selected = dom.blankOptionText(shown) ? "" : shown;
 
           if (selected === "") {
             const hidden = [
@@ -1810,11 +1935,7 @@ async function readLiveForm(scope: FormScope) {
             selected = matched?.label ?? raw;
           }
 
-          if (
-            selected === "" &&
-            container === null &&
-            element.value.trim() !== ""
-          ) {
+          if (selected === "" && shown === "" && element.value.trim() !== "") {
             selected = element.value;
           }
 
@@ -2087,13 +2208,33 @@ const checkLiveForm: (
     );
   };
 
-  for (const expectation of expectations) {
-    const control =
-      live.controls.find(
+  const controlFor = (expectation: LiveFormExpectation) => {
+    const wanted = expectation.fieldName ?? "";
+
+    // An exact name or id wins over any label match: a live form can repeat "City" (contact, employer,
+    // school), and a label match must never hand one section's answer to another's control.
+    if (wanted !== "") {
+      const exact = live.controls.find(
         (candidate) =>
           candidate.widget !== "phone_country" &&
-          liveMatchesExpectation(expectation, candidate),
-      ) ??
+          (candidate.key === wanted || candidate.name === wanted),
+      );
+
+      if (exact !== undefined) {
+        return exact;
+      }
+    }
+
+    return live.controls.find(
+      (candidate) =>
+        candidate.widget !== "phone_country" &&
+        liveMatchesExpectation(expectation, candidate),
+    );
+  };
+
+  for (const expectation of expectations) {
+    const control =
+      controlFor(expectation) ??
       (expectation.fieldType === "file"
         ? fileControlFor(live.controls, expectation)
         : undefined);
@@ -2147,15 +2288,28 @@ const checkLiveForm: (
     }
 
     if (control.disabled) {
-      add({
-        answer: expectation.answer,
-        fieldName: expectation.fieldName,
-        fieldType: expectation.fieldType,
-        kind: "value_mismatch",
-        label: expectation.label,
-        options: [...expectation.options],
-        unexpected: false,
-      });
+      const unanswered =
+        expectation.answer === null || norm(expectation.answer) === "";
+
+      // A control the board keeps disabled is not something the fill can write, and an unanswered control
+      // that already holds nothing (an unchecked consent checkbox, for one) is not a wrong answer. Anything
+      // else stays a difference the person must see.
+      const empty =
+        expectation.fieldType === "checkbox"
+          ? control.checked === false
+          : norm(control.value ?? "") === "" && control.file === null;
+
+      if (!(unanswered && empty)) {
+        add({
+          answer: expectation.answer,
+          fieldName: expectation.fieldName,
+          fieldType: expectation.fieldType,
+          kind: "value_mismatch",
+          label: expectation.label,
+          options: [...expectation.options],
+          unexpected: false,
+        });
+      }
 
       continue;
     }
@@ -2505,7 +2659,27 @@ export async function fillField(scope: FormScope, id: string, value: string) {
     return fillCheckboxGroup(group, value);
   }
 
-  if ((await field.getAttribute("role")) === "combobox") {
+  const selectLike = await field
+    .evaluate((element) => {
+      if (element.getAttribute("role") === "combobox") {
+        return true;
+      }
+
+      if (element.getAttribute("aria-autocomplete") === "list") {
+        return true;
+      }
+
+      if (element.getAttribute("aria-haspopup") === "listbox") {
+        return true;
+      }
+
+      const wrapper = element.closest("[aria-haspopup='listbox']");
+
+      return wrapper?.querySelector("input") === element;
+    })
+    .catch(() => false);
+
+  if (selectLike) {
     if (await chooseFromCombobox(scope.page, field, value)) {
       return true;
     }

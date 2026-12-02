@@ -21,9 +21,11 @@ import { detectCaptcha } from "../greenhouse/captcha.ts";
 import {
   CONFIRMATION_SOURCES,
   CONFIRMATION_WAIT_MS,
+  controlById,
   fillField,
   norm,
   preflightForm,
+  sameAddressQuestion,
   uploadFile,
 } from "../greenhouse/forms/engine.ts";
 import { readPersonGate } from "./person-gate.ts";
@@ -121,6 +123,115 @@ const isFileField = (field: AdapterField) => field.fieldType === "file";
 const isBlankAnswer = (field: AdapterField) =>
   field.answer === null || norm(field.answer) === "";
 
+/**
+ * Leaves a question the plan never answered empty (`§2` rule 2, §10.4): a board's own default is not the
+ * person's answer, so a checkbox it pre-checked is unchecked and a select it pre-selected is reset to blank. A
+ * question with no true fact stays empty and goes to the person, never to something near enough.
+ *
+ * @param context The live form.
+ * @param field The planned field, with no approved answer.
+ */
+async function leaveEmpty(context: PortalFillContext, field: AdapterField) {
+  const name = field.fieldName ?? "";
+
+  if (name === "") {
+    return;
+  }
+
+  const control = controlById(context.scope, name);
+
+  if ((await control.count()) === 0) {
+    return;
+  }
+
+  if (field.fieldType === "checkbox") {
+    const state = await control
+      .evaluate((element) =>
+        element instanceof HTMLInputElement
+          ? { checked: element.checked, disabled: element.disabled }
+          : null,
+      )
+      .catch(() => null);
+
+    if (state === null || !state.checked || state.disabled) {
+      return;
+    }
+
+    try {
+      await control.setChecked(false);
+    } catch {
+      await control
+        .evaluate((element) => {
+          if (element instanceof HTMLInputElement && element.checked) {
+            element.click();
+          }
+        })
+        .catch(() => undefined);
+    }
+
+    return;
+  }
+
+  if (field.fieldType !== "select") {
+    return;
+  }
+
+  const cleared = await control
+    .evaluate((element) => {
+      if (!(element instanceof HTMLSelectElement)) {
+        return false;
+      }
+
+      const blank = [...element.options].find((option) => option.value === "");
+
+      if (blank === undefined) {
+        return false;
+      }
+
+      element.value = "";
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+
+      return element.value === "";
+    })
+    .catch(() => false);
+
+  if (cleared) {
+    return;
+  }
+
+  // A select widget keeps a clear control beside its search input.
+  const clicked = await control
+    .evaluate((element) => {
+      let node: Element | null = element.parentElement;
+
+      for (let depth = 0; depth < 4 && node !== null; depth += 1) {
+        const clear = node.querySelector(
+          "[aria-label='delete'], [aria-label='clear' i], .Select-clear, [class*='clear-indicator']",
+        );
+
+        if (clear instanceof HTMLElement) {
+          for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
+            clear.dispatchEvent(
+              new MouseEvent(type, { bubbles: true, cancelable: true }),
+            );
+          }
+
+          return true;
+        }
+
+        node = node.parentElement;
+      }
+
+      return false;
+    })
+    .catch(() => false);
+
+  if (clicked) {
+    await context.page.waitForTimeout(150);
+  }
+}
+
 const failureFor = (field: AdapterField): AdapterFillFailure => ({
   fieldName: field.fieldName,
   fieldType: field.fieldType,
@@ -143,11 +254,21 @@ async function labelTexts(scope: FormScope) {
  *
  * @param scope The one verified form.
  * @param label The question text the board printed.
+ * @param claimed The control ids other planned questions already own.
  * @returns The control id, or null when no label matches.
  */
-export async function labelControlId(scope: FormScope, label: string) {
+export async function labelControlId(
+  scope: FormScope,
+  label: string,
+  claimed: ReadonlySet<string> = new Set(),
+) {
   const wanted = withoutMarker(label);
-  const labels = await labelTexts(scope);
+
+  // A control another planned question already owns is never the answer to this one: the form repeats "City"
+  // in the contact, employer and school blocks.
+  const labels = (await labelTexts(scope)).filter(
+    (entry) => entry.forId !== null && !claimed.has(entry.forId),
+  );
 
   const exact = labels.find((entry) => withoutMarker(entry.text) === wanted);
 
@@ -155,7 +276,12 @@ export async function labelControlId(scope: FormScope, label: string) {
     withoutMarker(entry.text).includes(wanted),
   );
 
-  return (exact ?? partial)?.forId ?? null;
+  // A country change re-keys the address question (City to Locality, Zip to Postal code); the answer still fits.
+  const renamed = labels.find((entry) =>
+    sameAddressQuestion(withoutMarker(entry.text), wanted),
+  );
+
+  return (exact ?? partial ?? renamed)?.forId ?? null;
 }
 
 /**
@@ -527,10 +653,25 @@ async function writeAnswer(
     (id !== null && (await fillField(scope, id, field.answer ?? "")));
 
   if (!written) {
-    const byLabel = await labelControlId(scope, field.label);
+    // The label names the control only when the plan's own name is not on the form at all. A control that is
+    // there but would not take the answer fails closed; guessing another field with the same label could write
+    // the contact city into the employer's address.
+    const named = id === null ? null : controlById(scope, id);
 
-    if (byLabel !== null && byLabel !== id) {
-      written = await fillField(scope, byLabel, field.answer ?? "");
+    if (named === null || (await named.count()) === 0) {
+      const claimed = new Set(
+        context.plan.fields.flatMap((planned) =>
+          planned.fieldName === null || planned.fieldName === ""
+            ? []
+            : [planned.fieldName],
+        ),
+      );
+
+      const byLabel = await labelControlId(scope, field.label, claimed);
+
+      if (byLabel !== null && byLabel !== id) {
+        written = await fillField(scope, byLabel, field.answer ?? "");
+      }
     }
   }
 
@@ -589,6 +730,8 @@ export async function fillPortalForm(
 
     if (!isFileField(field)) {
       if (isBlankAnswer(field)) {
+        await leaveEmpty(context, field);
+
         if (field.required) {
           failures.push(failureFor(field));
         } else {

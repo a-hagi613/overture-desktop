@@ -53,6 +53,24 @@ const CONSENT_PATTERN =
   /\b(?:privacy|data processing|terms|acknowledge|acknowledgement|consent|double check|double-check|accuracy|accurate)\b/u;
 
 /**
+ * A block that describes an employer or a school rather than the person. The address, phone and website in a
+ * work-history or education block belong to that employer or school; the person's own city, country and phone are
+ * not those facts, so the question stays blank for the person to answer (`§2` rule 2).
+ */
+const ENTITY_BLOCK_PATTERN =
+  /(?:work.?history|employment|employer|education|school|university|college|institution)/iu;
+
+const ENTITY_CONTACT_PATTERN =
+  /\b(?:city|town|country|state|province|region|county|zip|postal|postcode|address|phone|telephone|mobile|fax|website|url|e-?mail)\b/iu;
+
+/**
+ * A phone, email or website question about the company, not about the person. No saved fact describes an
+ * employer's contact details, so answering with the person's own would be a wrong answer.
+ */
+const EMPLOYER_CONTACT_PATTERN =
+  /\b(?:company|employer|business|office|work)(?:'s)?\s+(?:phone|telephone|mobile|fax|website|web ?site|url|e-?mail)\b/u;
+
+/**
  * The rules, in order. The first match decides, so specific patterns come before general ones.
  */
 export const QUESTION_RULES: readonly QuestionRule[] = [
@@ -236,6 +254,17 @@ export function mapQuestionByRules(
 
   if (SKIP_PATTERN.test(folded)) {
     return SKIP;
+  }
+
+  if (EMPLOYER_CONTACT_PATTERN.test(folded)) {
+    return UNKNOWN;
+  }
+
+  if (
+    ENTITY_BLOCK_PATTERN.test(fieldName) &&
+    ENTITY_CONTACT_PATTERN.test(folded)
+  ) {
+    return UNKNOWN;
   }
 
   for (const rule of QUESTION_RULES) {
