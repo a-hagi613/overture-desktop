@@ -78,6 +78,41 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "dist",
       emptyOutDir: true,
+      // Overture's own code-splitting groups (Overture 0f52307d vite.config.ts), so the bundle numbers compare
+      // like for like with Overture.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "react-vendor",
+                priority: 40,
+                test: /node_modules\/(?:react|react-dom|scheduler|react-router|clsx)\//u,
+              },
+              {
+                name: "charts",
+                priority: 30,
+                test: /node_modules\/(?:recharts|d3-[^/]+|victory-vendor|recharts-scale)\//u,
+              },
+              {
+                name: "dnd",
+                priority: 30,
+                test: /node_modules\/@dnd-kit\//u,
+              },
+              {
+                name: "motion",
+                priority: 30,
+                test: /node_modules\/(?:motion|motion-dom|motion-utils|framer-motion)\//u,
+              },
+              {
+                name: "radix",
+                priority: 25,
+                test: /node_modules\/@radix-ui\//u,
+              },
+            ],
+          },
+        },
+      },
     },
   };
 });

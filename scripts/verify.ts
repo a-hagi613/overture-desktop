@@ -39,6 +39,10 @@ const checks: readonly Check[] = [
     name: "design-scale",
     command: ["bun", "run", "scripts/design-scale-guard.ts"],
   },
+  {
+    name: "overture-parity",
+    command: ["bun", "run", "scripts/overture-parity-guard.ts"],
+  },
 ];
 
 interface CheckResult {

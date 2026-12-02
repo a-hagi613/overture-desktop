@@ -1,36 +1,22 @@
 import { Check, X } from "lucide-react";
 
-import type { ApplicationDetail, ApplicationSummary } from "@overture/shared";
-
-import { reviewCopy } from "../lib/review-copy.ts";
-import {
-  readyAnswerCount,
-  readyCompanyLine,
-  readyProseStatus,
-} from "../lib/ready-view.ts";
-import type { ReadySections } from "../lib/ready-view.ts";
+import { copy } from "../../shared/copy.ts";
+import type { ReadyCard } from "../lib/ready-api.ts";
 import { CompanyAvatar } from "./company-avatar.tsx";
 import { Badge } from "./ui/badge.tsx";
 import { Button } from "./ui/button.tsx";
 import { dsMono } from "./ui/ds.ts";
 
-/** One Ready row: the summary the list holds, plus the detail once it has loaded. */
-export interface ReadyRowCard {
-  detail: ApplicationDetail | null;
-  sections: ReadySections | null;
-  summary: ApplicationSummary;
-}
-
 /**
- * Single row inside the Ready table: the role and employer, the match score, the prepared answer summary and the
- * Inspect and Approve controls (Overture `ready-table-row.tsx`, `0f52307d`).
- * @param props Row state, the application and the action handlers.
- * @param props.active Whether this row is open in the inspection drawer.
- * @param props.card The application, with its detail once loaded.
- * @param props.onApprove Invoked when Approve is clicked on the row.
- * @param props.onInspect Invoked when the row or Inspect is clicked.
- * @param props.onSkip Invoked when Skip is clicked.
- * @returns The row.
+ * Single row inside the Ready approval table showing role/employer, Ember match score, prepared
+ * answer summary, and direct Inspect / Approve / Skip controls.
+ * @param props Row state, application payload, and action handlers.
+ * @param props.active Whether this row is currently open in the inspection drawer.
+ * @param props.card Ready application payload.
+ * @param props.onApprove Invoked when Approve is clicked inline.
+ * @param props.onInspect Invoked when the row summary or Inspect button is clicked.
+ * @param props.onSkip Invoked when Skip is clicked inline.
+ * @returns Approval table row element.
  */
 export function ReadyTableRow({
   active,
@@ -40,16 +26,25 @@ export function ReadyTableRow({
   onSkip,
 }: {
   active: boolean;
-  card: ReadyRowCard;
-  onApprove: (card: ReadyRowCard) => void;
-  onInspect: (card: ReadyRowCard) => void;
-  onSkip: (card: ReadyRowCard) => void;
+  card: ReadyCard;
+  onApprove: (card: ReadyCard) => void;
+  onInspect: (card: ReadyCard) => void;
+  onSkip: (card: ReadyCard) => void;
 }) {
-  const copy = reviewCopy.ready;
-  const { summary, detail, sections } = card;
-  const status = readyProseStatus(sections);
-  const answers = readyAnswerCount(detail);
-  const approvable = sections?.emptyRequired === 0;
+  const { plan } = card;
+  const roleTitle = card.title ?? plan?.postingTitle ?? card.company;
+  const companyLine = card.location === null ? card.company : `${card.company} · ${card.location}`;
+
+  let statusVariant: "ok" | "secondary" | null = null;
+  let statusLabel: string | null = null;
+
+  if (plan?.hasGeneratedProse === true) {
+    statusVariant = "secondary";
+    statusLabel = copy.ready.newProseBadge;
+  } else if (plan !== null) {
+    statusVariant = "ok";
+    statusLabel = copy.ready.savedOnlyBadge;
+  }
 
   return (
     <article
@@ -65,59 +60,59 @@ export function ReadyTableRow({
           }}
           type="button"
         >
-          <CompanyAvatar company={summary.company} size="sm" />
+          <CompanyAvatar company={card.company} logoUrl={card.logoUrl} size="sm" />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold text-foreground">
-              {summary.title}
-            </h2>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {readyCompanyLine(summary)}
-            </p>
+            <h2 className="truncate text-sm font-semibold text-foreground">{roleTitle}</h2>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{companyLine}</p>
           </div>
         </button>
       </div>
 
       <div className="flex items-center gap-2 lg:w-24 lg:shrink-0 xl:w-28">
-        {summary.score === null ? null : (
+        {card.score === null ? null : (
           <Badge className="tabular-nums" variant="signal">
-            {copy.matchPercent(summary.score)}
+            {copy.board.matchPercent(card.score)}
           </Badge>
         )}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:w-44 lg:shrink-0 lg:flex-col lg:items-start lg:gap-1 xl:w-48">
-        {status === null ? null : (
-          <Badge variant={status.variant}>{status.label}</Badge>
-        )}
-        {answers === null ? (
-          <span className="text-xs text-muted-foreground">{copy.noPlan}</span>
+        {statusVariant !== null && statusLabel !== null ? (
+          <Badge variant={statusVariant}>{statusLabel}</Badge>
+        ) : null}
+        {plan === null ? (
+          <span className="text-xs text-muted-foreground">{copy.ready.noPlan}</span>
         ) : (
-          <span className={dsMono}>{copy.table.answersCount(answers)}</span>
+          <span className={dsMono}>
+            {copy.ready.table.answersCount(plan.answers.length, plan.resume !== null)}
+          </span>
         )}
+        {card.changes.length === 0 ? null : <Badge variant="need">{copy.ready.changesTitle}</Badge>}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 lg:w-60 lg:shrink-0 lg:flex-nowrap lg:justify-end">
         <Button
-          ariaLabel={copy.table.inspectAria(summary.company)}
+          ariaLabel={copy.ready.table.inspectAria(card.company)}
           onClick={() => {
             onInspect(card);
           }}
           size="xs"
           variant="outline"
         >
-          {copy.table.inspect}
+          {copy.ready.table.inspect}
         </Button>
-        <Button
-          disabled={!approvable}
-          onClick={() => {
-            onApprove(card);
-          }}
-          size="xs"
-          variant="primary"
-        >
-          <Check aria-hidden="true" size={13} />
-          <span>{copy.approve}</span>
-        </Button>
+        {plan === null ? null : (
+          <Button
+            onClick={() => {
+              onApprove(card);
+            }}
+            size="xs"
+            variant="primary"
+          >
+            <Check aria-hidden="true" size={13} />
+            <span>{copy.ready.approve}</span>
+          </Button>
+        )}
         <Button
           onClick={() => {
             onSkip(card);
@@ -126,7 +121,7 @@ export function ReadyTableRow({
           variant="ghost"
         >
           <X aria-hidden="true" size={13} />
-          <span>{copy.skip}</span>
+          <span>{copy.ready.skip}</span>
         </Button>
       </div>
     </article>

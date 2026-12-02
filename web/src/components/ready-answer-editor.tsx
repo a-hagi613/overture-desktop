@@ -1,35 +1,36 @@
-import { reviewCopy } from "../lib/review-copy.ts";
+import { copy } from "../../shared/copy.ts";
+import type { ReadyAnswer } from "../lib/ready-api.ts";
 import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 
 /**
- * Inline answer edit form used inside a Ready answer row or grid cell (Overture `ready-answer-editor.tsx`,
- * `0f52307d`). Every answer is edited as a textarea, so a long answer is never cut off.
+ * Inline answer edit form used inside Ready application answer rows and grid cells.
  * @param props Form state and callbacks.
- * @param props.draft The controlled draft text.
- * @param props.label The question the answer belongs to.
+ * @param props.answer Question metadata being edited.
+ * @param props.draft Current controlled draft text.
  * @param props.onCancel Invoked when editing is cancelled.
- * @param props.onChange Invoked as the user types.
- * @param props.onSubmit Invoked when the form is submitted.
- * @param props.saving Whether a save is in flight.
- * @returns The edit form.
+ * @param props.onChange Invoked as the user types a replacement answer.
+ * @param props.onSubmit Invoked on form submission with the trimmed/raw draft value.
+ * @param props.saving Whether a save mutation is currently in flight.
+ * @returns Inline form with input/textarea and Save/Cancel actions.
  */
 export function ReadyAnswerEditor({
+  answer,
   draft,
-  label,
   onCancel,
   onChange,
   onSubmit,
   saving,
 }: {
+  answer: ReadyAnswer;
   draft: string;
-  label: string;
   onCancel: () => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
   saving: boolean;
 }) {
-  const copy = reviewCopy.ready;
+  const freeText = answer.kind === "open_text";
 
   return (
     <form
@@ -39,20 +40,30 @@ export function ReadyAnswerEditor({
         onSubmit();
       }}
     >
-      <Textarea
-        ariaLabel={copy.editLabel(label)}
-        className="min-h-20 bg-background px-3 py-2"
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        value={draft}
-      />
+      {freeText ? (
+        <Textarea
+          ariaLabel={copy.ready.editLabel(answer.label)}
+          className="min-h-20 bg-background px-3 py-2"
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+          value={draft}
+        />
+      ) : (
+        <Input
+          ariaLabel={copy.ready.editLabel(answer.label)}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+          value={draft}
+        />
+      )}
       <div className="flex items-center gap-2">
         <Button disabled={saving} size="sm" submit variant="primary">
-          {saving ? copy.saving : copy.save}
+          {saving ? copy.ready.saving : copy.ready.save}
         </Button>
         <Button onClick={onCancel} size="sm" variant="outline">
-          {copy.cancel}
+          {copy.ready.cancel}
         </Button>
       </div>
     </form>

@@ -1,211 +1,257 @@
-import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useSearchParams } from "react-router";
 
-import { CardPlaceholder } from "../components/review/card-placeholder.tsx";
-import { RejectForm } from "../components/review/reject-form.tsx";
-import { ReviewCard } from "../components/review/review-card.tsx";
-import { LoadingNote } from "../components/onboarding/loading-note.tsx";
-import { reviewCopy } from "../lib/review-copy.ts";
-import {
-  actionForKey,
-  actionForSwipe,
-  swipeStartAllowed,
-} from "../lib/review-keys.ts";
-import type { ReviewAction } from "../lib/review-keys.ts";
-import {
-  isStaleApproval,
-  useApplicationDetail,
-  useApprove,
-  useEditAnswers,
-  useReadyQueue,
-  useReject,
-} from "../lib/review-queries.ts";
+import type { ReviewCategory } from "../../shared/questions";
 
-/**
- * Review one card at a time (`docs/SPEC.md` §9). Keys: A approve, E edit, R reject, → later. Swipe left rejects and
- * swipe right moves on; nothing is ever approved by a swipe or a timer.
- * @returns The review screen.
- */
-export function ReviewRoute() {
-  const queue = useReadyQueue();
-  const [index, setIndex] = useState(0);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ids = queue.data?.map((application) => application.id) ?? [];
-  const current = ids.length === 0 ? 0 : Math.min(index, ids.length - 1);
-  const currentId = ids[current];
-  const detail = useApplicationDetail(currentId);
-  const approve = useApprove();
-  const reject = useReject();
-  const edit = useEditAnswers();
+import { copy } from "../../shared/copy.ts";
+import { REVIEW_CATEGORIES } from "../../shared/questions.ts";
+import { PageHeader } from "../components/page-header.tsx";
+import { ReviewApplicationCard } from "../components/review-application-card.tsx";
+import { ReviewApplicationDrawer } from "../components/review-application-drawer.tsx";
+import { ReviewFilters } from "../components/review-filters.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Card } from "../components/ui/card.tsx";
+import { dsBody, dsCardTitle } from "../components/ui/ds.ts";
+import { MetricStrip } from "../components/ui/metric-strip.tsx";
+import type { MetricStripItem } from "../components/ui/metric-strip.tsx";
+import { groupReviewsByApplication, useReviews } from "../lib/review-api.ts";
+import type { ReviewApplicationGroup } from "../lib/review-api.ts";
 
-  const busy = approve.isPending || reject.isPending || edit.isPending;
+type Filter = ReviewCategory | "all";
 
-  const touchStart = useRef<number | null>(null);
-  const runRef = useRef<(action: ReviewAction) => void>(() => undefined);
-  const editing = currentId !== undefined && editingId === currentId;
+function isReviewCategory(value: string | null): value is ReviewCategory {
+  return REVIEW_CATEGORIES.some((category) => category === value);
+}
 
-  const run = (action: ReviewAction) => {
-    if (busy || currentId === undefined) {
+function openQuestionsDetail(questionCount: number, sharedCount: number) {
+  if (questionCount === 0) {
+    return copy.review.metrics.allClear;
+  }
+
+  return sharedCount === 0
+    ? copy.review.everyQuestionOnce
+    : copy.review.applicationShared(sharedCount);
+}
+
+export function ReviewPage() {
+  const queryClient = useQueryClient();
+  const { data, isError, isPending, refetch } = useReviews();
+  const [resolvedIds, setResolvedIds] = useState<readonly string[]>([]);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filterParam = searchParams.get("filter");
+  const filter: Filter = isReviewCategory(filterParam) ? filterParam : "all";
+  const applicationParam = searchParams.get("application");
+  const questionParam = searchParams.get("question");
+
+  const writeParam = (changes: Record<string, string | null>, replace: boolean) => {
+    const next = new URLSearchParams(searchParams);
+
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null || value === "") {
+        next.delete(key);
+      } else {
+        next.set(key, value);
+      }
+    }
+
+    setSearchParams(next, { replace });
+  };
+
+  const reviews = data?.reviews ?? [];
+
+  const groups = groupReviewsByApplication(reviews).filter(
+    (group) => !resolvedIds.includes(group.applicationId),
+  );
+
+  const filtered =
+    filter === "all"
+      ? groups
+      : groups.filter((group) => group.questions.some((question) => question.category === filter));
+
+  const legacyApplicationId =
+    questionParam === null
+      ? null
+      : (reviews.find((review) => review.id === questionParam)?.applications.at(0)?.applicationId ??
+        null);
+
+  const requestedApplicationId = applicationParam ?? legacyApplicationId;
+
+  const activeIndex =
+    requestedApplicationId === null
+      ? -1
+      : filtered.findIndex((group) => group.applicationId === requestedApplicationId);
+
+  const activeGroup = activeIndex >= 0 ? (filtered.at(activeIndex) ?? null) : null;
+
+  const questionCount = reviews.length;
+  const sharedCount = reviews.filter((review) => review.applications.length > 1).length;
+  const sessionTotal = resolvedIds.length + groups.length;
+
+  const answeredProgress =
+    sessionTotal === 0 ? 100 : Math.round((resolvedIds.length / sessionTotal) * 100);
+
+  const metricItems: MetricStripItem[] = [
+    {
+      detail: openQuestionsDetail(questionCount, sharedCount),
+      id: "open-questions",
+      label: copy.review.metrics.openLabel,
+      unit: copy.review.metrics.openUnit,
+      value: String(questionCount),
+    },
+    {
+      id: "blocked-apps",
+      label: copy.review.metrics.blockedLabel,
+      unit: copy.review.metrics.blockedUnit,
+      value: String(groups.length),
+    },
+    {
+      detail:
+        groups.length === 0
+          ? copy.review.metrics.allClear
+          : copy.review.metrics.remainingCount(groups.length),
+      id: "answered",
+      label: copy.review.metrics.answeredLabel,
+      progress: answeredProgress,
+      value:
+        sessionTotal === 0
+          ? copy.review.metrics.zeroQueue
+          : `${String(resolvedIds.length)} / ${String(sessionTotal)}`,
+    },
+  ];
+
+  const openGroup = (group: ReviewApplicationGroup) => {
+    writeParam({ application: group.applicationId, question: null }, false);
+  };
+
+  const stepDrawer = (delta: number) => {
+    if (filtered.length <= 1 || activeIndex < 0) {
       return;
     }
 
-    if (action === "later") {
-      setRejecting(false);
-      setIndex(Math.min(current + 1, ids.length - 1));
+    const next = filtered.at((activeIndex + delta + filtered.length) % filtered.length);
 
-      return;
-    }
-
-    if (action === "reject") {
-      setError(null);
-      setRejecting(true);
-
-      return;
-    }
-
-    if (action === "edit") {
-      setRejecting(false);
-      setEditingId(currentId);
-
-      return;
-    }
-
-    if (detail.data !== undefined) {
-      setError(null);
-      approve.mutate(detail.data, {
-        onError: (failure) =>
-          setError(
-            isStaleApproval(failure)
-              ? reviewCopy.review.staleHash
-              : reviewCopy.review.actionFailed,
-          ),
-      });
+    if (next !== undefined) {
+      writeParam({ application: next.applicationId, question: null }, true);
     }
   };
 
-  // The key handler is bound once and always calls the latest `run`, so it never acts on a stale card.
-  useEffect(() => {
-    runRef.current = run;
-  });
+  const closeDrawer = () => {
+    writeParam({ application: null, question: null }, true);
+  };
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const { target } = event;
-
-      const typing =
-        target instanceof HTMLElement &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable);
-
-      const action = actionForKey(event.key, { typing });
-
-      if (action !== null) {
-        event.preventDefault();
-        runRef.current(action);
-      }
-    };
-
-    globalThis.addEventListener("keydown", onKey);
-
-    return () => globalThis.removeEventListener("keydown", onKey);
-  }, []);
-
-  if (queue.isPending) {
-    return <LoadingNote label={reviewCopy.common.loading} />;
-  }
-
-  if (queue.isError) {
-    return (
-      <p className="text-sm text-need" role="alert">
-        {reviewCopy.review.loadFailed}
-      </p>
+  const handleSaved = async (applicationId: string) => {
+    setResolvedIds((current) =>
+      current.includes(applicationId) ? current : [...current, applicationId],
     );
-  }
+
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+
+        if (next.get("application") === applicationId || next.get("question") !== null) {
+          next.delete("application");
+          next.delete("question");
+        }
+
+        return next;
+      },
+      { replace: true },
+    );
+
+    await queryClient.invalidateQueries({ queryKey: ["reviews"] });
+  };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="text-workspace-title">{reviewCopy.review.heading}</h1>
-        <p className="text-sm text-muted-foreground">
-          {reviewCopy.review.keysHint}
-        </p>
-      </header>
+    <div className="flex flex-1 flex-col">
+      <PageHeader
+        actions={
+          !isPending && !isError && groups.length > 0 ? (
+            <ReviewFilters
+              active={filter}
+              onChange={(category) => {
+                const keepsSelection =
+                  activeGroup !== null &&
+                  (category === "all" ||
+                    activeGroup.questions.some((question) => question.category === category));
 
-      {currentId === undefined || detail.data === undefined ? (
-        <CardPlaceholder
-          empty={currentId === undefined}
-          failed={detail.isError}
-        />
-      ) : (
-        <>
-          <div
-            onTouchEnd={(event) => {
-              const start = touchStart.current;
-              touchStart.current = null;
-              const end = event.changedTouches[0]?.clientX;
-
-              if (start === null || end === undefined) {
-                return;
-              }
-
-              const action = actionForSwipe(end - start);
-
-              if (action !== null) {
-                runRef.current(action);
-              }
-            }}
-            onTouchStart={(event) => {
-              const onControl =
-                event.target instanceof HTMLElement &&
-                event.target.closest(
-                  "button, input, textarea, select, label, a",
-                ) !== null;
-
-              touchStart.current = swipeStartAllowed({
-                editing,
-                startedOnControl: onControl,
-              })
-                ? (event.touches[0]?.clientX ?? null)
-                : null;
-            }}
-          >
-            <ReviewCard
-              busy={busy}
-              detail={detail.data}
-              editing={editing}
-              error={error}
-              onApprove={() => run("approve")}
-              onEditingChange={(next) => setEditingId(next ? currentId : null)}
-              onLater={() => run("later")}
-              onReject={() => run("reject")}
-              onSaveEdits={(edits) => {
-                setError(null);
-                edit.mutate({ id: detail.data.id, edits });
-              }}
-              position={{ index: current + 1, total: ids.length }}
-            />
-          </div>
-          {rejecting ? (
-            <RejectForm
-              busy={reject.isPending}
-              onCancel={() => setRejecting(false)}
-              onReject={(reason) => {
-                setError(null);
-                reject.mutate(
-                  { id: detail.data.id, reason },
-                  {
-                    onError: () => setError(reviewCopy.review.rejectFailed),
-                    onSuccess: () => setRejecting(false),
-                  },
+                writeParam(
+                  category === "all" || keepsSelection
+                    ? { filter: category }
+                    : { filter: category, application: null },
+                  true,
                 );
               }}
+              reviews={reviews}
             />
-          ) : null}
-        </>
-      )}
+          ) : undefined
+        }
+        titleNode={`${copy.review.title} ${copy.review.titleAccent}`}
+      />
+
+      {!isPending && !isError ? (
+        <MetricStrip ariaLabel={copy.review.summaryAria} className="mt-3" items={metricItems} />
+      ) : null}
+
+      {isPending ? (
+        <Card ariaBusy className="mt-3 p-6">
+          <div className="animate-pulse space-y-3">
+            <span className="sr-only">{copy.shell.loadingPage}</span>
+            <div className="h-5 w-1/3 rounded bg-muted" />
+            <div className="h-24 w-full rounded bg-muted" />
+          </div>
+        </Card>
+      ) : null}
+
+      {isError ? (
+        <Card className="mt-3 flex flex-wrap items-center justify-between gap-4 p-6">
+          <p className="text-sm font-semibold text-foreground" role="alert">
+            {copy.review.loadFailed}
+          </p>
+          <Button
+            onClick={() => {
+              void refetch();
+            }}
+            size="sm"
+            variant="outline"
+          >
+            {copy.inbox.retry}
+          </Button>
+        </Card>
+      ) : null}
+
+      {!isPending && !isError && filtered.length === 0 ? (
+        <Card className="mt-3 p-6">
+          <h2 className={dsCardTitle}>{copy.review.emptyTitle}</h2>
+          <p className={`${dsBody} mt-2 max-w-prose`}>{copy.review.emptyBody}</p>
+        </Card>
+      ) : null}
+
+      {!isPending && !isError && filtered.length > 0 ? (
+        <ul
+          aria-label={copy.review.listAria}
+          className="mt-3 grid list-none grid-cols-1 gap-2 xl:grid-cols-2"
+        >
+          {filtered.map((group) => (
+            <ReviewApplicationCard group={group} key={group.applicationId} onOpen={openGroup} />
+          ))}
+        </ul>
+      ) : null}
+
+      <ReviewApplicationDrawer
+        count={filtered.length}
+        group={activeGroup}
+        index={Math.max(0, activeIndex)}
+        onClose={closeDrawer}
+        onNext={() => {
+          stepDrawer(1);
+        }}
+        onPrev={() => {
+          stepDrawer(-1);
+        }}
+        onSaved={handleSaved}
+      />
     </div>
   );
 }

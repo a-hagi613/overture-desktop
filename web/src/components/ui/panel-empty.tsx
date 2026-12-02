@@ -31,9 +31,7 @@ export function PanelEmpty({
     >
       <p className="text-sm font-medium text-foreground">{title}</p>
       {description === undefined ? null : (
-        <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-          {description}
-        </p>
+        <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">{description}</p>
       )}
       {action === undefined ? null : <div className="mt-3">{action}</div>}
     </div>

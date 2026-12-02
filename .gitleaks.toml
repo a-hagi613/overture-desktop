@@ -17,3 +17,10 @@ paths = [
   '''^scripts/check-private-files\.ts$''',
   '''^tests/logic/check-private-files\.test\.ts$''',
 ]
+
+# The Overture parity manifest holds only SHA-256 digests of files from the public Overture repository (0f52307d),
+# which gitleaks' generic-api-key rule reads as keys. Matched by exact path, so no other file is exempted; the guard
+# that checks these digests is scripts/overture-parity-guard.ts. Owner to confirm (issue #182).
+[[allowlists]]
+description = "SHA-256 digests of public Overture files in the parity manifest, not secrets"
+paths = ['''^scripts/overture-parity\.json$''']

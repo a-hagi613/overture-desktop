@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Card } from "./card.tsx";
 import { cn } from "./cn.ts";
 import { dsEyebrow, dsMetric, dsMono } from "./ds.ts";
 
@@ -32,12 +33,13 @@ export function MetricStrip({
   items: readonly MetricStripItem[];
 }) {
   return (
-    <section
-      aria-label={ariaLabel}
+    <Card
+      ariaLabel={ariaLabel}
       className={cn(
-        "grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-card text-foreground shadow-sh sm:grid-cols-3 sm:divide-x sm:divide-y-0",
+        "grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0",
         className,
       )}
+      variant="default"
     >
       {items.map((item) => {
         let topMeta: ReactNode = null;
@@ -58,9 +60,7 @@ export function MetricStrip({
               <div className="flex shrink-0 items-baseline gap-1.5">
                 <p className={dsMetric}>{item.value}</p>
                 {item.unit === undefined ? null : (
-                  <span className="text-xs text-muted-foreground">
-                    {item.unit}
-                  </span>
+                  <span className="text-xs text-muted-foreground">{item.unit}</span>
                 )}
               </div>
               {item.progress === undefined ? null : (
@@ -76,6 +76,6 @@ export function MetricStrip({
           </div>
         );
       })}
-    </section>
+    </Card>
   );
 }

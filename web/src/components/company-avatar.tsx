@@ -10,13 +10,12 @@ export function CompanyAvatar({
   company: string;
   logoUrl?: string | null | undefined;
   size?: "sm" | "lg";
+  tone?: "neutral" | "signal";
 }) {
   const monogram = company.trim().slice(0, 1).toUpperCase();
 
   const dimensions =
-    size === "lg"
-      ? "h-12 w-12 rounded-xl text-card-title"
-      : "h-9 w-9 rounded-lg text-base";
+    size === "lg" ? "h-12 w-12 rounded-xl text-card-title" : "h-9 w-9 rounded-lg text-base";
 
   if (logoUrl !== undefined && logoUrl !== null && logoUrl.length > 0) {
     return (

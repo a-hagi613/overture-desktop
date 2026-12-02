@@ -1,7 +1,8 @@
+// desktop: the desktop-only mailbox setup flow, against a real engine and a loopback IMAP server.
+
 import { execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createImapServer } from "node:tls";
 import { tmpdir } from "node:os";
@@ -14,21 +15,21 @@ import { z } from "zod";
 import { MailAccountViewSchema } from "@overture/shared";
 
 /**
- * A person connects their mailbox in Settings, in a real browser, against a **real engine** (`docs/SPEC.md` §12,
- * §15, §20). The mailbox is a loopback TLS server this spec starts and scripts, so the engine really opens IMAP,
- * really signs in, and the screen really shows what came back. Only the Overture server's `/v1/me` is answered
- * by a fixture, because the Google round trip needs the owner's account, and FreeHire is a loopback stub so no
- * live search runs.
+ * A person connects their mailbox on the desktop's own `/desktop/mail` screen, in a real browser, against a
+ * **real engine** (`docs/SPEC.md` §12, §15, §20). The mailbox is a loopback TLS server this spec starts and
+ * scripts, so the engine really opens IMAP, really signs in, and the screen really shows what came back. Only the
+ * Overture server's `/v1/me` is answered by a fixture, because the Google round trip needs the owner's account,
+ * and FreeHire is a loopback stub so no live search runs.
  *
- * The app password is a made-up string; nothing leaves the machine and no real mailbox exists.
+ * The app password is a made-up 16-character string; nothing leaves the machine and no real mailbox exists.
  */
 
 const REPO = join(import.meta.dirname, "..", "..");
 const SCREENSHOT_DIR = join(REPO, "test-results", "screenshots");
 const SERVER = "http://127.0.0.1:8787";
 const TOKEN = "e2e-engine-token-0123456789abcdef0123456789";
-const APP_PASSWORD = `test-only-${randomUUID()}`;
-const WRONG_PASSWORD = `test-only-${randomUUID()}`;
+const APP_PASSWORD = "test-only-pass01";
+const WRONG_PASSWORD = "test-only-wrong1";
 const MAILBOX = "alex@example.test";
 
 const EngineReady = /"event":"engine\.ready"[^\n]*"url":"(?<url>[^"]+)"/u;
@@ -303,7 +304,7 @@ async function startEngine(freehireOrigin: string): Promise<EngineProcess> {
 }
 
 /**
- * Installs the shell's config injection and the one server stand-in the Settings screen needs.
+ * Installs the shell's config injection and the one server stand-in the mailbox screen needs.
  *
  * @param context The browser context.
  * @param engine The real engine's origin and token.
@@ -382,13 +383,14 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("verification mail in Settings", () => {
+test.describe("verification mail on the desktop mailbox screen", () => {
   let imap: ImapFixture | null = null;
   let freehire: (Stoppable & { url: string }) | null = null;
   let engineProcess: EngineProcess | null = null;
   let engine: EngineTarget;
 
   test.beforeAll(async () => {
+    mkdirSync(SCREENSHOT_DIR, { recursive: true });
     imap = await startImapFixture(APP_PASSWORD);
     freehire = await startFreehireStub();
     engineProcess = await startEngine(freehire.url);
@@ -415,9 +417,9 @@ test.describe("verification mail in Settings", () => {
     await page.setViewportSize({ height: 900, width: 1280 });
     await injectShell(context, engine);
 
-    await page.goto(`${engine.url}/settings`);
+    await page.goto(`${engine.url}/desktop/mail`);
     await expect(
-      page.getByRole("heading", { name: "Settings", level: 1 }),
+      page.getByRole("heading", { name: "Mailbox", level: 1 }),
     ).toBeVisible();
     await expect(page.getByTestId("mail-status")).toHaveText(
       "No mailbox connected yet.",
@@ -433,7 +435,7 @@ test.describe("verification mail in Settings", () => {
     await page.getByLabel("Mail server").fill(host);
     await page.getByLabel("Mailbox address").fill(MAILBOX);
     await page.getByLabel("App password").fill(APP_PASSWORD);
-    await page.getByTestId("mail-save").click();
+    await page.getByRole("button", { name: "Connect mailbox" }).click();
 
     await expect(page.getByTestId("mail-status")).toHaveText(
       `Connected to ${host} as ${MAILBOX}.`,
@@ -491,7 +493,7 @@ test.describe("verification mail in Settings", () => {
     await page.setViewportSize({ height: 900, width: 1280 });
 
     // The check opens the mailbox for real and says what happened.
-    await page.getByTestId("mail-test").click();
+    await page.getByRole("button", { name: "Check mailbox" }).click();
     await expect(page.getByTestId("mail-result")).toHaveText(
       `Connected to 127.0.0.1 and opened the inbox.`,
     );
@@ -500,13 +502,13 @@ test.describe("verification mail in Settings", () => {
     await page.getByLabel("Mail server").fill(host);
     await page.getByLabel("Mailbox address").fill(MAILBOX);
     await page.getByLabel("App password").fill(WRONG_PASSWORD);
-    await page.getByTestId("mail-save").click();
+    await page.getByRole("button", { name: "Connect mailbox" }).click();
 
     await expect(page.getByTestId("mail-status")).toHaveText(
       `Connected to ${host} as ${MAILBOX}.`,
     );
 
-    await page.getByTestId("mail-test").click();
+    await page.getByRole("button", { name: "Check mailbox" }).click();
     await expect(page.getByTestId("mail-result")).toContainText(
       "was not accepted",
     );
@@ -517,13 +519,15 @@ test.describe("verification mail in Settings", () => {
     expect(imap.attempts).toEqual(["accepted", "refused"]);
 
     // Disconnecting drops a sealed credential, so it asks first.
-    await page.getByTestId("mail-delete").click();
-    await expect(page.getByTestId("mail-delete-confirm")).toBeVisible();
-    await page.getByTestId("mail-delete-cancel").click();
+    await page.getByRole("button", { name: "Disconnect" }).click();
+    await expect(
+      page.getByRole("button", { name: "Yes, disconnect" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep it" }).click();
     await expect(page.getByTestId("mail-status")).toContainText("Connected to");
 
-    await page.getByTestId("mail-delete").click();
-    await page.getByTestId("mail-delete-confirm").click();
+    await page.getByRole("button", { name: "Disconnect" }).click();
+    await page.getByRole("button", { name: "Yes, disconnect" }).click();
     await expect(page.getByTestId("mail-status")).toHaveText(
       "No mailbox connected yet.",
     );

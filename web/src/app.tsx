@@ -1,119 +1,162 @@
-import { createBrowserRouter } from "react-router";
-import type { RouteObject } from "react-router";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Outlet, useLocation, useNavigate } from "react-router";
 
-import { RootLayout } from "./components/layout/root-layout.tsx";
-import { LoadingNote } from "./components/onboarding/loading-note.tsx";
-import { copy } from "./lib/copy.ts";
-import { HomeRedirect } from "./routes/home-redirect.tsx";
+import { Backdrop } from "./components/backdrop.tsx";
+import { BoardRail } from "./components/board-rail.tsx";
+import { MobileTopHeader } from "./components/mobile-top-header.tsx";
+import { RouteErrorBoundary } from "./components/route-error-boundary.tsx";
+import { RouteFallback } from "./components/route-fallback.tsx";
+import { SidebarContent } from "./components/sidebar-content.tsx";
+import { SidebarDrawer } from "./components/sidebar-drawer.tsx";
+import { TabBar } from "./components/tab-bar.tsx";
+import { Toaster } from "./components/ui/sonner.tsx";
+import { WorkspaceSearchDialog } from "./components/workspace-search-dialog.tsx";
+import { authClient } from "./lib/auth-client.ts";
+import { allowsUnonboarded } from "./lib/route-guard.ts";
+import { useLiveUpdates } from "./lib/live-events.ts";
+import { useMediaQuery } from "./lib/media-query.ts";
+import { useNavCounts } from "./lib/nav-api.ts";
+import { useUnreadNotificationCount } from "./lib/notifications-api.ts";
+import { useOnboardingState } from "./lib/onboarding-api.ts";
+import { closeAllTopLayerHosts, useTopLayerHost } from "./lib/top-layer-host.ts";
 
-/**
- * Route-level code splitting: the frame and the redirect load with the first paint, and each screen is a chunk
- * fetched when the person opens it. The review and board screens carry the most (cards, forms, the live socket),
- * so a cold start no longer downloads them before showing onboarding.
- */
+const collapsedStorageKey = "overture.rail";
 
-/** Routes P7 (review and board) owns: the review queue, the board, the detail, Needs you and Health. */
-export const reviewAndBoardRoutes: RouteObject[] = [
-  {
-    path: "ready",
-    lazy: async () => {
-      const { ReadyRoute } = await import("./routes/ready.tsx");
+export function AppShell() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { data: session, isPending } = authClient.useSession();
+  const onboarding = useOnboardingState(session !== null);
+  const navCounts = useNavCounts();
+  const unreadNotifications = useUnreadNotificationCount();
+  const desktop = useMediaQuery("(min-width: 1280px)");
+  const overlayHost = useTopLayerHost();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [tabletDrawerOpen, setTabletDrawerOpen] = useState(false);
 
-      return { Component: ReadyRoute };
-    },
-  },
-  {
-    path: "review",
-    lazy: async () => {
-      const { ReviewRoute } = await import("./routes/review.tsx");
+  const changeSearchOpen = useCallback((open: boolean) => {
+    if (open) {
+      closeAllTopLayerHosts();
+    }
 
-      return { Component: ReviewRoute };
-    },
-  },
-  {
-    path: "board",
-    lazy: async () => {
-      const { BoardRoute } = await import("./routes/board.tsx");
+    setSearchOpen(open);
+  }, []);
 
-      return { Component: BoardRoute };
-    },
-  },
-  {
-    path: "applications/:id",
-    lazy: async () => {
-      const { ApplicationDetailRoute } =
-        await import("./routes/application-detail.tsx");
+  const openSearch = useCallback(() => {
+    changeSearchOpen(true);
+  }, [changeSearchOpen]);
 
-      return { Component: ApplicationDetailRoute };
-    },
-  },
-  {
-    path: "needs-you",
-    lazy: async () => {
-      const { NeedsYouRoute } = await import("./routes/needs-you.tsx");
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    const stored = globalThis.localStorage.getItem(collapsedStorageKey);
 
-      return { Component: NeedsYouRoute };
-    },
-  },
-  {
-    path: "health",
-    lazy: async () => {
-      const { HealthRoute } = await import("./routes/health.tsx");
+    return stored === "1";
+  });
 
-      return { Component: HealthRoute };
-    },
-  },
-];
+  useLiveUpdates();
 
-/** Dev-only gallery of the shared page primitives. Registered only in development, so production builds exclude it. */
-const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
-  ? [
-      {
-        path: "/__primitives",
-        lazy: async () => {
-          const { PrimitivesGalleryRoute } =
-            await import("./routes/primitives-gallery.tsx");
+  const allowUnonboarded = allowsUnonboarded(location.pathname, location.search);
+  const onboardingBlocked = onboarding.data?.needsOnboarding === true && !allowUnonboarded;
+  const waitingForOnboarding = session !== null && onboarding.isPending && !allowUnonboarded;
 
-          return { Component: PrimitivesGalleryRoute };
-        },
-      },
-    ]
-  : [];
+  useEffect(() => {
+    if (!isPending && session === null) {
+      void navigate("/signin");
+    } else if (onboardingBlocked) {
+      void navigate("/onboarding", { replace: true });
+    }
+  }, [isPending, navigate, onboardingBlocked, session]);
 
-/** The whole desktop route table. Onboarding and Settings belong to P6; everything else is `reviewAndBoardRoutes`. */
-export const appRoutes: RouteObject[] = [
-  ...devOnlyRoutes,
-  {
-    element: <RootLayout />,
-    HydrateFallback: () => <LoadingNote label={copy.home.checking} />,
-    children: [
-      { index: true, element: <HomeRedirect /> },
-      { path: "onboarding", element: <HomeRedirect /> },
-      {
-        path: "onboarding/:step",
-        lazy: async () => {
-          const { OnboardingStepRoute } =
-            await import("./routes/onboarding-step.tsx");
+  if (isPending || session === null || waitingForOnboarding || onboardingBlocked) {
+    return <RouteFallback fullScreen />;
+  }
 
-          return { Component: OnboardingStepRoute };
-        },
-      },
-      {
-        path: "settings",
-        lazy: async () => {
-          const { SettingsRoute } = await import("./routes/settings.tsx");
+  const wide = desktop && !railCollapsed;
+  const drawerOpen = !desktop && tabletDrawerOpen;
 
-          return { Component: SettingsRoute };
-        },
-      },
-      ...reviewAndBoardRoutes,
-    ],
-  },
-];
+  const toggleDesktopRail = () => {
+    setRailCollapsed((current) => {
+      globalThis.localStorage.setItem(collapsedStorageKey, current ? "0" : "1");
 
-/**
- * @returns The browser router for the desktop UI. Create it once, at start-up.
- */
-export function createAppRouter() {
-  return createBrowserRouter(appRoutes);
+      return !current;
+    });
+  };
+
+  const handleExpand = () => {
+    if (desktop) {
+      toggleDesktopRail();
+
+      return;
+    }
+
+    setTabletDrawerOpen(true);
+  };
+
+  const handleCollapse = () => {
+    if (desktop) {
+      toggleDesktopRail();
+
+      return;
+    }
+
+    setTabletDrawerOpen(false);
+  };
+
+  return (
+    <div className="relative overflow-x-clip bg-background text-foreground">
+      <Backdrop />
+      <div className="relative z-10 flex min-h-screen flex-col md:flex-row">
+        <MobileTopHeader onOpenSearch={openSearch} unreadNotifications={unreadNotifications} />
+        {wide ? (
+          <aside
+            className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border bg-sidebar xl:flex 2xl:w-72"
+            data-shell-sidebar
+          >
+            <SidebarContent
+              counts={navCounts}
+              onCollapse={handleCollapse}
+              onOpenSearch={openSearch}
+              unreadNotifications={unreadNotifications}
+            />
+          </aside>
+        ) : (
+          <BoardRail
+            counts={navCounts}
+            onExpand={handleExpand}
+            onOpenSearch={openSearch}
+            unreadNotifications={unreadNotifications}
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className={
+            wide ? "hidden w-64 flex-none xl:block 2xl:w-72" : "hidden w-18 flex-none md:block"
+          }
+        />
+        <main
+          className="flex min-w-0 flex-1 flex-col px-4 pb-6 pt-5 outline-none md:px-7 md:pb-6 md:pt-6 2xl:px-14 2xl:pt-7"
+          id="main-content"
+          tabIndex={-1}
+        >
+          <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col">
+            <RouteErrorBoundary insideShell>
+              <Suspense fallback={<RouteFallback />}>
+                <Outlet />
+              </Suspense>
+            </RouteErrorBoundary>
+          </div>
+        </main>
+        <TabBar counts={navCounts} />
+      </div>
+      <SidebarDrawer
+        counts={navCounts}
+        onOpenChange={setTabletDrawerOpen}
+        onOpenSearch={openSearch}
+        open={drawerOpen}
+        unreadNotifications={unreadNotifications}
+      />
+      <WorkspaceSearchDialog onOpenChange={changeSearchOpen} open={searchOpen} />
+      {overlayHost === null ? <Toaster /> : createPortal(<Toaster />, overlayHost)}
+    </div>
+  );
 }

@@ -1,52 +1,78 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+
 import type { ReactNode } from "react";
 
-import { ThemeContext } from "./theme-context.ts";
-import { resolveThemeMode, THEME_STORAGE_KEY } from "./theme-mode.ts";
-import type { ThemeMode } from "./theme-mode.ts";
+import { copy } from "../../shared/copy.ts";
+import { ThemeContext, fallbackThemeState, themeStorageKeyOf } from "./theme-context.ts";
+import type { Theme, ThemeState } from "./theme-context.ts";
 
-function readSavedTheme(): string | null {
-  try {
-    return globalThis.localStorage.getItem(THEME_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+const SWITCH_CLASS = "theme-switching";
+const SWITCH_MS = 180;
+
+interface ThemeSwitch {
+  timer: ReturnType<typeof globalThis.setTimeout> | null;
 }
 
-/**
- * Applies the Ember light or dark theme to the document and remembers the user's choice (`DESIGN.md` §2).
- * @param props The app tree.
- * @param props.children The app tree.
- * @returns The provider.
- */
+const themeSwitch: ThemeSwitch = { timer: null };
+
+function readInitialTheme() {
+  const saved = globalThis.localStorage.getItem(themeStorageKeyOf());
+
+  if (saved === "light" || saved === "dark") {
+    return saved;
+  }
+
+  return globalThis.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<ThemeMode>(() =>
-    resolveThemeMode(
-      readSavedTheme(),
-      globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
-    ),
-  );
+  const [theme, setTheme] = useState<Theme>(readInitialTheme);
 
   useLayoutEffect(() => {
-    globalThis.document.documentElement.classList.toggle(
-      "dark",
-      theme === "dark",
-    );
-
-    try {
-      globalThis.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Private windows can refuse storage; the theme still applies for this session.
-    }
+    globalThis.document.documentElement.classList.toggle("dark", theme === "dark");
+    globalThis.localStorage.setItem(themeStorageKeyOf(), theme);
   }, [theme]);
 
+  useEffect(
+    () => () => {
+      if (themeSwitch.timer !== null) {
+        globalThis.clearTimeout(themeSwitch.timer);
+      }
+
+      globalThis.document.documentElement.classList.remove(SWITCH_CLASS);
+    },
+    [],
+  );
+
   const toggleTheme = useCallback(() => {
-    setTheme((current) => (current === "dark" ? "light" : "dark"));
+    const root = globalThis.document.documentElement;
+
+    root.classList.add(SWITCH_CLASS);
+
+    if (themeSwitch.timer !== null) {
+      globalThis.clearTimeout(themeSwitch.timer);
+    }
+
+    themeSwitch.timer = globalThis.setTimeout(() => {
+      root.classList.remove(SWITCH_CLASS);
+      themeSwitch.timer = null;
+    }, SWITCH_MS);
+
+    setTheme((current: Theme) => (current === "dark" ? "light" : "dark"));
   }, []);
 
-  const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
+  const state: ThemeState = useMemo(
+    () => ({
+      label: theme === "dark" ? copy.shell.themeToLight : copy.shell.themeToDark,
+      theme,
+      toggleTheme,
+    }),
+    [theme, toggleTheme],
+  );
 
   return (
-    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    <ThemeContext.Provider value={state === fallbackThemeState ? fallbackThemeState : state}>
+      {children}
+    </ThemeContext.Provider>
   );
 }

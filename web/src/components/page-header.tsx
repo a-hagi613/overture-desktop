@@ -5,19 +5,6 @@ import { Link } from "react-router";
 import { HeaderControls } from "./header-controls.tsx";
 import { dsPageTitle } from "./ui/ds.ts";
 
-/**
- * The page header every workspace screen opens with (Overture `page-header.tsx`, `0f52307d`).
- *
- * Overture's `HeaderControls` is rendered at the end of the right-hand group, as Overture does; in Overture 0f52307d
- * it is an empty component, so it adds no markup today.
- * @param props The header's title, optional back link, lead text, actions and focus ref.
- * @param props.actions Optional right-aligned controls.
- * @param props.backLink Optional link above the title.
- * @param props.headingRef Ref to focus the heading (for route changes).
- * @param props.lead Optional short muted line beside the actions.
- * @param props.titleNode The page title.
- * @returns The page header.
- */
 export function PageHeader({
   actions,
   backLink,
@@ -27,8 +14,10 @@ export function PageHeader({
 }: {
   actions?: ReactNode | undefined;
   backLink?: { href: string; label: string };
+  calendar?: boolean;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   lead?: string | undefined;
+  showRunningSwitch?: boolean;
   titleNode: ReactNode;
 }) {
   return (

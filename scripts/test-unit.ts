@@ -20,7 +20,11 @@ export interface UnitPlan {
   perFile: string[];
 }
 
-const testGlobs = ["tests/**/*.test.ts", "scripts/**/*.test.ts"];
+const testGlobs = [
+  "tests/**/*.test.ts",
+  "scripts/**/*.test.ts",
+  "web/src/desktop/**/*.test.{ts,tsx}",
+];
 
 /**
  * Splits the fixture files into lanes that run concurrently; each lane still runs one file per process, one at a

@@ -54,9 +54,7 @@ export function PanelHeader({
         )}
       </div>
       {action === undefined ? null : (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {action}
-        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>
       )}
     </div>
   );

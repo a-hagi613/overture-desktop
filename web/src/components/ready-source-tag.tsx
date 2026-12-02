@@ -1,34 +1,23 @@
-import { reviewCopy } from "../lib/review-copy.ts";
+import { copy } from "../../shared/copy.ts";
+import type { ReadyAnswer } from "../lib/ready-api.ts";
 import { Badge } from "./ui/badge.tsx";
-import type { ReadySourceKind } from "../lib/ready-view.ts";
 
-const sourceCopy = reviewCopy.ready.source;
+function sourceOf(answer: ReadyAnswer) {
+  if (answer.source === "open_text") {
+    return answer.byUser
+      ? { label: copy.ready.source.yours, variant: "secondary" as const }
+      : { label: copy.ready.source.drafted, variant: "signal" as const };
+  }
 
-const variantFor: Record<
-  ReadySourceKind,
-  "ok" | "secondary" | "signal" | "need"
-> = {
-  yours: "secondary",
-  drafted: "signal",
-  guessed: "secondary",
-  saved: "secondary",
-  empty: "need",
-};
+  if (answer.source === "derived" || (answer.source === "fact" && answer.factSource === "resume")) {
+    return { label: copy.ready.source.resume, variant: "ok" as const };
+  }
 
-const labelFor: Record<ReadySourceKind, string> = {
-  yours: sourceCopy.yours,
-  drafted: sourceCopy.drafted,
-  guessed: sourceCopy.guessed,
-  saved: sourceCopy.saved,
-  empty: sourceCopy.empty,
-};
+  return { label: copy.ready.source.saved, variant: "secondary" as const };
+}
 
-/**
- * The source tag on a prepared answer: whose words it is (Overture `ready-source-tag.tsx`, `0f52307d`).
- * @param props The source kind of the answer.
- * @param props.kind Where the answer came from.
- * @returns A badge naming the source.
- */
-export function ReadySourceTag({ kind }: { kind: ReadySourceKind }) {
-  return <Badge variant={variantFor[kind]}>{labelFor[kind]}</Badge>;
+export function ReadySourceTag({ answer }: { answer: ReadyAnswer }) {
+  const source = sourceOf(answer);
+
+  return <Badge variant={source.variant}>{source.label}</Badge>;
 }

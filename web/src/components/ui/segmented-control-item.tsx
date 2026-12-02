@@ -4,27 +4,15 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "./cn.ts";
 import { SegmentedControlContext } from "./segmented-control-context.ts";
 
-const NAVIGATION_KEYS = new Set([
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "End",
-  "Home",
-]);
+const NAVIGATION_KEYS = new Set(["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "End", "Home"]);
 
-function handleKeyDown(
-  event: KeyboardEvent<HTMLButtonElement>,
-  group: HTMLElement | null,
-) {
+function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, group: HTMLElement | null) {
   if (!NAVIGATION_KEYS.has(event.key)) {
     return;
   }
 
   const items = [
-    ...(group?.querySelectorAll<HTMLButtonElement>(
-      "[data-segment]:not(:disabled)",
-    ) ?? []),
+    ...(group?.querySelectorAll<HTMLButtonElement>("[data-segment]:not(:disabled)") ?? []),
   ];
 
   const current = items.indexOf(event.currentTarget);

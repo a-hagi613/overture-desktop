@@ -62,9 +62,7 @@ export function SlideOverDrawerPanel({
           {description}
         </p>
       )}
-      <div className="shrink-0 border-b border-border px-5 py-3.5">
-        {header}
-      </div>
+      <div className="shrink-0 border-b border-border px-5 py-3.5">{header}</div>
       <div
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
         data-scroll-region
@@ -72,9 +70,7 @@ export function SlideOverDrawerPanel({
         {children}
       </div>
       {footer === undefined ? null : (
-        <div className="shrink-0 border-t border-border bg-card px-5 py-3.5">
-          {footer}
-        </div>
+        <div className="shrink-0 border-t border-border bg-card px-5 py-3.5">{footer}</div>
       )}
     </dialog>
   );

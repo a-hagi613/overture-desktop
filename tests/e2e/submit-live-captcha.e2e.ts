@@ -15,6 +15,7 @@ import {
   startRecoveryEngine,
 } from "./m2-recovery-engine.ts";
 import type { RecoveryEngine } from "./m2-recovery-engine.ts";
+import { mockShellGate } from "./shell-gate.ts";
 
 /**
  * §10.5–§10.7 through the real UI and a real engine (`docs/SPEC.md` §6, §10.5, §10.6, §10.7, §20).
@@ -197,10 +198,20 @@ const SHOTS = [
  * @param index Which shot comes next.
  * @returns Nothing; the shots are written to disk.
  */
+/**
+ * Captures one screen at both widths and themes, one shot at a time.
+ * @param page The page under test.
+ * @param url The route to open (the Live view, or the Tracker sheet).
+ * @param name The screenshot prefix.
+ * @param expectTheFrame Whether the screen should show the live frame or the submitted application.
+ * @param index Which shot comes next.
+ * @returns Nothing; the shots are written to disk.
+ */
 async function captureBothSizes(
   page: Page,
+  url: string,
   name: string,
-  options: { dossier: boolean },
+  expectTheFrame: boolean,
   index = 0,
 ): Promise<void> {
   const shot = SHOTS[index];
@@ -211,19 +222,19 @@ async function captureBothSizes(
 
   await page.setViewportSize({ height: shot.height, width: shot.width });
   await setTheme(page, shot.theme);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Data Analyst" })).toBeVisible(
-    { timeout: 60_000 },
-  );
+  await page.goto(url);
 
-  if (options.dossier) {
-    await expect(page.getByText(/Dossier for Sample Company/u)).toBeVisible({
-      timeout: 60_000,
-    });
-  } else {
+  if (expectTheFrame) {
     await expect(page.getByTestId("live-frame")).toBeVisible({
       timeout: 120_000,
     });
+  } else {
+    const sheet = page.getByRole("dialog", { name: "Application detail" });
+
+    await expect(
+      sheet.getByRole("heading", { name: "Data Analyst" }),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(sheet.getByText("Sent", { exact: true })).toBeVisible();
   }
 
   await page.screenshot({
@@ -231,7 +242,7 @@ async function captureBothSizes(
     path: join(SCREENSHOT_DIR, `${name}-${shot.name}-${shot.theme}.png`),
   });
 
-  await captureBothSizes(page, name, options, index + 1);
+  await captureBothSizes(page, url, name, expectTheFrame, index + 1);
 }
 
 test("a fixture captcha is solved through Live view and the engine finishes the application", async ({
@@ -249,18 +260,19 @@ test("a fixture captcha is solved through Live view and the engine finishes the 
   expect((await detail(active)).needsYouReason).toBe("captcha");
 
   await setTheme(page, "light");
+  await mockShellGate(page);
   await signInToEngine(page, active.engine);
-  await page.goto("/needs-you");
 
-  await expect(page.getByTestId("needs-you-item")).toHaveCount(1);
-  await page.getByRole("link", { name: "Data Analyst" }).click();
+  const liveUrl = `/live?applicationId=${encodeURIComponent(active.applicationId)}`;
+
+  await page.goto(liveUrl);
 
   // The engine already started the screencast; the panel must show the latest frame, not a blank card.
   await expect(page.getByTestId("live-frame")).toBeVisible({
     timeout: 120_000,
   });
 
-  await captureBothSizes(page, "live-captcha", { dossier: false });
+  await captureBothSizes(page, liveUrl, "live-captcha", true);
 
   await expect(page.getByRole("button", { name: "Take over" })).toBeVisible();
   await page.getByRole("button", { name: "Take over" }).click();
@@ -292,12 +304,21 @@ test("a fixture captcha is solved through Live view and the engine finishes the 
   expect(active.quota.claims[0]?.token).toBe(RECOVERY_ENGINE_TOKEN);
   expect(active.quota.releases).toHaveLength(0);
 
-  await page.goto(`/applications/${active.applicationId}`);
-  await expect(page.getByText("Confirmation seen").first()).toBeVisible({
+  // The Tracker sheet shows what the engine recorded: the card is Sent, and its Answers tab holds the submitted
+  // answers the fixture form asked for.
+  const sheetUrl = `/tracker?application=${encodeURIComponent(active.applicationId)}`;
+  await page.goto(sheetUrl);
+
+  const sheet = page.getByRole("dialog", { name: "Application detail" });
+  await expect(
+    sheet.getByRole("heading", { name: "Data Analyst" }),
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.getByText(/First Name \[first_name\]/u)).toBeVisible();
-  await expect(page.getByText("No dossier yet")).toHaveCount(0);
+  await expect(sheet.getByText("Sent", { exact: true })).toBeVisible();
+  await sheet.getByRole("tab", { name: "Answers" }).click();
+  await expect(sheet.getByText("First Name")).toBeVisible();
+  await expect(sheet.getByText("Jane", { exact: true })).toBeVisible();
 
-  await captureBothSizes(page, "dossier", { dossier: true });
+  await captureBothSizes(page, sheetUrl, "confirmed", false);
 });
