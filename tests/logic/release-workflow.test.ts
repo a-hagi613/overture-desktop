@@ -98,6 +98,19 @@ describe("tag release workflow", () => {
     expect(releaseCreates?.length).toBeGreaterThan(0);
   });
 
+  test("the draft job takes the release id from the create response, not a lagging list lookup", () => {
+    const { jobs } = releaseWorkflow();
+    const script = (jobs.draft?.steps ?? [])
+      .map((step) => step.run ?? "")
+      .join("\n");
+
+    expect(script).toContain('-X POST "repos/${GH_REPO}/releases"');
+    expect(script).toMatch(
+      /release_id="\$\(gh api -X POST[\s\S]*--jq '\.id'\)"/,
+    );
+    expect(script).not.toContain("gh release create");
+  });
+
   test("both platform jobs wait for the draft and upload to its one releaseId", () => {
     const { jobs } = releaseWorkflow();
     const { release } = jobs;
