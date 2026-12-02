@@ -7,18 +7,26 @@ import type { Page, Route } from "@playwright/test";
 import type {
   ApplicationAnswer,
   ApplicationDetail,
-  DiagnosticsResponse,
   ApplicationState,
   ApplicationSummary,
+  DashboardResponse,
+  DiagnosticsResponse,
+  FactsResponseSchema,
+  HealthResponse,
+  MeResponse,
+  OnboardingProgress,
+  SearchProfilesSchema,
 } from "@overture/shared";
 import { z } from "zod";
 
 import { hashAnswers } from "../../engine/src/core/answers-hash.ts";
+import { ONBOARDED_PROGRESS, SIGNED_IN_ME } from "./shell-gate.ts";
 
 /**
- * Review, board, Needs you and Health in a real browser (`docs/SPEC.md` §9, §15, §17, §20). The engine is answered by
- * `page.route` fixtures holding in-memory state, so every edit, approve and reject changes what the next request
- * returns. Every name and value here is fake, and nothing is submitted anywhere.
+ * Review, the Tracker, Ready and Health in a real browser (`docs/SPEC.md` §9, §15, §17, §20), against the copied
+ * Overture screens. The engine is answered by `page.route` fixtures holding in-memory state, so every edit, approve
+ * and skip changes what the next request returns. Every name and value here is fake, and nothing is submitted
+ * anywhere.
  */
 
 const ENGINE = "http://127.0.0.1:4777";
@@ -43,8 +51,11 @@ interface Row {
 interface EngineState {
   rows: Row[];
   approveBodies: { id: string; answersHash: string }[];
+  rejectBodies: { id: string; reason: string | null }[];
   rememberedBank: string[];
+  resolvedIds: string[];
   diagnosticsRequests: number;
+  submits: string[];
 }
 
 const iso = "2026-12-01T10:00:00.000Z";
@@ -89,8 +100,8 @@ function row(
 }
 
 /**
- * The seed every test starts from: two ready cards (one with an empty required answer), one needs_you card and one
- * submitted card.
+ * The seed every test starts from: two ready cards (one with an empty required answer), one needs_you card with an
+ * empty required answer, one submitted card and one rejected card.
  * @returns A fresh engine state.
  */
 function seed(): EngineState {
@@ -134,10 +145,10 @@ function seed(): EngineState {
       ]),
       row("app-three", "needs_you", "Fixture Co", [
         {
-          fieldId: "auth",
-          label: "Work authorization in the US",
-          value: "Yes",
-          source: "fact",
+          fieldId: "start",
+          label: "Start date",
+          value: "",
+          source: "blank",
           flagged: false,
           required: true,
         },
@@ -152,10 +163,23 @@ function seed(): EngineState {
           required: true,
         },
       ]),
+      row("app-five", "rejected", "Old Co", [
+        {
+          fieldId: "auth",
+          label: "Work authorization in the US",
+          value: "Yes",
+          source: "fact",
+          flagged: false,
+          required: true,
+        },
+      ]),
     ],
     approveBodies: [],
-    rememberedBank: [],
     diagnosticsRequests: 0,
+    rejectBodies: [],
+    rememberedBank: [],
+    resolvedIds: [],
+    submits: [],
   };
 }
 
@@ -187,7 +211,7 @@ function detailOf(
 }
 
 /**
- * Answers the engine routes the review and board screens call, from the in-memory state.
+ * Answers the engine routes the Review, Ready, Tracker and Health screens call, from the in-memory state.
  * @param route The intercepted request.
  * @param state The engine state the test mutates.
  * @returns Nothing; the route is fulfilled.
@@ -200,6 +224,71 @@ async function handleEngine(route: Route, state: EngineState): Promise<void> {
 
   if (method === "OPTIONS") {
     await route.fulfill({ status: 204, headers: cors() });
+
+    return;
+  }
+
+  if (
+    method !== "GET" &&
+    pathname.startsWith("/api/v1/applications/") &&
+    pathname.endsWith("/submit")
+  ) {
+    state.submits.push(pathname);
+    await json(route, 500, { error: "a_fixture_never_submits" });
+
+    return;
+  }
+
+  if (method === "GET" && pathname === "/api/v1/me") {
+    await json(route, 200, SIGNED_IN_ME);
+
+    return;
+  }
+
+  if (method === "GET" && pathname === "/api/v1/onboarding") {
+    await json(route, 200, ONBOARDED_PROGRESS);
+
+    return;
+  }
+
+  if (method === "GET" && pathname === "/api/v1/facts") {
+    await json(route, 200, { facts: {} });
+
+    return;
+  }
+
+  if (method === "GET" && pathname === "/api/v1/search-profiles") {
+    await json(route, 200, { profiles: [] });
+
+    return;
+  }
+
+  if (method === "GET" && pathname === "/api/v1/dashboard") {
+    const points = [
+      { day: "2026-11-30", confirmed: 0, sent: 0 },
+      { day: "2026-12-01", confirmed: 0, sent: 1 },
+    ];
+
+    await json(route, 200, {
+      now: iso,
+      timeZone: "UTC",
+      setup: { readyToSend: true, missing: [] },
+      sending: { running: true, pauseReason: null },
+      today: {
+        sent: 1,
+        confirmed: 0,
+        ready: 2,
+        needsYou: 1,
+        inProgress: 0,
+        dailyCap: 10,
+        remaining: 9,
+      },
+      ranges: {
+        "7D": { days: 7, points },
+        "30D": { days: 30, points },
+        "90D": { days: 90, points },
+      },
+    });
 
     return;
   }
@@ -273,6 +362,14 @@ async function handleEngine(route: Route, state: EngineState): Promise<void> {
     }
 
     if (method === "POST" && action === "/reject") {
+      const body = RejectBodySchema.parse(
+        JSON.parse(request.postData() ?? "{}"),
+      );
+
+      state.rejectBodies.push({
+        id: item.summary.id,
+        reason: body.reason ?? null,
+      });
       item.summary.state = "rejected";
       await json(route, 200, detailOf(item));
 
@@ -310,6 +407,7 @@ async function handleEngine(route: Route, state: EngineState): Promise<void> {
     const target = state.rows.find((r) => r.summary.id === resolvedId);
 
     if (target !== undefined) {
+      state.resolvedIds.push(target.summary.id);
       target.summary.state = "ready";
       target.summary.needsYouReason = null;
     }
@@ -367,10 +465,16 @@ function cors() {
 }
 
 type JsonPayload =
-  | ApplicationSummary[]
   | ApplicationDetail
+  | ApplicationSummary[]
+  | DashboardResponse
   | DiagnosticsResponse
-  | Readonly<Record<string, string | number | boolean | null>>;
+  | HealthResponse
+  | MeResponse
+  | OnboardingProgress
+  | z.output<typeof FactsResponseSchema>
+  | z.output<typeof SearchProfilesSchema>
+  | Readonly<Record<string, string>>;
 
 async function json(
   route: Route,
@@ -384,12 +488,9 @@ async function json(
   });
 }
 
-/**
- * Routes every engine call through the fixture and blocks the live sockets, which the review flow does not need.
- * @param page The page under test.
- * @param state The engine state.
- */
 const ApproveBodySchema = z.object({ answersHash: z.string() });
+
+const RejectBodySchema = z.object({ reason: z.string().optional() });
 
 const AnswersBodySchema = z.object({
   answers: z.array(
@@ -397,6 +498,11 @@ const AnswersBodySchema = z.object({
   ),
 });
 
+/**
+ * Routes every engine call through the fixture and blocks the live sockets, which these screens do not need.
+ * @param page The page under test.
+ * @param state The engine state.
+ */
 async function mockEngine(page: Page, state: EngineState): Promise<void> {
   await page.route(`${ENGINE}/**`, async (route) => {
     await handleEngine(route, state);
@@ -412,114 +518,164 @@ async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
   }, theme);
 }
 
-test.describe("review and board (P7)", () => {
-  test("the Fill-every-required-answer hint sits directly after Approve", async ({
-    page,
-  }) => {
-    await mockEngine(page, seed());
-    await page.goto("/review");
-
-    const approve = page.getByTestId("approve");
-    await expect(approve).toBeDisabled();
-    const hint = approve.locator("xpath=following-sibling::p[1]");
-    await expect(hint).toHaveText("Fill every required answer to approve.");
-  });
-
-  test("Approve stays disabled while a required answer is empty, then edit, remember and approve with the hash", async ({
+test.describe("review, tracker, ready and health (#182)", () => {
+  test("Review lists each blocked application and Save waits until every question has an answer", async ({
     page,
   }) => {
     const state = seed();
     await mockEngine(page, state);
     await page.goto("/review");
 
-    const approve = page.getByTestId("approve");
-    await expect(approve).toBeDisabled();
-    await expect(
-      page.getByText("Fill every required answer to approve."),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Review/u })).toBeVisible();
+    const card = page.getByRole("listitem").filter({ hasText: "Fixture Co" });
+    await expect(card).toContainText("Fixture Co · Platform engineer");
+    await expect(card).toContainText("1 question");
+    await expect(card).toContainText("Next: Start date");
 
-    // The engine stores an unanswered required field as a `blank` row; the card shows it empty and highlighted.
-    await expect(page.getByTestId("review-card")).toContainText("Start date");
-    await expect(page.getByTestId("review-card")).toContainText(
-      "Required and empty",
-    );
-
-    await page.getByTestId("edit").click();
-    await page.getByLabel("Start date").fill("2027-01-15");
     await page
-      .locator("div.space-y-1", { has: page.locator("#edit-start") })
-      .getByRole("checkbox")
-      .check();
-    await page.getByTestId("save-edits").click();
+      .getByRole("button", { name: "Answer Fixture Co: Platform engineer" })
+      .click();
 
-    await expect(page.getByTestId("approve")).toBeEnabled();
-    expect(state.rememberedBank).toEqual(["start"]);
+    const drawer = page.getByRole("dialog", {
+      name: "Answer review question: Fixture Co",
+    });
 
-    await page.getByTestId("approve").click();
+    await expect(drawer).toBeVisible();
+    await expect(
+      drawer.getByRole("heading", { name: "Start date" }),
+    ).toBeVisible();
+    await expect(
+      drawer.getByRole("button", { name: "Save and continue" }),
+    ).toBeDisabled();
+    await expect(drawer).toContainText("Answer every question to save.");
+
+    await drawer
+      .getByRole("textbox", { name: "Start date" })
+      .fill("2027-01-15");
+    await expect(
+      drawer.getByRole("button", { name: "Save and continue" }),
+    ).toBeEnabled();
+
+    await drawer.getByRole("button", { name: "Save and continue" }).click();
+
+    await expect.poll(() => state.rememberedBank).toEqual(["start"]);
+    await expect.poll(() => state.resolvedIds).toEqual(["app-three"]);
+
+    // The answered card leaves Review, and no application was submitted anywhere.
+    await expect(page.getByText("Nothing is waiting for you")).toBeVisible();
+    expect(state.rows.every((item) => item.summary.submittedAt === null)).toBe(
+      true,
+    );
+    expect(state.submits).toEqual([]);
+  });
+
+  test("Approve sends the exact answers hash it showed, and nothing is submitted", async ({
+    page,
+  }) => {
+    const state = seed();
+    await mockEngine(page, state);
+    await page.goto("/ready");
+
+    const exampleRow = page
+      .getByRole("article")
+      .filter({ hasText: "Example Labs" });
+
+    await expect(exampleRow).toContainText("Platform engineer");
+    await expect(exampleRow).toContainText("82% match");
+
+    await exampleRow.getByRole("button", { name: "Approve" }).click();
+
+    const dialog = page.getByRole("dialog", {
+      name: "Approve application to Example Labs",
+    });
+
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      "This application will be queued for submission using your prepared answers and resume.",
+    );
+    await dialog.getByRole("button", { name: "Approve & schedule" }).click();
 
     await expect.poll(() => state.approveBodies.length).toBe(1);
+
     const [sent] = state.approveBodies;
-    const expectedHash = hashAnswers(state.rows[0]?.answers ?? []);
+    const [example] = state.rows;
+
     expect(sent?.id).toBe("app-one");
-    expect(sent?.answersHash).toBe(expectedHash);
-    await expect(page.getByText("Sample Works")).toBeVisible();
+    expect(sent?.answersHash).toBe(hashAnswers(example?.answers ?? []));
+    expect(example?.summary.state).toBe("approved");
+    expect(example?.summary.submittedAt).toBeNull();
+    expect(state.submits).toEqual([]);
   });
 
-  test("the keyboard rejects a card, which moves it to Rejected / Closed on the board", async ({
+  test("skipping on Review rejects the card, which then sits in Closed on the Tracker", async ({
     page,
   }) => {
     const state = seed();
     await mockEngine(page, state);
     await page.goto("/review");
 
-    await expect(page.getByTestId("review-card")).toContainText("Example Labs");
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByTestId("review-card")).toContainText("Sample Works");
-    await page.keyboard.press("r");
+    await page
+      .getByRole("button", { name: "Answer Fixture Co: Platform engineer" })
+      .click();
 
-    // Reject asks for an optional reason first (`docs/SPEC.md` §9); a person confirms it, empty is fine.
-    await expect(page.getByTestId("reject-form")).toBeVisible();
-    await page.getByTestId("confirm-reject").click();
+    const drawer = page.getByRole("dialog", {
+      name: "Answer review question: Fixture Co",
+    });
+
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "Skip this application" }).click();
 
     await expect
+      .poll(() => state.rejectBodies)
+      .toEqual([{ id: "app-three", reason: "Skipped on the Review screen." }]);
+    await expect
       .poll(
-        () => state.rows.find((r) => r.summary.id === "app-two")?.summary.state,
+        () =>
+          state.rows.find((item) => item.summary.id === "app-three")?.summary
+            .state,
       )
       .toBe("rejected");
 
-    await page.goto("/board");
-    const closed = page.getByTestId("column-closed");
-    await expect(closed).toContainText("Rejected / Closed (1)");
-    await expect(closed).toContainText("Sample Works");
+    await page.goto("/tracker");
+    await page.getByRole("button", { name: "Show closed (2)" }).click();
+
+    const closed = page.locator('[data-stage="closed"]');
+    await expect(closed).toContainText("Fixture Co");
+    await expect(closed).toContainText("Old Co");
+    await expect(closed).toContainText("Not sent");
   });
 
-  test("the board, Needs you and Health render what the engine reports", async ({
+  test("the Tracker lanes and Health render what the engine reports", async ({
     page,
   }) => {
     const state = seed();
     await mockEngine(page, state);
 
-    await page.goto("/board");
-    await expect(page.getByTestId("column-ready")).toContainText("Ready (2)");
-    await expect(page.getByTestId("column-needs_you")).toContainText(
-      "Needs you (1)",
-    );
-    await expect(page.getByTestId("column-submitted")).toContainText(
-      "Demo Inc",
-    );
+    await page.goto("/tracker");
 
-    await page.goto("/needs-you");
-    await expect(page.getByTestId("needs-you-item")).toContainText(
-      "Captcha to solve",
-    );
-    await expect(page.getByTestId("needs-you-item")).toContainText(
-      "Fixture Co",
-    );
+    const queue = page.locator('[data-stage="queue"]');
+    await expect(queue).toContainText("Queue");
+    await expect(queue).toContainText("3");
+    await expect(queue).toContainText("Example Labs");
+    await expect(queue).toContainText("Ready to send");
+    await expect(queue).toContainText("Fixture Co");
+    await expect(queue).toContainText("Needs your answer");
+
+    const applied = page.locator('[data-stage="applied"]');
+    await expect(applied).toContainText("Demo Inc");
+    await expect(applied).toContainText("Applied");
 
     await page.goto("/health");
-    await expect(page.getByText("OK", { exact: true })).toBeVisible();
-    await page.getByTestId("make-diagnostics").click();
-    await expect(page.getByRole("status")).toContainText("bundle-fixture-1");
+    await expect(
+      page.getByText("Working", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText("0.1.0", { exact: true }).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Make diagnostics bundle" }).click();
+    await expect(
+      page.getByText("Bundle bundle-fixture-1 is ready."),
+    ).toBeVisible();
     expect(state.diagnosticsRequests).toBe(1);
   });
 
@@ -539,14 +695,16 @@ test.describe("review and board (P7)", () => {
         });
         await mockEngine(page, seed());
         await page.goto("/review");
-        await expect(page.getByTestId("review-card")).toBeVisible();
+        await expect(
+          page.getByText("Fixture Co · Platform engineer"),
+        ).toBeVisible();
         await page.screenshot({
           path: join(SCREENSHOT_DIR, `review-${viewport.name}-${theme}.png`),
           fullPage: true,
         });
       });
 
-      test(`board screenshot at ${viewport.name}px ${theme}`, async ({
+      test(`tracker screenshot at ${viewport.name}px ${theme}`, async ({
         page,
       }) => {
         mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -556,10 +714,10 @@ test.describe("review and board (P7)", () => {
           height: viewport.height,
         });
         await mockEngine(page, seed());
-        await page.goto("/board");
-        await expect(page.getByTestId("column-ready")).toBeVisible();
+        await page.goto("/tracker");
+        await expect(page.getByText("Example Labs").first()).toBeVisible();
         await page.screenshot({
-          path: join(SCREENSHOT_DIR, `board-${viewport.name}-${theme}.png`),
+          path: join(SCREENSHOT_DIR, `tracker-${viewport.name}-${theme}.png`),
           fullPage: true,
         });
       });

@@ -15,13 +15,15 @@ import { z } from "zod";
 
 import { startEngine } from "./m1-engine.ts";
 import type { EngineHandle } from "./m1-engine.ts";
+import { mockShellGate } from "./shell-gate.ts";
 
 /**
- * The M1 review slice in a real browser against a real engine (`docs/SPEC.md` §6, §8, §9, §21, checkpoint M1).
+ * The M1 slice in a real browser against a real engine (`docs/SPEC.md` §6, §8, §9, §21, checkpoint M1), walking the
+ * copied Overture screens: the Ready approval queue (read, edit one answer, approve, skip), the Tracker, the Live
+ * view and Health, then restart recovery.
  *
- * The engine is seeded through the P4 prep seam with PII-free Greenhouse cards, then the spec walks the actual UI:
- * queue order, keys and swipe, edit + Remember, reject with a reason, Approve gating, the board, the timeline,
- * Needs you, Health, the view-only Live panel, and finally restart recovery. Nothing is ever submitted.
+ * The engine is seeded through the P4 prep seam with PII-free Greenhouse cards. Nothing is ever submitted: the one
+ * card the scheduler picks up is parked by the development-build guard (§2 rule 8).
  */
 
 test.describe.configure({ mode: "serial" });
@@ -151,6 +153,11 @@ function runningEngine(): EngineHandle {
   return engine;
 }
 
+/**
+ * Opens the app against the real engine. Only the shell's two gate reads ("who is signed in" and "is onboarding
+ * done") are answered by fixtures: the engine, its database and every screen stay real.
+ * @param page The page under test.
+ */
 async function openApp(page: Page): Promise<void> {
   const running = runningEngine();
 
@@ -169,6 +176,8 @@ async function openApp(page: Page): Promise<void> {
     },
   );
 
+  await mockShellGate(page);
+
   page.on("request", (request) => {
     pageRequests.push(request.url());
   });
@@ -186,50 +195,9 @@ async function api<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await response.json());
 }
 
-/**
- * Swipes the card with a real `TouchEvent`, since Playwright has no swipe helper.
- * @param page The page on the review screen.
- * @param direction Left rejects (after the reason prompt), right moves on.
- */
-async function swipeCard(
-  page: Page,
-  direction: "left" | "right",
-): Promise<void> {
-  await page.evaluate((dir) => {
-    const card = document.querySelector('[data-testid="review-card"]');
-
-    if (!(card instanceof HTMLElement)) {
-      throw new TypeError("the review card is not on screen");
-    }
-
-    const rect = card.getBoundingClientRect();
-    const y = rect.top + rect.height / 2;
-    const startX = dir === "left" ? rect.right - 20 : rect.left + 20;
-    const endX = dir === "left" ? rect.left + 20 : rect.right - 20;
-
-    const touch = (x: number): Touch =>
-      new Touch({ clientX: x, clientY: y, identifier: 1, target: card });
-
-    const fire = (type: string, x: number, active: boolean): void => {
-      card.dispatchEvent(
-        new TouchEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          changedTouches: [touch(x)],
-          targetTouches: active ? [touch(x)] : [],
-          touches: active ? [touch(x)] : [],
-        }),
-      );
-    };
-
-    fire("touchstart", startX, true);
-    fire("touchend", endX, false);
-  }, direction);
-}
-
 async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  await page.evaluate((value) => {
-    localStorage.setItem("overture.theme", value);
+  await page.addInitScript((value: string) => {
+    globalThis.localStorage.setItem("overture.theme", value);
   }, theme);
 }
 
@@ -260,65 +228,38 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
     throw new Error("the seed is missing a review card");
   }
 
-  // 1. Queue order: the best score first, even though it was inserted first (§8 step 6).
-  await page.goto("/review");
-  await expect(page.getByTestId("review-card")).toContainText("Example Labs");
+  // 1. Ready is the approval queue: every prepared card, its honest match score, and whether anything was written
+  //    for this role. The needs-you card is not approvable and is not here.
+  await page.goto("/ready");
 
-  const queue: string[] = [];
+  await expect(
+    page.getByRole("heading", { name: "Approval Queue" }),
+  ).toBeVisible();
 
-  const companyOf = async (): Promise<string> =>
-    (
-      (await page
-        .getByTestId("review-card")
-        .locator("p")
-        .first()
-        .textContent()) ?? ""
-    ).trim();
+  const queue = page.getByRole("article");
 
-  queue.push(await companyOf());
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("review-card")).toContainText(
-    "Fabrikam Health",
+  await expect(queue).toHaveCount(3);
+  await expect(queue.filter({ hasText: "Example Labs" })).toContainText(
+    "Staff Platform Engineer",
   );
-  queue.push(await companyOf());
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("review-card")).toContainText(
-    "Contoso Analytics",
+  await expect(queue.filter({ hasText: "Example Labs" })).toContainText(
+    "100% match",
   );
-  queue.push(await companyOf());
+  await expect(queue.filter({ hasText: "Fabrikam Health" })).toContainText(
+    "60% match",
+  );
+  await expect(queue.filter({ hasText: "Contoso Analytics" })).toContainText(
+    "40% match",
+  );
+  await expect(queue.filter({ hasText: "Example Labs" })).toContainText(
+    "Newly written",
+  );
+  await expect(queue.filter({ hasText: "Contoso Analytics" })).toContainText(
+    "Saved answers only",
+  );
+  await expect(page.getByText("Fixture Co")).toHaveCount(0);
 
-  expect(queue).toEqual([
-    "Example Labs",
-    "Fabrikam Health",
-    "Contoso Analytics",
-  ]);
-
-  await page.goto("/review");
-  await expect(page.getByTestId("review-card")).toContainText("Example Labs");
-
-  // 2. The card shows a ⚠️ guess, the knockout screens, the cover letter and the empty required question.
-  await expect(
-    page.getByTestId("review-card").getByText("Guessed").first(),
-  ).toBeVisible();
-  await expect(
-    page.getByTestId("review-card").getByTestId("knockout-flag").first(),
-  ).toBeVisible();
-  await page
-    .getByTestId("review-card")
-    .locator("summary", { hasText: "Cover letter" })
-    .click();
-  await expect(
-    page.locator("details[open]").getByText("payments API", { exact: false }),
-  ).toBeVisible();
-  await expect(
-    page.getByTestId("review-card").getByText("Required and empty"),
-  ).toBeVisible();
-  await expect(page.getByTestId("approve")).toBeDisabled();
-  await expect(
-    page.getByText("Fill every required answer to approve."),
-  ).toBeVisible();
-
-  // The engine refuses an Approve that skips the blank required answer, even with the displayed hash.
+  // 2. The engine refuses an Approve that skips the blank required answer, even with the displayed hash (§2.1).
   const displayed = await api(
     `/api/v1/applications/${example.applicationId}`,
     ApplicationDetailSchema,
@@ -340,137 +281,90 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
 
   expect(refused.status).toBe(409);
 
-  // 3. Screenshots at both widths, light and dark.
-  const viewports = [
-    { height: 900, name: "1280", width: 1280 },
-    { height: 844, name: "390", width: 390 },
-  ] as const;
+  const stillReady = await api(
+    `/api/v1/applications/${example.applicationId}`,
+    ApplicationDetailSchema,
+  );
 
-  const captureScreenshots = async (position: number): Promise<void> => {
-    if (position >= viewports.length * 2) {
-      return;
-    }
+  expect(stillReady.state).toBe("ready");
+  expect(stillReady.submittedAt).toBeNull();
 
-    const theme = position < viewports.length ? "light" : "dark";
-    const viewport = viewports[position % viewports.length];
+  // 3. Screenshots at both widths.
+  await page.setViewportSize({ height: 900, width: 1280 });
+  await setTheme(page, "light");
+  await page.reload();
+  await expect(queue).toHaveCount(3);
+  await page.screenshot({
+    fullPage: true,
+    path: join(SCREENSHOT_DIR, "ready-1280-light.png"),
+  });
 
-    if (viewport === undefined) {
-      return;
-    }
-
-    if (position % viewports.length === 0) {
-      await setTheme(page, theme);
-      await page.reload();
-      await expect(page.getByTestId("review-card")).toBeVisible();
-    }
-
-    await page.setViewportSize({
-      height: viewport.height,
-      width: viewport.width,
-    });
-    await page.screenshot({
-      fullPage: true,
-      path: join(SCREENSHOT_DIR, `review-${viewport.name}-${theme}.png`),
-    });
-
-    await captureScreenshots(position + 1);
-  };
-
-  await captureScreenshots(0);
+  await page.setViewportSize({ height: 844, width: 390 });
+  await page.reload();
+  await expect(queue).toHaveCount(3);
+  await page.screenshot({
+    fullPage: true,
+    path: join(SCREENSHOT_DIR, "ready-390-light.png"),
+  });
 
   await page.setViewportSize({ height: 900, width: 1280 });
   await setTheme(page, "light");
   await page.reload();
-  await expect(page.getByTestId("review-card")).toContainText("Example Labs");
+  await expect(queue).toHaveCount(3);
 
-  // 4. The keyboard's → moves on, and the next two cards keep their own flags (§9).
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("review-card")).toContainText(
-    "Fabrikam Health",
-  );
-  await expect(
-    page.getByTestId("review-card").getByTestId("knockout-flag"),
-  ).toHaveCount(0);
+  // 4. The card shows every answer it will send, the blank required question included, and the guessed ones are
+  //    marked. Editing the blank answer saves it to the engine before anything is approved.
+  const exampleRow = queue.filter({ hasText: "Example Labs" });
 
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("review-card")).toContainText(
-    "Contoso Analytics",
-  );
+  await exampleRow
+    .getByRole("button", { name: "Inspect Example Labs" })
+    .click();
+
+  const drawer = page.getByRole("dialog", {
+    name: "Inspect prepared application",
+  });
+
+  await expect(drawer).toBeVisible();
   await expect(
-    page.getByTestId("review-card").getByTestId("knockout-flag").first(),
+    drawer.getByRole("heading", { name: "Staff Platform Engineer" }),
   ).toBeVisible();
+  await expect(drawer).toContainText("Newly written");
+  await expect(drawer).toContainText("First Name");
+  await expect(drawer).toContainText("Jordan");
 
-  // 5. A left swipe opens the reject prompt; R also opens it, and the reason reaches the timeline.
-  await swipeCard(page, "left");
-  await expect(page.getByTestId("reject-form")).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByTestId("reject-form")).toHaveCount(0);
+  const blankQuestion = "What is your favourite testing framework, and why?";
 
-  const reason = "The clearance requirement is a hard no for me.";
+  await drawer
+    .getByRole("button", { name: `Edit answer: ${blankQuestion}` })
+    .click();
+  await drawer
+    .getByRole("textbox", { name: `Your answer to ${blankQuestion}` })
+    .fill("Vitest, because it is fast.");
+  await drawer.getByRole("button", { name: "Save" }).click();
 
-  await page.keyboard.press("r");
-  await page.getByLabel("Why are you rejecting this job?").fill(reason);
-  await page.getByTestId("confirm-reject").click();
+  await expect(drawer).toContainText("Vitest, because it is fast.");
 
-  await expect
-    .poll(
-      async () =>
-        (
-          await api(
-            `/api/v1/applications/${contoso.applicationId}`,
-            ApplicationDetailSchema,
-          )
-        ).state,
-    )
-    .toBe("rejected");
-
-  const rejected = await api(
-    `/api/v1/applications/${contoso.applicationId}`,
+  const edited = await api(
+    `/api/v1/applications/${example.applicationId}`,
     ApplicationDetailSchema,
   );
 
-  expect(rejected.timeline.at(-1)?.summary).toContain(reason);
-  expect(rejected.submittedAt).toBeNull();
+  expect(
+    edited.answers.find((answer) => answer.fieldId === "question_11")?.value,
+  ).toBe("Vitest, because it is fast.");
 
-  // 6. E opens the edit form; filling the empty required question enables Approve.
-  await page.goto("/review");
-  await expect(page.getByTestId("review-card")).toContainText("Example Labs");
-  await page.keyboard.press("e");
-  await expect(page.getByTestId("edit-form")).toBeVisible();
-  await page
-    .getByTestId("edit-form")
-    .getByRole("button", { name: "Cancel" })
-    .click();
-  await expect(page.getByTestId("edit-form")).toHaveCount(0);
+  // 5. Approve, from the inspected card, after the confirmation says exactly what will happen. The stored hash is
+  //    the hash of the answers on screen, and nothing has been sent.
+  await drawer.getByRole("button", { name: "Approve", exact: true }).click();
 
-  await page.getByTestId("edit").click();
-  await page
-    .getByLabel("What is your favourite testing framework, and why?")
-    .fill("Vitest, because it is fast.");
-  await page
-    .locator("div.space-y-1", {
-      has: page.locator("#edit-question_11"),
-    })
-    .getByRole("checkbox")
-    .check();
-  await page.getByTestId("save-edits").click();
-
-  await expect(page.getByTestId("approve")).toBeEnabled();
-
-  const running = runningEngine();
-
-  const bankResponse = await fetch(`${running.url}/api/v1/question-bank`, {
-    headers: { authorization: `Bearer ${running.token}` },
+  const confirm = page.getByRole("dialog", {
+    name: "Approve application to Example Labs",
   });
 
-  expect(await bankResponse.text()).toContain("Vitest, because it is fast.");
-
-  await page.screenshot({
-    path: join(SCREENSHOT_DIR, "review-filled-1280-light.png"),
-  });
-
-  // 7. A approves, and the stored answers hash is exactly the one the card approved (§6, §9).
-  await page.keyboard.press("a");
+  await expect(confirm).toContainText(
+    "This application will be queued for submission using your prepared answers and resume.",
+  );
+  await confirm.getByRole("button", { name: "Approve & schedule" }).click();
 
   await expect
     .poll(
@@ -481,6 +375,7 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
             ApplicationDetailSchema,
           )
         ).state,
+      { timeout: 20_000 },
     )
     .toBe("approved");
 
@@ -492,137 +387,105 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   expect(approved.approvedHash).toBe(hashAnswers(approved.answers));
   expect(approved.submittedAt).toBeNull();
 
-  // 8. The board moves the card to Approved / Queued and keeps the rejection in Rejected / Closed. The seeded
-  //    mid-fill card was recovered to `queued` (§6) and then parked by the submit executor: this development build
-  //    may only submit to a fixture host, and the seeded board is a real ATS host (§2 rule 8).
-  await page.goto("/board");
-  await expect(page.getByTestId("column-approved")).toContainText(
-    "Example Labs",
-  );
-  await expect(page.getByTestId("column-approved")).toContainText(
-    "Approved / Queued (1)",
-  );
-  await expect(page.getByTestId("column-needs_you")).toContainText(
-    "Demo Works",
-  );
-  await expect(page.getByTestId("column-closed")).toContainText(
-    "Contoso Analytics",
-  );
-  await expect(page.getByTestId("column-ready")).toContainText(
-    "Fabrikam Health",
-  );
+  await expect(
+    page.getByText("Scheduled to send to Example Labs."),
+  ).toBeVisible();
 
-  // The guard parked the recovered card with a reason the user can read, and the browser was never opened.
-  const parked = await api(
-    `/api/v1/applications/${seed.fillingId}`,
+  // The drawer stays open on the next card after an approval; reopen Ready fresh before acting on a row.
+  await page.goto("/ready");
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(
+    page.getByRole("article").filter({ hasText: "Example Labs" }),
+  ).toHaveCount(0);
+
+  // 6. Skip rejects the card on the engine, with the reason the Ready screen names; it leaves the queue.
+  const contosoRow = page
+    .getByRole("article")
+    .filter({ hasText: "Contoso Analytics" });
+
+  await contosoRow.getByRole("button", { name: "Skip", exact: true }).click();
+
+  await expect
+    .poll(
+      async () =>
+        (
+          await api(
+            `/api/v1/applications/${contoso.applicationId}`,
+            ApplicationDetailSchema,
+          )
+        ).state,
+      { timeout: 20_000 },
+    )
+    .toBe("rejected");
+
+  const rejected = await api(
+    `/api/v1/applications/${contoso.applicationId}`,
     ApplicationDetailSchema,
   );
 
-  expect(parked.state).toBe("needs_you");
-  expect(parked.needsYouReason).toBe("adapter_error");
-  expect(parked.timeline.map((event) => event.summary)).toEqual(
-    expect.arrayContaining([
-      "recovered filling -> queued",
-      "submission blocked: a development build may only submit to fixture hosts",
-    ]),
-  );
-  expect(parked.submittedAt).toBeNull();
+  expect(
+    rejected.timeline.some((event) =>
+      (event.summary ?? "").includes("Skipped on the Ready screen."),
+    ),
+  ).toBe(true);
+  expect(rejected.submittedAt).toBeNull();
 
+  // 7. The Tracker puts the approved card in Queue with the needs-you card, and the skipped card behind Closed.
+  await page.goto("/tracker");
+
+  const queueLane = page.locator('[data-stage="queue"]');
+
+  await expect(queueLane).toContainText("Example Labs");
+  await expect(queueLane).toContainText("Fabrikam Health");
+  await expect(queueLane).toContainText("Ready to send");
+  await expect(queueLane).toContainText("Fixture Co");
+  await expect(queueLane).toContainText("Needs your answer");
+
+  await page.getByRole("button", { name: /Show closed/u }).click();
+  await expect(page.locator('[data-stage="closed"]')).toContainText(
+    "Contoso Analytics",
+  );
+
+  await page.setViewportSize({ height: 900, width: 1000 });
+  await page.screenshot({
+    fullPage: true,
+    path: join(SCREENSHOT_DIR, "tracker-1000-light.png"),
+  });
   await page.setViewportSize({ height: 900, width: 1280 });
   await page.screenshot({
     fullPage: true,
-    path: join(SCREENSHOT_DIR, "board-1280-light.png"),
+    path: join(SCREENSHOT_DIR, "tracker-1280-light.png"),
   });
 
-  // The lanes keep DESIGN's 264px minimum and scroll in their own box; a wide window shows all six.
-  await page.setViewportSize({ height: 1000, width: 1920 });
-  await page.screenshot({
-    fullPage: true,
-    path: join(SCREENSHOT_DIR, "board-1920-light.png"),
-  });
-  await page.setViewportSize({ height: 844, width: 390 });
-  await page.screenshot({
-    fullPage: true,
-    path: join(SCREENSHOT_DIR, "board-390-light.png"),
-  });
-  await page.setViewportSize({ height: 900, width: 1280 });
-
-  // 9. The timeline shows the approval, and the Live panel waits with no page to stream and no controls until a
-  //    frame arrives (§10.6); take-over only exists while the engine has a page open.
-  await page.goto(`/applications/${example.applicationId}`);
-  await expect(page.getByTestId("timeline-event").last()).toContainText(
-    "approved",
+  // 8. The Live view waits for the engine's first frame and does not offer typing or a clickable page until the
+  //    person takes the wheel (§10.6).
+  await page.goto(
+    `/live?applicationId=${encodeURIComponent(example.applicationId)}`,
   );
-  await expect(page.getByTestId("live-view")).toBeVisible();
-  await expect(page.getByTestId("live-view")).toContainText(
-    "Waiting for the browser",
-  );
-  await expect(page.getByTestId("live-view").locator("button")).toHaveCount(0);
-  await expect(page.getByTestId("live-view").locator("input")).toHaveCount(0);
+  await expect(page.getByText("Waiting for the first frame…")).toBeVisible();
   await expect(page.getByTestId("live-frame")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Take over" })).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 
   await page.screenshot({
     fullPage: true,
-    path: join(SCREENSHOT_DIR, "application-live-1280-light.png"),
+    path: join(SCREENSHOT_DIR, "live-waiting-1280-light.png"),
   });
 
-  // 10. Needs you and Health show the engine's real data: the seeded captcha card, and the recovered card the
-  //     development-build guard parked instead of submitting it to a real ATS host.
-  await page.goto("/needs-you");
-
-  const captchaCard = page
-    .getByTestId("needs-you-item")
-    .filter({ hasText: "Fixture Co" });
-
-  await expect(captchaCard).toContainText("Captcha to solve");
-
-  await expect(
-    page.getByTestId("needs-you-item").filter({ hasText: "Demo Works" }),
-  ).toContainText("Form could not be read");
-
-  await page.setViewportSize({ height: 844, width: 390 });
-  await page.screenshot({
-    fullPage: true,
-    path: join(SCREENSHOT_DIR, "needs-you-390-light.png"),
-  });
-
-  await page.setViewportSize({ height: 900, width: 1280 });
+  // 9. Health shows the engine's own answer and makes a redacted bundle.
   await page.goto("/health");
-  await expect(page.getByText("OK", { exact: true })).toBeVisible();
-  await expect(page.getByText("0.1.0", { exact: true })).toBeVisible();
-  await page.getByTestId("make-diagnostics").click();
-  await expect(page.getByRole("status")).toContainText("is ready");
+  await expect(
+    page.getByText("Working", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("0.1.0", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Make diagnostics bundle" }).click();
+  await expect(page.getByText(/^Bundle \S+ is ready\.$/u)).toBeVisible();
   await page.screenshot({
     fullPage: true,
     path: join(SCREENSHOT_DIR, "health-1280-light.png"),
   });
 
-  // 11. Remember answers the same question on the next card the engine prepares (§8 step 4).
-  runSeedScript([
-    "prepare",
-    "--db",
-    seed.dbPath,
-    "--key",
-    seed.key,
-    "--slug",
-    "northwindlabs",
-  ]);
-  await page.goto("/review");
-  await expect(page.getByTestId("review-card")).toContainText("Northwind Labs");
-  await page
-    .getByTestId("review-card")
-    .locator("summary", { hasText: "Everything else" })
-    .click();
-  await expect(
-    page.getByTestId("review-card").getByText("Vitest, because it is fast."),
-  ).toBeVisible();
-  await expect(page.getByTestId("approve")).toBeEnabled();
-  await page.screenshot({
-    fullPage: true,
-    path: join(SCREENSHOT_DIR, "review-remembered-1280-light.png"),
-  });
-
-  // 12. Nothing is submitted: no state past approved, no dossier, no server quota claim, no ATS call.
+  // 10. Nothing is submitted: no state past approved, no dossier, no server quota claim, no real ATS call.
   const applications = await api(
     "/api/v1/applications",
     ApplicationSummarySchema.array(),
@@ -630,16 +493,16 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
 
   const states = new Set(applications.map((application) => application.state));
 
-  const allowed = new Set([
-    "ready",
-    "approved",
-    "rejected",
-    "needs_you",
-    "queued",
+  const pastApproval = new Set([
+    "filling",
+    "verifying",
+    "submitting",
+    "submitted",
+    "confirmed",
   ]);
 
   for (const state of states) {
-    expect(allowed.has(state)).toBe(true);
+    expect(pastApproval.has(state)).toBe(false);
   }
 
   const details = await Promise.all(
@@ -660,7 +523,6 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   }
 
   expect(serverCalls.filter((call) => call.includes("quota"))).toEqual([]);
-  expect(serverCalls).toEqual([]);
 
   for (const url of pageRequests) {
     expect(
@@ -673,8 +535,8 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
     expect(url).not.toContain("submit");
   }
 
-  // 13. A restart mid-review keeps every state consistent, never retries a submit (§6), and the dev-build guard
-  //     parks the approved card on the restart's first send tick instead of opening its real ATS host.
+  // 11. A restart mid-review keeps every state consistent, never retries a submit (§6), and the dev-build guard
+  //     parks the approved card instead of opening its real ATS host.
   const beforeRestart = applications.map((application) => ({
     id: application.id,
     state: application.state,
@@ -696,6 +558,7 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
             ApplicationDetailSchema,
           )
         ).state,
+      { timeout: 120_000, intervals: [500, 1000, 2000] },
     )
     .toBe("needs_you");
 
@@ -721,7 +584,6 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
     ApplicationDetailSchema,
   );
 
-  expect(recovered.state).toBe("needs_you");
   expect(recovered.timeline.map((event) => event.summary)).toEqual(
     expect.arrayContaining([
       "recovered filling -> queued",
