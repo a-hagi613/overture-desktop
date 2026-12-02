@@ -239,7 +239,7 @@ async function captureCard(
 ): Promise<void> {
   seed.state = "none";
   await page.setViewportSize({ width, height: 900 });
-  await page.goto("/settings");
+  await page.goto("/profile/account/phone");
   await page.evaluate((value: string) => {
     globalThis.localStorage.setItem("overture.theme", value);
   }, theme);
@@ -268,7 +268,7 @@ test.describe("phone pairing in Settings", () => {
       await handleEngine(route, seed);
     });
 
-    await page.goto("/settings");
+    await page.goto("/profile/account/phone");
 
     const card = page.getByRole("heading", { name: "Phone" });
 
@@ -317,7 +317,7 @@ test.describe("phone pairing in Settings", () => {
       await handleEngine(route, seed);
     });
 
-    await page.goto("/settings");
+    await page.goto("/profile/account/phone");
 
     try {
       await expect(

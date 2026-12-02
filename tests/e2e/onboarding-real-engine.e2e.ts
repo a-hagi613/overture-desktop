@@ -957,9 +957,9 @@ test.describe("a fresh user against a real engine", () => {
 
       // Settings writes through the real settings route.
       async () => {
-        await page.goto(`${engine.url}/settings`);
+        await page.goto(`${engine.url}/profile/account/limits`);
         await expect(
-          page.getByRole("heading", { name: "Settings", level: 1 }),
+          page.getByRole("heading", { name: "Account settings", level: 1 }),
         ).toBeVisible();
 
         const keepAwake = page.getByRole("switch", {
@@ -989,6 +989,8 @@ test.describe("a fresh user against a real engine", () => {
         expect((await progress(engine)).signedIn).toBe(true);
 
         // Signing out forgets the device token; the account card says so and /v1/me is signed out.
+        // The account card is on Account and plan (/profile/billing).
+        await page.goto(`${engine.url}/profile/billing`);
         await page.getByTestId("sign-out").click();
         await expect(
           page.getByText("You are not signed in on this computer."),

@@ -11,7 +11,36 @@ import {
   SettingsSchema,
 } from "@overture/shared";
 import type { FactValues } from "@overture/shared";
+
 import { z } from "zod";
+
+import { ACCOUNT_TABS } from "../../web/src/components/settings/account-tabs.ts";
+
+/** The Profile hub's sub-pages, each opened from the hub in its own test. */
+const PROFILE_PAGE_TESTS = [
+  { label: "Your details", path: "/profile/details", heading: "Your details" },
+  {
+    label: "Preferences",
+    path: "/profile/preferences",
+    heading: "Preferences",
+  },
+  { label: "Resume", path: "/profile/resume", heading: "Resume" },
+  {
+    label: "Saved answers",
+    path: "/profile/answers",
+    heading: "Saved answers",
+  },
+  {
+    label: "Account and plan",
+    path: "/profile/billing",
+    heading: "Account and plan",
+  },
+  {
+    label: "Account settings",
+    path: "/profile/account",
+    heading: "Account settings",
+  },
+] as const;
 
 /**
  * A fresh user walks onboarding Steps 1–5, the recovery prompt and Settings, in a real browser, against a seeded
@@ -523,10 +552,10 @@ test.describe("onboarding and settings", () => {
       },
     );
 
-    await page.goto("/settings");
+    await page.goto("/profile/details");
 
     await expect(
-      page.getByRole("heading", { name: "Settings", level: 1 }),
+      page.getByRole("heading", { name: "Your details", level: 1 }),
     ).toBeVisible({ timeout: 2500 });
   });
 
@@ -671,7 +700,7 @@ test.describe("onboarding and settings", () => {
     seed.facts = { ...RESUME_FACTS };
 
     await mockEngine(page, seed);
-    await page.goto("/settings");
+    await page.goto("/profile/account/mail");
 
     await expect(page.getByText("No mailbox connected yet.")).toBeVisible();
     await expect(
@@ -729,7 +758,7 @@ test.describe("onboarding and settings", () => {
     ];
 
     await mockEngine(page, seed);
-    await page.goto("/settings");
+    await page.goto("/profile/preferences");
 
     const role = page.getByRole("checkbox", {
       name: "Software Engineer (general)",
@@ -750,7 +779,9 @@ test.describe("onboarding and settings", () => {
     await expect(role).toHaveCount(0);
   });
 
-  test("Settings section links jump to each section", async ({ page }) => {
+  test("the Profile hub opens Your details, and Account settings tabs are their own pages", async ({
+    page,
+  }) => {
     const seed = freshSeed();
 
     seed.signedIn = true;
@@ -760,18 +791,84 @@ test.describe("onboarding and settings", () => {
     await mockEngine(page, seed);
     await page.goto("/settings");
 
-    const nav = page.getByRole("navigation", { name: "Settings sections" });
-
-    await expect(nav.getByRole("link", { name: "Your details" })).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\/details$/u);
     await expect(
-      page.getByRole("heading", { name: "Your details", level: 2 }),
+      page.getByRole("heading", { name: "Your details", level: 1 }),
     ).toBeVisible();
-    await expect(page.locator("#settings-mail")).toBeAttached();
+
+    await page.goto("/profile/account");
+
+    await expect(page).toHaveURL(/\/profile\/account\/limits$/u);
+
+    const nav = page.getByRole("navigation", {
+      name: "Account settings tabs",
+    });
+
     await nav.getByRole("link", { name: "Mail" }).click();
 
-    await expect(page).toHaveURL(/#settings-mail$/u);
-    await expect(page.locator("#settings-mail")).toBeInViewport();
+    await expect(page).toHaveURL(/\/profile\/account\/mail$/u);
+    await expect(nav.getByRole("link", { name: "Mail" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByText("No mailbox connected yet.")).toBeVisible();
   });
+
+  for (const hubPage of PROFILE_PAGE_TESTS) {
+    test(`the Profile hub opens ${hubPage.label} at ${hubPage.path}`, async ({
+      page,
+    }) => {
+      const seed = freshSeed();
+
+      seed.signedIn = true;
+      seed.resumeUploaded = true;
+      seed.facts = { ...RESUME_FACTS };
+
+      await mockEngine(page, seed);
+      await page.goto("/profile");
+
+      await page
+        .getByRole("navigation", { name: "Profile pages" })
+        .getByRole("link", { name: hubPage.label, exact: true })
+        .click();
+
+      await expect(page).toHaveURL(new RegExp(`${hubPage.path}$`, "u"));
+      await expect(
+        page.getByRole("heading", { name: hubPage.heading, level: 1 }),
+      ).toBeVisible();
+    });
+  }
+
+  for (const tab of ACCOUNT_TABS) {
+    test(`Account settings ${tab.label} opens from its tab at /profile/account/${tab.slug}`, async ({
+      page,
+    }) => {
+      const seed = freshSeed();
+
+      seed.signedIn = true;
+      seed.resumeUploaded = true;
+      seed.facts = { ...RESUME_FACTS };
+
+      await mockEngine(page, seed);
+      await page.goto("/profile/account");
+
+      const nav = page.getByRole("navigation", {
+        name: "Account settings tabs",
+      });
+
+      await nav.getByRole("link", { name: tab.label, exact: true }).click();
+
+      const pattern = new RegExp(`/profile/account/${tab.slug}$`, "u");
+
+      await expect(page).toHaveURL(pattern);
+      await expect(
+        nav.getByRole("link", { name: tab.label, exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+
+      await page.reload();
+      await expect(page).toHaveURL(pattern);
+    });
+  }
 
   test("the desktop sidebar background runs the full page", async ({
     page,
@@ -993,16 +1090,22 @@ test.describe("onboarding and settings", () => {
 
     await expect(page).toHaveURL(/\/review$/u);
 
-    // Settings: change the keep-awake and daily-limit controls, then save.
-    await page.goto("/settings");
+    // Settings: the saved place is on Preferences; keep-awake and the daily limit are on Account settings → Limits.
+    await page.goto("/profile/preferences");
 
     await expect(
-      page.getByRole("heading", { name: "Settings", level: 1 }),
+      page.getByRole("heading", { name: "Preferences", level: 1 }),
     ).toBeVisible();
 
     // A saved place id is shown by the name a person picked, never the raw FreeHire id.
     await expect(
       page.getByRole("button", { name: "Remove Berlin" }),
+    ).toBeVisible();
+
+    await page.goto("/profile/account/limits");
+
+    await expect(
+      page.getByRole("heading", { name: "Account settings", level: 1 }),
     ).toBeVisible();
 
     const keepAwake = page.getByRole("switch", {
