@@ -81,9 +81,16 @@ export function createMailAccountStore(dependencies: {
   return {
     credentials: () => {
       const stored = row();
-      const parsed = stored === undefined ? null : parseMailHost(stored.host);
 
-      if (stored === undefined || parsed === null) {
+      if (stored === undefined) {
+        return null;
+      }
+
+      const parsed = parseMailHost(
+        vault.openIfSealed(TABLE, stored.id, stored.host),
+      );
+
+      if (parsed === null) {
         return null;
       }
 
@@ -92,7 +99,7 @@ export function createMailAccountStore(dependencies: {
         host: parsed.host,
         port: parsed.port,
         secure: true,
-        user: stored.user,
+        user: vault.openIfSealed(TABLE, stored.id, stored.user),
       };
     },
     remove: () => {
@@ -111,18 +118,22 @@ export function createMailAccountStore(dependencies: {
         );
       }
 
-      const sealed = vault.seal(TABLE, MAIL_ACCOUNT_ROW_ID, input.appPassword);
+      const values = {
+        appPassword: vault.seal(TABLE, MAIL_ACCOUNT_ROW_ID, input.appPassword),
+        host: vault.seal(TABLE, MAIL_ACCOUNT_ROW_ID, input.host),
+        id: MAIL_ACCOUNT_ROW_ID,
+        user: vault.seal(TABLE, MAIL_ACCOUNT_ROW_ID, input.user),
+      };
 
       database.db
         .insert(mailAccount)
-        .values({
-          appPassword: sealed,
-          host: input.host,
-          id: MAIL_ACCOUNT_ROW_ID,
-          user: input.user,
-        })
+        .values(values)
         .onConflictDoUpdate({
-          set: { appPassword: sealed, host: input.host, user: input.user },
+          set: {
+            appPassword: values.appPassword,
+            host: values.host,
+            user: values.user,
+          },
           target: mailAccount.id,
         })
         .run();
@@ -132,9 +143,15 @@ export function createMailAccountStore(dependencies: {
     view: () => {
       const stored = row();
 
-      return stored === undefined
-        ? NOT_CONFIGURED
-        : { configured: true, host: stored.host, user: stored.user };
+      if (stored === undefined) {
+        return NOT_CONFIGURED;
+      }
+
+      return {
+        configured: true,
+        host: vault.openIfSealed(TABLE, stored.id, stored.host),
+        user: vault.openIfSealed(TABLE, stored.id, stored.user),
+      };
     },
   };
 }

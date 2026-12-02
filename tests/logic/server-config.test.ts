@@ -193,9 +193,15 @@ describe("§20 the deploy workflow", () => {
     "utf8",
   );
 
-  test("deploys only on main changes to server/** or on demand", () => {
+  test("deploys on main changes that affect the Worker or the phone app, or on demand", () => {
     expect(workflow).toContain("branches: [main]");
     expect(workflow).toContain('- "server/**"');
+    expect(workflow).toContain('- "web/phone/**"');
+    expect(workflow).toContain('- "web/src/phone/**"');
+    expect(workflow).toContain('- "web/vite.phone.config.ts"');
+    expect(workflow).toContain('- "shared/**"');
+    expect(workflow).toContain('- "package.json"');
+    expect(workflow).toContain('- "bun.lock"');
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toContain("wrangler deploy");
   });
@@ -227,11 +233,24 @@ describe("§20 the deploy workflow", () => {
       "STRIPE_PRICE_WEEK",
       "STRIPE_PRICE_MONTH",
       "STRIPE_WEBHOOK_SECRET",
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
     ]) {
       expect(workflow).toContain(name);
     }
 
     expect(workflow).toContain("configured=false");
     expect(workflow).toContain("configured == 'true'");
+  });
+
+  test("publishes the VAPID keys in the supported binding types, without a name clash", () => {
+    // The public key and subject are Worker variables; the private key is a secret. A secret with the same name as
+    // a variable fails the deploy (Cloudflare code 10053), so the public key must never be `secret put`.
+    expect(workflow).toContain('--var "VAPID_PUBLIC_KEY:');
+    expect(workflow).toContain('--var "VAPID_SUBJECT:');
+    expect(workflow).toContain("put VAPID_PRIVATE_KEY");
+    expect(workflow).not.toContain("put VAPID_PUBLIC_KEY");
+    expect(workflow).not.toContain("secret put VAPID_PUBLIC_KEY");
   });
 });

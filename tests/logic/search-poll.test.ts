@@ -158,6 +158,7 @@ function service(
   source: JobSource,
   options: {
     profiles?: readonly SearchProfile[];
+    profilesAt?: () => readonly SearchProfile[];
     identity?: (record: FreehireJobRecord) => Promise<JobIdentityOutcome>;
     excluded?: readonly string[];
     pageSize?: number;
@@ -180,7 +181,7 @@ function service(
     maxPages: options.maxPages ?? 5,
     onJobClosed: options.onJobClosed,
     pageSize: options.pageSize ?? 100,
-    profiles: () => options.profiles ?? [profile()],
+    profiles: options.profilesAt ?? (() => options.profiles ?? [profile()]),
     source,
     store,
   });
@@ -235,6 +236,34 @@ describe("the first run backfills seven days (§7.1)", () => {
 
     expect(second.mode).toBe("fresh");
     expect(second.pages).toBe(2);
+  });
+
+  test("a changed query starts a new seven-day backfill", async () => {
+    const days = [0, 2, 4, 6, 8];
+
+    const fake = fakeSource(
+      days.map((offset) => page([job(`slug-${String(offset)}`, offset * DAY)])),
+    );
+
+    let profiles: SearchProfile[] = [profile()];
+
+    const { service: search } = service(fake.source, {
+      pageSize: 1,
+      profilesAt: () => profiles,
+    });
+
+    const first = await search.poll();
+
+    expect(first.mode).toBe("backfill");
+    expect(first.pages).toBe(5);
+
+    profiles = [profile({ places: ["city:ca:ottawa"] })];
+
+    const second = await search.poll();
+
+    expect(second.mode).toBe("backfill");
+    expect(second.pages).toBe(5);
+    expect(fake.queries.at(-1)?.cities).toEqual(["Ottawa"]);
   });
 
   test("the page cap stops a huge backfill and says so", async () => {
@@ -958,6 +987,57 @@ describe("the live count onboarding shows (§7.0 step 4)", () => {
 
     expect(count).toEqual({ ignored: ["cities"], total: 1234 });
     expect(fake.queries[0]).toMatchObject({ limit: 1, offset: 0 });
+  });
+
+  test("a remote-only profile counts remote jobs, not onsite ones", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(
+      profile({ places: ["remote:country:us"] }),
+    );
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]).toMatchObject({
+      countries: ["us"],
+      limit: 1,
+      offset: 0,
+      workModes: ["remote"],
+    });
+  });
+
+  test("a mixed city and remote profile keeps both and sends no work mode", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(
+      profile({ places: ["city:ca:toronto", "remote:country:ca"] }),
+    );
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]?.workModes).toBeUndefined();
+  });
+
+  test("a physical country is not a remote scope", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(profile({ places: ["country:us"] }));
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]?.workModes).toBeUndefined();
+  });
+
+  test("a worldwide remote scope counts remote jobs", async () => {
+    const fake = fakeSource([page([], 244)]);
+
+    const preferences = preferencesFor(
+      profile({ places: ["remote:worldwide"] }),
+    );
+
+    await liveMatchCount(fake.source, preferences);
+
+    expect(fake.queries[0]).toMatchObject({ workModes: ["remote"] });
   });
 });
 

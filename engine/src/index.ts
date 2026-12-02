@@ -13,6 +13,7 @@ import { createApplicationService } from "./core/applications.ts";
 import { systemClock } from "./core/clock.ts";
 import { createEventBus } from "./core/event-bus.ts";
 import { createPacingService } from "./core/pacing.ts";
+import { pruneUnmatchedJobs } from "./core/preference-prune.ts";
 import { createScheduler } from "./core/scheduler.ts";
 import { createServices } from "./core/services.ts";
 import { createStore } from "./core/store.ts";
@@ -23,9 +24,9 @@ import { createEngineSourceService } from "./sources/engine-source-service.ts";
 import { createFreehireJobSource } from "./sources/freehire-client.ts";
 import { createCityLookup } from "./sources/place-catalog.ts";
 import {
+  liveMatchCount,
   preferencesFor,
   previewMatches,
-  searchQueryFor,
 } from "./sources/preferences.ts";
 import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
@@ -58,6 +59,7 @@ import {
   parseStartupConfig,
 } from "./config.ts";
 import { createVault, decodeMasterKey, encodeMasterKey } from "./db/crypto.ts";
+import { sealPlaintextPersonalData } from "./db/personal-data.ts";
 import { migrateEngineDatabase } from "./db/migrations.ts";
 import { openEngineDatabase } from "./db/open.ts";
 import { resolveWebDistDir } from "./api/static.ts";
@@ -99,6 +101,22 @@ async function startFromStdin(): Promise<void> {
     directory: config.logsDir ?? join(dirname(config.dbPath), "logs"),
     clock,
   });
+
+  try {
+    const backfill = sealPlaintextPersonalData(
+      { database, vault },
+      { recoveryMode: config.recoveryMode },
+    );
+
+    if (backfill.rows > 0) {
+      logger.info("personal_data.sealed", { rows: backfill.rows });
+    }
+  } catch (error) {
+    // A partial pass leaves those rows readable through the store's plaintext-compat path; the next start retries.
+    logger.error("personal_data.backfill_failed", {
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
 
   const applications = createApplicationService({
     database,
@@ -157,13 +175,12 @@ async function startFromStdin(): Promise<void> {
   const cityLookup = createCityLookup({ baseUrl: freehireBaseUrl });
 
   const matchCount = async (profile: SearchProfile): Promise<number> => {
-    const page = await freehire.search({
-      ...searchQueryFor(preferencesFor(withBackfill(profile))),
-      limit: 100,
-      offset: 0,
-    });
+    const count = await liveMatchCount(
+      freehire,
+      preferencesFor(withBackfill(profile)),
+    );
 
-    return page.exhausted ? 0 : page.total;
+    return count.total;
   };
 
   const matchPreview = async () => {
@@ -298,6 +315,25 @@ async function startFromStdin(): Promise<void> {
   await submit.recover();
 
   const scheduler = createScheduler({
+    prune: () => {
+      try {
+        const report = pruneUnmatchedJobs({
+          database,
+          profiles: store.getSearchProfiles(),
+        });
+
+        if (report.jobsRemoved > 0) {
+          logger.info("search.pruned", {
+            applications: report.applicationsRemoved,
+            jobs: report.jobsRemoved,
+          });
+        }
+      } catch (error) {
+        logger.error("search.prune_failed", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
     services: createServices({
       mail: createMailService({ account: mailAccount }),
       prep,
@@ -376,7 +412,8 @@ async function startFromStdin(): Promise<void> {
     },
     webDistDir: resolveWebDistDir(),
     port: config.port,
-    // §7.0 step 5: Start asks for the first search and prep now, instead of waiting for the next 30-minute poll.
+    // §7.0 step 5 / §7: Start and a preference save both begin a search under the saved query. The scheduler
+    // prunes work the old query produced before it polls, and queues a forced poll if one is already running.
     beginSearch: () => {
       void scheduler.tick({ forcePoll: true });
     },

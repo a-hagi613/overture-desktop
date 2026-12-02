@@ -70,6 +70,10 @@ describe("§14.1 mail_account row", () => {
     expect(row?.id).toBe(MAIL_ACCOUNT_ROW_ID);
     expect(row?.appPassword).not.toContain(appPassword);
     expect(row?.appPassword.startsWith("v1.")).toBe(true);
+    expect(row?.host).not.toContain(TEST_MAIL_HOST);
+    expect(row?.host.startsWith("v1.")).toBe(true);
+    expect(row?.user).not.toContain(TEST_MAILBOX);
+    expect(row?.user.startsWith("v1.")).toBe(true);
 
     expect(store.credentials()).toEqual({
       appPassword,

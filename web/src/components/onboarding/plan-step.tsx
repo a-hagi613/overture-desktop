@@ -89,7 +89,9 @@ export function PlanStep({ onChosen }: { onChosen: () => void }) {
   return (
     <div className="space-y-6">
       <Card className="space-y-3 p-6">
-        <h2 className="font-sans text-lg font-semibold">{copy.plan.heading}</h2>
+        <h2 className="font-sans text-panel-title font-semibold">
+          {copy.plan.heading}
+        </h2>
         <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
           {copy.plan.intro}
         </p>

@@ -35,6 +35,10 @@ const checks: readonly Check[] = [
     name: "bundle",
     command: ["bun", "run", "scripts/check-bundle-size.ts"],
   },
+  {
+    name: "design-scale",
+    command: ["bun", "run", "scripts/design-scale-guard.ts"],
+  },
 ];
 
 interface CheckResult {

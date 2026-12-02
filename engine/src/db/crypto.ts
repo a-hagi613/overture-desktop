@@ -187,6 +187,22 @@ export function openValue(
 }
 
 /**
+ * Whether a stored value has the sealed `v1.<nonce>.<ciphertext>.<tag>` structure.
+ *
+ * The backfill and the read-compat path use this, not a strict validation: a value that starts with the version
+ * and has four parts is intended to be sealed, so a damaged one is left for `open` to reject instead of being
+ * re-sealed as if it were plaintext.
+ *
+ * @param stored The value read from SQLite.
+ * @returns True when the value has the sealed prefix and four parts.
+ */
+export function looksSealed(stored: string): boolean {
+  return (
+    stored.startsWith(`${SEALED_VERSION}.`) && stored.split(".").length === 4
+  );
+}
+
+/**
  * A lookup fingerprint for a value that must be found without storing it (`questions.text_hmac`).
  * @param key The master key (or a purpose-derived subkey).
  * @param value The value to fingerprint.
@@ -361,6 +377,12 @@ export interface Vault {
   seal: (table: string, rowId: string, plaintext: string) => string;
   /** Opens a value for one row. */
   open: (table: string, rowId: string, sealed: string) => string;
+  /**
+   * Opens a value, accepting a plaintext row the one-time backfill has not sealed yet.
+   *
+   * A value with the sealed shape is always opened; only a value that is not sealed is returned as-is.
+   */
+  openIfSealed: (table: string, rowId: string, stored: string) => string;
 }
 
 /**
@@ -377,5 +399,7 @@ export function createVault(key: Uint8Array): Vault {
     fingerprint: (value) => lookupFingerprint(hmacKey, value),
     seal: (table, rowId, plaintext) => sealValue(key, table, rowId, plaintext),
     open: (table, rowId, sealed) => openValue(key, table, rowId, sealed),
+    openIfSealed: (table, rowId, stored) =>
+      looksSealed(stored) ? openValue(key, table, rowId, stored) : stored,
   };
 }

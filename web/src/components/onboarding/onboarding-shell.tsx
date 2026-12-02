@@ -50,7 +50,7 @@ export function OnboardingShell({
       <header className="space-y-3">
         {/* Keyed by step: each new step mounts a fresh heading, and that heading takes focus so the change is announced. */}
         <h1
-          className="font-serif text-[44px] leading-tight text-foreground focus:outline-none"
+          className="font-serif text-page-title text-foreground focus:outline-none"
           key={step}
           ref={(node) => {
             node?.focus();

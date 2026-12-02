@@ -35,7 +35,7 @@ export function BankEditor({ initial }: { initial: QuestionBank }) {
 
   return (
     <Card ariaLabelledBy="bank-title" className="space-y-4 p-6">
-      <h2 className="font-sans text-lg font-semibold" id="bank-title">
+      <h2 className="font-sans text-panel-title font-semibold" id="bank-title">
         {copy.settings.bankHeading}
       </h2>
       {entries.length === 0 ? (

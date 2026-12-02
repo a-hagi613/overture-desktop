@@ -21,7 +21,10 @@ export function ResumeReviewCard({ review }: { review: ResumeReview }) {
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <Card ariaLabelledBy="facts-title" className="space-y-3 p-6">
-        <h3 className="font-sans text-lg font-semibold" id="facts-title">
+        <h3
+          className="font-sans text-panel-title font-semibold"
+          id="facts-title"
+        >
           {copy.resume.factsHeading}
         </h3>
         {facts.length === 0 ? (
@@ -40,7 +43,10 @@ export function ResumeReviewCard({ review }: { review: ResumeReview }) {
         )}
       </Card>
       <Card ariaLabelledBy="lines-title" className="space-y-3 p-6">
-        <h3 className="font-sans text-lg font-semibold" id="lines-title">
+        <h3
+          className="font-sans text-panel-title font-semibold"
+          id="lines-title"
+        >
           {copy.resume.linesHeading}
         </h3>
         <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">

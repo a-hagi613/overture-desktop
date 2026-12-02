@@ -398,6 +398,18 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
     await expect(page.locator("dd").first()).toHaveText(String(TODAY.ready));
   });
 
+  test("a refused pairing sends the person to the website sign-in, not a phone route", async ({
+    page,
+  }) => {
+    await page.goto(`${PHONE}pair`);
+    await page.getByLabel("Pairing code text").fill("not a pairing code");
+    await page.getByRole("button", { name: "Pair", exact: true }).click();
+
+    await expect(
+      page.getByRole("link", { name: "Sign in on the website first" }),
+    ).toHaveAttribute("href", "/sign-in");
+  });
+
   test("a paired phone shows today's numbers from the desktop", async ({
     page,
   }) => {

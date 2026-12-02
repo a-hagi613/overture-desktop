@@ -43,7 +43,7 @@ export function PreferencesSection() {
 
   return (
     <Card ariaLabelledBy="prefs-title" className="space-y-6 p-6">
-      <h2 className="font-sans text-lg font-semibold" id="prefs-title">
+      <h2 className="font-sans text-panel-title font-semibold" id="prefs-title">
         {copy.preferences.preferencesHeading}
       </h2>
       <PreferencesForm

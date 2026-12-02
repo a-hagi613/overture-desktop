@@ -48,7 +48,7 @@ export function PreferencesLiveCount({
       aria-live="polite"
       className="rounded-lg border border-border bg-card p-4"
     >
-      <p className="font-sans text-lg font-semibold" data-testid="live-count">
+      <p className="font-sans text-base font-semibold" data-testid="live-count">
         {line}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">

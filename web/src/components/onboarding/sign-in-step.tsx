@@ -45,7 +45,7 @@ export function SignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   if (isWaitlisted(me.error)) {
     return (
       <Card ariaLabelledBy="waitlist-title" className="space-y-3 p-6">
-        <h2 className="font-serif text-[28px]" id="waitlist-title">
+        <h2 className="font-serif text-card-title" id="waitlist-title">
           {copy.signIn.waitlistHeading}
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -57,7 +57,7 @@ export function SignInStep({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <Card ariaLabelledBy="sign-in-title" className="space-y-4 p-6">
-      <h2 className="font-serif text-[28px]" id="sign-in-title">
+      <h2 className="font-serif text-card-title" id="sign-in-title">
         {copy.signIn.heading}
       </h2>
       <p className="text-sm leading-relaxed text-muted-foreground">

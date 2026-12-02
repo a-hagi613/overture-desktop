@@ -340,7 +340,7 @@ export async function readAndStoreResume(
       .insert(userResumes)
       .values({
         extractedText: dependencies.vault.seal("user_resumes", id, text.text),
-        filename,
+        filename: dependencies.vault.seal("user_resumes", id, filename),
         id,
         linesJson: dependencies.vault.seal(
           "user_resumes",

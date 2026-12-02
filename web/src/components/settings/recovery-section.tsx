@@ -40,7 +40,7 @@ export function RecoveryExportForm({
   return (
     <Card ariaLabelledBy="recovery-export-title" className="space-y-4 p-6">
       <h2
-        className="font-sans text-lg font-semibold"
+        className="font-sans text-panel-title font-semibold"
         id="recovery-export-title"
       >
         {title}

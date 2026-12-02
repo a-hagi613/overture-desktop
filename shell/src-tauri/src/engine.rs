@@ -47,6 +47,7 @@ struct LaunchPayload<'a> {
     db_path: String,
     port: u16,
     parent_pid: u32,
+    recovery_mode: bool,
     server_origin: &'a str,
     version: &'a str,
     /// A release build on the user's machine may submit; a debug build and CI may only use fixture hosts.
@@ -132,6 +133,7 @@ fn spawn_sidecar(
     token: &str,
     db_key: &str,
     db_path: &Path,
+    recovery_mode: bool,
 ) -> Result<(RunningEngine, Receiver<String>), String> {
     let sidecar = app
         .shell()
@@ -166,6 +168,7 @@ fn spawn_sidecar(
         db_path: db_path.display().to_string(),
         port: 0,
         parent_pid: std::process::id(),
+        recovery_mode,
         server_origin: &server_origin,
         version: env!("CARGO_PKG_VERSION"),
         packaged: !cfg!(debug_assertions),
@@ -503,7 +506,7 @@ fn launch_inner(app: &AppHandle, smoke_report: Option<&Path>) -> Result<(), Stri
     };
 
     let token = random_token()?;
-    let (running, receiver) = spawn_sidecar(app, &token, &db_key, &db_path)?;
+    let (running, receiver) = spawn_sidecar(app, &token, &db_key, &db_path, recovery_mode)?;
     let pid = running.pid;
 
     {

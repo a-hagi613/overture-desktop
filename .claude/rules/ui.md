@@ -32,8 +32,11 @@ and `DESIGN.md` by a wave-end documentation PR, not worked around in a component
 bun run scripts/design-scale-guard.ts
 ```
 
-It is **not** wired into `bun run verify` yet: screens ported in Wave 1 still use raw sizes, so the check would fail
-on `main`. When `web/src` is clean, add it to `scripts/verify.ts` in the same PR that clears the last finding.
+It runs in `bun run verify` (`scripts/verify.ts`, check `design-scale`). A raw size or an off-scale spacing value fails
+the gate, so run the guard before you push a UI change. It scans two surfaces: `web/src`, where arbitrary Tailwind
+utilities and un-tokenized scale jumps are findings, and `server/src`, where the self-contained pages (`pages.ts`) must
+read the custom properties `server/src/design-tokens.ts` mirrors from `DESIGN.md` §3–§4 instead of writing their own
+`font-size`, `line-height` or spacing literals.
 
 ## Installed skills
 
