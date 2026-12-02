@@ -1,0 +1,291 @@
+/**
+ * The P4 preparation seam (`docs/SPEC.md` §7.0 step 2, §8).
+ *
+ * The scheduler and the onboarding Start action call `prepare(applicationId)`. This module loads the job, the
+ * user's confirmed facts and resume, reads the Greenhouse form through the P8 HTTP reader, runs the pure
+ * `prepare()` pipeline and stores the card's answers, documents and score before moving the application to
+ * `ready` or `needs_you`.
+ */
+
+import { eq } from "drizzle-orm";
+
+import type { QuestionBank } from "./question-bank.ts";
+import { memoryQuestionBank } from "./question-bank.ts";
+import type { PlanCacheStore } from "./plan-cache.ts";
+import { memoryPlanCache } from "./plan-cache.ts";
+import type { FormReader } from "./form.ts";
+import type { HttpSend } from "./http.ts";
+import { prepare } from "./prepare.ts";
+import type { PrepareInput } from "./prepare.ts";
+import { createFactSource } from "./answer-plan.ts";
+import type { QuestionMapper } from "./answer-plan.ts";
+import type { AiClient } from "../ai/client.ts";
+import type { ApplicationService } from "../core/applications.ts";
+import type { Clock } from "../core/clock.ts";
+import type { EngineStore } from "../core/store.ts";
+import { replaceAnswers, replaceDocuments } from "../core/answers.ts";
+import type { Vault } from "../db/crypto.ts";
+import type { EngineDatabase } from "../db/open.ts";
+import type { PrepService } from "../core/services.ts";
+import {
+  applications,
+  companies,
+  facts,
+  jobs,
+} from "@overture/shared/db/desktop-schema";
+import {
+  isCountryScopedFactKey,
+  isCurrencyScopedFactKey,
+} from "@overture/shared/facts";
+import type { GuessKey } from "@overture/shared/facts";
+
+/** Everything the prep seam needs; the reader, transport and AI client are injectable for tests. */
+export interface PrepServiceDependencies {
+  database: EngineDatabase;
+  vault: Vault;
+  clock: Clock;
+  applications: ApplicationService;
+  store: EngineStore;
+  ai: AiClient | null;
+  /** The ATS form reader; the engine passes the Greenhouse HTTP reader. */
+  reader: FormReader;
+  /** The HTTP function the live check uses. */
+  send: HttpSend;
+  mapper?: QuestionMapper | null;
+  questionBank?: QuestionBank;
+  planCache?: PlanCacheStore;
+  currentYear?: number;
+  /** The user's resume text; defaults to the newest stored resume, or empty. */
+  resumeText?: string;
+}
+
+interface JobRow {
+  id: string;
+  ats: string;
+  tenant: string;
+  postingId: string;
+  applyUrl: string;
+  companyId: string | null;
+  title: string;
+  place: string | null;
+}
+
+function loadJob(
+  dependencies: PrepServiceDependencies,
+  jobId: string,
+): JobRow | null {
+  const row = dependencies.database.db
+    .select()
+    .from(jobs)
+    .where(eq(jobs.id, jobId))
+    .get();
+
+  if (row === undefined) {
+    return null;
+  }
+
+  return {
+    applyUrl: row.applyUrl,
+    ats: row.ats,
+    companyId: row.companyId,
+    id: row.id,
+    place: row.place,
+    postingId: row.postingId,
+    tenant: row.tenant,
+    title: row.title,
+  };
+}
+
+function companyNameOf(
+  dependencies: PrepServiceDependencies,
+  companyId: string | null,
+  fallback: string,
+): string {
+  if (companyId === null) {
+    return fallback;
+  }
+
+  return (
+    dependencies.database.db
+      .select()
+      .from(companies)
+      .where(eq(companies.id, companyId))
+      .get()?.name ?? fallback
+  );
+}
+
+function factSources(dependencies: PrepServiceDependencies) {
+  const values: Record<string, string> = {};
+  const scoped = new Map<string, string>();
+
+  for (const row of dependencies.database.db.select().from(facts).all()) {
+    const separator = row.key.indexOf(":");
+    const base = separator === -1 ? row.key : row.key.slice(0, separator);
+    const value = dependencies.vault.open("facts", row.key, row.value);
+
+    if (
+      separator > 0 &&
+      (isCountryScopedFactKey(base) || isCurrencyScopedFactKey(base))
+    ) {
+      scoped.set(
+        `${base}:${row.key.slice(separator + 1).toUpperCase()}`,
+        value,
+      );
+
+      continue;
+    }
+
+    if (separator === -1) {
+      values[row.key] = value;
+    }
+  }
+
+  return { scoped, values };
+}
+
+function guessesOf(store: EngineStore): Record<GuessKey, boolean> {
+  const whitelist = store.getSettings().guessWhitelist;
+
+  return {
+    age_18_plus: whitelist.age18Plus,
+    how_did_you_hear: whitelist.howDidYouHear,
+    preferred_name: whitelist.preferredName,
+  };
+}
+
+/**
+ * Builds the preparation seam over the engine's database and ports.
+ * @param dependencies The database, services and ports.
+ * @returns The `prepare(applicationId)` operation the scheduler uses.
+ */
+export function createPrepService(
+  dependencies: PrepServiceDependencies,
+): PrepService {
+  const bank = dependencies.questionBank ?? memoryQuestionBank();
+  const planCache = dependencies.planCache ?? memoryPlanCache();
+
+  const currentYear =
+    dependencies.currentYear ?? dependencies.clock.now().getUTCFullYear();
+
+  return {
+    prepare: async (applicationId) => {
+      const application = dependencies.database.db
+        .select()
+        .from(applications)
+        .where(eq(applications.id, applicationId))
+        .get();
+
+      if (application === undefined) {
+        return "skipped";
+      }
+
+      if (
+        application.state !== "discovered" &&
+        application.state !== "prepping"
+      ) {
+        return "skipped";
+      }
+
+      const job = loadJob(dependencies, application.jobId);
+
+      if (job?.ats !== "greenhouse") {
+        return "skipped";
+      }
+
+      if (application.state === "discovered") {
+        dependencies.applications.transition(applicationId, {
+          summary: "prep started",
+          to: "prepping",
+        });
+      }
+
+      const factValues = factSources(dependencies);
+
+      const input: PrepareInput = {
+        ai: dependencies.ai,
+        bank,
+        currentYear,
+        employers: [],
+        facts: createFactSource(factValues),
+        guesses: guessesOf(dependencies.store),
+        job: {
+          applyUrl: job.applyUrl,
+          company: companyNameOf(dependencies, job.companyId, job.tenant),
+          countryCode: null,
+          currency: null,
+          description: "",
+          id: job.id,
+          place: job.place,
+          postingId: job.postingId,
+          tenant: job.tenant,
+          title: job.title,
+          workplace: null,
+        },
+        mapper: dependencies.mapper ?? null,
+        planCache,
+        reader: dependencies.reader,
+        resumeText: dependencies.resumeText ?? "",
+        send: dependencies.send,
+        targets: "",
+        template: null,
+        userAnswers: new Map(),
+        voice: null,
+      };
+
+      let card;
+
+      try {
+        card = await prepare(input);
+      } catch (error) {
+        if (error instanceof Error) {
+          dependencies.applications.transition(applicationId, {
+            context: { needsYouReason: "adapter_error" },
+            summary: "the form reader failed",
+            to: "needs_you",
+          });
+
+          return "needs_you";
+        }
+
+        throw error;
+      }
+
+      replaceAnswers(dependencies, applicationId, card.answers);
+      replaceDocuments(dependencies, applicationId, card.documents);
+
+      if (card.score !== null) {
+        dependencies.database.db
+          .update(applications)
+          .set({ score: Math.round(card.score) })
+          .where(eq(applications.id, applicationId))
+          .run();
+      }
+
+      if (card.outcome === "closed") {
+        dependencies.applications.transition(applicationId, {
+          summary: "the posting is closed at prep",
+          to: "closed",
+        });
+
+        return "skipped";
+      }
+
+      if (card.outcome === "needs_you") {
+        dependencies.applications.transition(applicationId, {
+          context: { needsYouReason: card.needsYouReason ?? "missing_answer" },
+          summary: "prep needs the user",
+          to: "needs_you",
+        });
+
+        return "needs_you";
+      }
+
+      dependencies.applications.transition(applicationId, {
+        summary: `prepared ${String(card.answers.length)} answers`,
+        to: "ready",
+      });
+
+      return "ready";
+    },
+  };
+}

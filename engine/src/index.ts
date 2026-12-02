@@ -17,12 +17,26 @@ import { createServices } from "./core/services.ts";
 import { createStore } from "./core/store.ts";
 import { createEngineSourceService } from "./sources/engine-source-service.ts";
 import { createFreehireJobSource } from "./sources/freehire-client.ts";
+import { createCityLookup } from "./sources/place-catalog.ts";
+import { preferencesFor, searchQueryFor } from "./sources/preferences.ts";
+import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
 import { createSourceStore } from "./sources/store.ts";
-import { parseStartupConfig } from "./config.ts";
-import { createVault, decodeMasterKey } from "./db/crypto.ts";
+import { createGreenhouseFormReader } from "./ats/greenhouse/form-reader.ts";
+import { createPrepService } from "./prep/prep-service.ts";
+import {
+  aiClientFromConfig,
+  aiConfigFromEnvironment,
+  bunEnvironment,
+} from "./ai/config.ts";
+import {
+  freehireBaseUrlFromEnvironment,
+  parseStartupConfig,
+} from "./config.ts";
+import { createVault, decodeMasterKey, encodeMasterKey } from "./db/crypto.ts";
 import { migrateEngineDatabase } from "./db/migrations.ts";
 import { openEngineDatabase } from "./db/open.ts";
+import { resolveWebDistDir } from "./api/static.ts";
 import { startEngineServer } from "./api/server.ts";
 import type { ApiSecurityConfig } from "./api/security.ts";
 import { createHealthService } from "./obs/health.ts";
@@ -33,6 +47,10 @@ export const ENGINE_PACKAGE = "P2";
 
 /** The states the engine owns; exported so a later package's smoke test can check the import graph. */
 export { APPLICATION_STATES as ENGINE_STATES } from "@overture/shared";
+
+function withBackfill(profile: SearchProfile): SearchProfile {
+  return { ...profile, backfillDays: Math.max(1, profile.backfillDays) };
+}
 
 async function startFromStdin(): Promise<void> {
   const config = parseStartupConfig(await Bun.stdin.text());
@@ -66,6 +84,15 @@ async function startFromStdin(): Promise<void> {
     APPLICATION_STATES.slice(0, APPLICATION_STATES.indexOf("submitting")),
   );
 
+  const freehireBaseUrl = freehireBaseUrlFromEnvironment(bunEnvironment());
+
+  const freehire = createFreehireJobSource({
+    baseUrl: freehireBaseUrl,
+    userAgent: overtureUserAgent(config.version),
+  });
+
+  const sourceStore = createSourceStore(database.sqlite);
+
   const search = createSearchService({
     onJobClosed: (jobId) => {
       const application = applications
@@ -82,10 +109,8 @@ async function startFromStdin(): Promise<void> {
       });
     },
     profiles: () => store.getSearchProfiles(),
-    source: createFreehireJobSource({
-      userAgent: overtureUserAgent(config.version),
-    }),
-    store: createSourceStore(database.sqlite),
+    source: freehire,
+    store: sourceStore,
   });
 
   const health = createHealthService({ clock, version: config.version });
@@ -95,6 +120,65 @@ async function startFromStdin(): Promise<void> {
     token: config.apiToken,
     allowedOrigins,
   };
+
+  const cityLookup = createCityLookup({ baseUrl: freehireBaseUrl });
+
+  const matchCount = async (profile: SearchProfile): Promise<number> => {
+    const page = await freehire.search({
+      ...searchQueryFor(preferencesFor(withBackfill(profile))),
+      limit: 100,
+      offset: 0,
+    });
+
+    return page.exhausted ? 0 : page.total;
+  };
+
+  const matchPreview = async () => {
+    const [profile] = store.getSearchProfiles();
+
+    if (profile === undefined) {
+      return [];
+    }
+
+    const page = await freehire.search({
+      ...searchQueryFor(preferencesFor(withBackfill(profile))),
+      limit: 10,
+      offset: 0,
+    });
+
+    return page.jobs
+      .filter((job) => job.closed_at === null)
+      .map((job) => ({
+        company: job.company,
+        id: job.public_slug,
+        place: job.location,
+        score: null,
+        title: job.title,
+      }));
+  };
+
+  const aiEnvironment = aiConfigFromEnvironment(bunEnvironment());
+
+  const ai =
+    aiEnvironment.kind === "direct"
+      ? aiClientFromConfig({
+          config: aiEnvironment,
+          deviceToken: null,
+          send: async (input, init) => await fetch(input, init),
+          serverUrl: "http://127.0.0.1:0",
+        })
+      : null;
+
+  const prep = createPrepService({
+    ai,
+    applications,
+    clock,
+    database,
+    reader: createGreenhouseFormReader(),
+    send: async (url, init) => await fetch(url, init),
+    store,
+    vault,
+  });
 
   applications.recoverInterrupted();
 
@@ -108,6 +192,34 @@ async function startFromStdin(): Promise<void> {
     version: config.version,
     security,
     bus,
+    vault,
+    ai,
+    matchCount,
+    matchPreview,
+    places: async (query) =>
+      (await cityLookup(query)).flatMap((suggestion) =>
+        suggestion.kind === "country" ||
+        suggestion.kind === "region" ||
+        suggestion.kind === "city"
+          ? [
+              {
+                id: suggestion.id,
+                kind: suggestion.kind,
+                name: suggestion.label,
+              },
+            ]
+          : [],
+      ),
+    recovery: {
+      databasePath: config.dbPath,
+      masterKey: key,
+      onImportedKey: (recovered) => {
+        process.stdout.write(
+          `${JSON.stringify({ event: "recovery.imported", key: encodeMasterKey(recovered) })}\n`,
+        );
+      },
+    },
+    webDistDir: resolveWebDistDir(),
     port: config.port,
   });
 
@@ -115,6 +227,7 @@ async function startFromStdin(): Promise<void> {
 
   const scheduler = createScheduler({
     services: createServices({
+      prep,
       sources: createEngineSourceService(search),
     }),
     clock,

@@ -6,6 +6,8 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -13,6 +15,7 @@ import {
   bundledAppBinary,
   findInstaller,
   installerDirectories,
+  installerIsRequired,
   readSmokeReport,
   validateSmokeReport,
 } from "../../scripts/packaged-smoke.ts";
@@ -29,6 +32,8 @@ function validReport(): SmokeReport {
       pid: 4242,
       authenticatedStatus: 200,
       unauthenticatedStatus: 401,
+      uiStatus: 200,
+      uiContentType: "text/html; charset=utf-8",
     },
     migrations: { dir: migrationsDirectory, exists: true, files: 2 },
     tray: true,
@@ -67,6 +72,8 @@ describe("smoke report", () => {
       pid: 2,
       authenticatedStatus: 500,
       unauthenticatedStatus: 200,
+      uiStatus: 404,
+      uiContentType: "application/json",
     };
 
     const problems = validateSmokeReport(report, "/tmp/report.json");
@@ -75,6 +82,10 @@ describe("smoke report", () => {
     expect(problems).toContain("the authenticated health probe returned 500");
     expect(problems).toContain(
       "the unauthenticated health probe returned 200 instead of 401",
+    );
+    expect(problems).toContain("the UI route returned 404 instead of 200");
+    expect(problems).toContain(
+      "the UI route did not answer text/html: application/json",
     );
   });
 
@@ -192,5 +203,74 @@ describe("built app and installer discovery", () => {
     expect(
       findInstaller("/nonexistent-overture", "win32", "x86_64-pc-windows-msvc"),
     ).toBeNull();
+  });
+
+  test("requires an installer on the platforms whose contract is the packaged installer", () => {
+    // Windows and macOS ship installers, so the smoke test must prove one exists (§20). Linux is the devbox target:
+    // its build is a debug app next to its sidecar and resources, so a missing installer is not a failure. Any other
+    // platform keeps the strict default: an installer is required.
+    expect(installerIsRequired("win32")).toBe(true);
+    expect(installerIsRequired("darwin")).toBe(true);
+    expect(installerIsRequired("linux")).toBe(false);
+    expect(installerIsRequired("freebsd")).toBe(true);
+  });
+
+  test("finds the Linux debug build the devbox boots", () => {
+    const candidates = appBinaryCandidates(
+      "/repo",
+      "linux",
+      "x86_64-unknown-linux-gnu",
+    );
+
+    expect(candidates).toContain(
+      join("/repo", "shell", "src-tauri", "target", "release", "overture"),
+    );
+    expect(candidates).toContain(
+      join("/repo", "shell", "src-tauri", "target", "debug", "overture"),
+    );
+    // The packaged release binary stays first: a devbox debug build never shadows a real installer build.
+    expect(candidates[0]).toBe(
+      join("/repo", "shell", "src-tauri", "target", "release", "overture"),
+    );
+  });
+
+  test("finds a Linux package artifact when a bundle was built", () => {
+    const root = mkdtempSync(join(tmpdir(), "overture-smoke-linux-"));
+
+    try {
+      const bundle = join(
+        root,
+        "shell",
+        "src-tauri",
+        "target",
+        "release",
+        "bundle",
+      );
+
+      mkdirSync(join(bundle, "deb"), { recursive: true });
+      writeFileSync(join(bundle, "deb", "Overture_0.1.0_amd64.deb"), "deb");
+
+      expect(
+        installerDirectories(root, "linux", "x86_64-unknown-linux-gnu"),
+      ).toContain(join(bundle, "deb"));
+
+      expect(findInstaller(root, "linux", "x86_64-unknown-linux-gnu")).toBe(
+        join(bundle, "deb", "Overture_0.1.0_amd64.deb"),
+      );
+
+      rmSync(join(bundle, "deb", "Overture_0.1.0_amd64.deb"));
+
+      mkdirSync(join(bundle, "appimage"), { recursive: true });
+      writeFileSync(
+        join(bundle, "appimage", "Overture_0.1.0_amd64.AppImage"),
+        "appimage",
+      );
+
+      expect(findInstaller(root, "linux", "x86_64-unknown-linux-gnu")).toBe(
+        join(bundle, "appimage", "Overture_0.1.0_amd64.AppImage"),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

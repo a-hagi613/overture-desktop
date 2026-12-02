@@ -148,9 +148,11 @@ export const QUESTION_RULES: readonly QuestionRule[] = [
     mapping: fact("drivers_license"),
   },
   {
+    // Citizenship is a legal status of its own, not a work-authorisation answer: filling it from `work_auth` told
+    // an employer the person was on DACA. No fact key holds it, so the field stays blank and highlighted.
     pattern:
       /\bcitizenship\b|\bare you a (?:citizen|national)\b|\bcountry are you a citizen\b/u,
-    mapping: fact("work_auth"),
+    mapping: UNKNOWN,
   },
   {
     pattern: /\bsponsor(?:ship)?\b|\bvisa\b/u,

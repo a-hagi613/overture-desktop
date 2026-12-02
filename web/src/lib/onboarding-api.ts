@@ -177,6 +177,26 @@ export function useMatchCount(profile: SearchProfile | null) {
 }
 
 /**
+ * @returns A mutation that records the account the server confirmed as signed in, so the next launch resumes
+ * past the sign-in step even while the server is offline (`docs/SPEC.md` §7.0).
+ */
+export function useMarkSignedIn() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () =>
+      engineClient().request(
+        "POST",
+        onboardingPath("/api/v1/onboarding/signed-in"),
+        OnboardingStartResponseSchema,
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: progressKey });
+    },
+  });
+}
+
+/**
  * @returns A mutation that marks onboarding started, after the user presses Start on the last step.
  */
 export function useStartOnboarding() {

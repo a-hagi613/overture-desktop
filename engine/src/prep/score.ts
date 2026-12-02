@@ -12,7 +12,7 @@
 import { z } from "zod";
 
 import { extractJsonObject } from "../ai/client.ts";
-import type { AiClient } from "../ai/client.ts";
+import type { AiBatchRequest, AiClient } from "../ai/client.ts";
 
 /** The prompt version is part of the stored score, so a prompt edit is a rescore. */
 export const SCORE_SCORER_VERSION = "score-v1";
@@ -167,10 +167,15 @@ export function scoreRequestFor(input: {
 }
 
 /**
- * Scores every ready card in one batch.
+ * Scores every ready card for the review queue (`§8` step 6).
+ *
+ * The batch route is used when the model client has one. A direct development key has no batch route at all, and a
+ * batch that cannot be submitted would leave every card unscored forever, so that case falls back to one Haiku call
+ * per card with the same rubric. A batch that *was* submitted and simply has no results yet is never re-asked: that
+ * would pay for the same scoring twice.
  *
  * @param input The AI client, the candidate and the jobs.
- * @returns A score per job the batch answered. Missing jobs keep a null score and stay in the queue.
+ * @returns A score per job the model answered. Missing jobs keep a null score and stay in the queue.
  */
 export async function scoreCards(input: {
   ai: AiClient;
@@ -191,22 +196,14 @@ export async function scoreCards(input: {
     }),
   );
 
+  const batchId = await submitBatch(input.ai, requests);
+
+  if (batchId === null) {
+    return await scoreOneByOne(input);
+  }
+
   try {
-    const submission = await input.ai.batch(
-      requests.map((request) => ({
-        customId: request.customId,
-        purpose: request.purpose,
-        maxTokens: request.maxTokens,
-        system: request.system,
-        user: request.user,
-      })),
-    );
-
-    if (submission.id === null) {
-      return scores;
-    }
-
-    const results = await input.ai.batchResults(submission.id);
+    const results = await input.ai.batchResults(batchId);
 
     for (const result of results) {
       if (!result.ok || result.text === null) {
@@ -222,9 +219,85 @@ export async function scoreCards(input: {
       }
     }
   } catch {
-    // A batch that cannot run leaves every card unscored; the queue keeps its order and nothing is skipped.
-    return scores;
+    // A batch that cannot be read leaves every card unscored; the queue keeps its order and nothing is skipped.
   }
+
+  return scores;
+}
+
+/**
+ * Submits the whole queue as one batch.
+ * @param ai The AI client.
+ * @param requests The scoring requests.
+ * @returns The batch id, or null when this client cannot submit one.
+ */
+async function submitBatch(
+  ai: AiClient,
+  requests: readonly ScoreRequest[],
+): Promise<string | null> {
+  const members: AiBatchRequest[] = requests.map((request) => ({
+    customId: request.customId,
+    maxTokens: request.maxTokens,
+    purpose: request.purpose,
+    system: request.system,
+    user: request.user,
+  }));
+
+  try {
+    const submission = await ai.batch(members);
+
+    return submission.id;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The per-card path, for a model client without a batch route.
+ * @param input The AI client, the candidate and the jobs.
+ * @returns A score per job the model answered.
+ */
+async function scoreOneByOne(input: {
+  ai: AiClient;
+  candidate: ScoreCandidateInput;
+  jobs: readonly ScoreJobInput[];
+}): Promise<Map<string, number>> {
+  const scores = new Map<string, number>();
+
+  const scoreAt = async (index: number): Promise<void> => {
+    const job = input.jobs[index];
+
+    if (job === undefined) {
+      return;
+    }
+
+    const request = scoreRequestFor({
+      customId: `score-${String(index)}`,
+      candidate: input.candidate,
+      job,
+    });
+
+    try {
+      const reply = await input.ai.message({
+        maxTokens: request.maxTokens,
+        purpose: request.purpose,
+        system: request.system,
+        user: `${request.cachePrefix}\n\n${request.user}`,
+      });
+
+      const parsed = parseScoreReply(reply.text);
+
+      if (parsed !== null) {
+        scores.set(job.id, scoreOf(parsed));
+      }
+    } catch {
+      // The card keeps a null score and stays in the queue.
+    }
+
+    await scoreAt(index + 1);
+  };
+
+  await scoreAt(0);
 
   return scores;
 }

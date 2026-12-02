@@ -16,6 +16,10 @@ pub struct EngineReport {
     pub pid: u32,
     pub authenticated_status: u16,
     pub unauthenticated_status: u16,
+    /// The status of an unauthenticated `GET /`, which must serve the bundled UI instead of a 404.
+    pub ui_status: u16,
+    /// The `Content-Type` of that response; the smoke test requires `text/html`.
+    pub ui_content_type: String,
 }
 
 /// The bundled migrations directory the sidecar resolved from its executable folder.

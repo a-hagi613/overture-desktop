@@ -40,6 +40,25 @@ fn new_key() -> Result<String, String> {
     Ok(STANDARD.encode(bytes))
 }
 
+/// A fresh key for the recovery-mode engine, before the user imports the real one. It is never written to disk.
+pub fn temporary_key() -> Result<String, String> {
+    new_key()
+}
+
+/// Stores a recovered key after the engine proved the recovery file and passphrase (`docs/SPEC.md` §14.1).
+pub fn store(secret: &str) -> Result<(), String> {
+    if !is_valid_key(secret) {
+        return Err("the recovered key is not a 32-byte base64 key".to_string());
+    }
+
+    let entry = keyring::Entry::new(SERVICE, ACCOUNT)
+        .map_err(|error| format!("keychain unavailable: {error}"))?;
+
+    entry
+        .set_password(secret)
+        .map_err(|error| format!("could not store the recovered key: {error}"))
+}
+
 /// Reads the key, creating and storing one on first launch.
 pub fn load_or_create() -> KeyOutcome {
     let entry = match keyring::Entry::new(SERVICE, ACCOUNT) {
@@ -79,5 +98,12 @@ mod tests {
         assert!(!is_valid_key(&"a".repeat(64)));
         assert!(!is_valid_key("not-base64"));
         assert!(!is_valid_key(""));
+    }
+
+    #[test]
+    fn a_temporary_recovery_mode_key_is_a_real_key() {
+        let key = super::temporary_key().expect("a CSPRNG is available");
+
+        assert!(is_valid_key(&key));
     }
 }

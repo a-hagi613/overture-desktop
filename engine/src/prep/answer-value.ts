@@ -52,9 +52,11 @@ function namePart(label: string, value: string): string | null {
 /**
  * Picks the form's own option for a fact value.
  *
- * An exact match wins; a yes/no fact matches the form's yes or no option; a fact that one option contains
- * (and that contains no second option) also wins. Anything else is null, because inventing an option would be
- * inventing an answer.
+ * An exact match wins; a yes/no fact matches the form's yes or no option; a fact that states more than one option
+ * offers (and that states no second option) also wins. One direction only: an option that adds anything the fact
+ * does not say is never picked, because a longer option is a stronger claim — "authorized to work" must not become
+ * "under DACA" or "for any employer". Anything else is null, because inventing an option would be inventing an
+ * answer.
  *
  * @param options The options the field offers, in page order.
  * @param value The saved value.
@@ -80,24 +82,25 @@ export function chooseOption(
   const no = NO_WORDS.has(wanted);
 
   if (yes || no) {
-    for (const option of options) {
+    const word = yes ? "yes" : "no";
+
+    // Only a yes/no that starts the option counts, and only when the field offers one such option: a form with
+    // "No" and "No, I prefer not to say" states two different things and neither is picked for the person.
+    const matches = options.filter((option) => {
       const folded = fold(option);
 
-      if (yes && (folded === "yes" || YES_WORDS.has(folded))) {
-        return option;
-      }
+      return (
+        folded.split(" ")[0] === word ||
+        (yes ? YES_WORDS.has(folded) : NO_WORDS.has(folded))
+      );
+    });
 
-      if (no && (folded === "no" || NO_WORDS.has(folded))) {
-        return option;
-      }
+    if (matches.length === 1) {
+      return matches[0] ?? null;
     }
   }
 
-  const candidates = options.filter((option) => {
-    const folded = fold(option);
-
-    return wanted.includes(folded) || folded.includes(wanted);
-  });
+  const candidates = options.filter((option) => wanted.includes(fold(option)));
 
   return candidates.length === 1 ? (candidates[0] ?? null) : null;
 }

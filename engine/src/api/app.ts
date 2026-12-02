@@ -17,26 +17,64 @@ import {
   ApplicationSummarySchema,
   ApproveRequestSchema,
   DiagnosticsRequestSchema,
+  FactsResponseSchema,
+  FactsUpdateRequestSchema,
   HealthResponseSchema,
+  MatchCountRequestSchema,
+  MatchCountResponseSchema,
+  MatchPreviewResponseSchema,
   NeedsYouResolveRequestSchema,
+  OnboardingProgressSchema,
+  OnboardingStartResponseSchema,
+  PlacesResponseSchema,
   QuestionBankSchema,
+  RecoveryExportRequestSchema,
+  RecoveryExportResponseSchema,
+  RecoveryImportRequestSchema,
+  RecoveryStatusSchema,
   RejectRequestSchema,
+  ResumeReviewSchema,
+  RolesResponseSchema,
   SearchProfilesSchema,
   SettingsSchema,
   TodaySummarySchema,
 } from "@overture/shared/api";
+import type { Place, SearchProfile } from "@overture/shared/api";
+import { ROLE_CATEGORIES } from "@overture/shared/freehire-role-data";
+import type { AiClient } from "../ai/client.ts";
 import { ApplicationError } from "../core/applications.ts";
 import { TransitionError } from "@overture/shared/state-machine";
 import type { ApplicationService } from "../core/applications.ts";
 import type { Clock } from "../core/clock.ts";
 import type { EngineStore } from "../core/store.ts";
 import type { EngineDatabase } from "../db/open.ts";
+import type { Vault } from "../db/crypto.ts";
 import { buildDiagnosticsBundle } from "../obs/diagnostics.ts";
 import type { DiagnosticsDependencies } from "../obs/diagnostics.ts";
 import type { HealthService } from "../obs/health.ts";
 import type { Logger } from "../obs/logger.ts";
-import { authorizeRequest, corsHeaders, isOriginAllowed } from "./security.ts";
+import {
+  importRecovery,
+  markOnboarding,
+  OnboardingError,
+  readAndStoreResume,
+  readFacts,
+  readOnboardingProgress,
+  saveFacts,
+  writeRecoveryFile,
+} from "./onboarding.ts";
+import type {
+  RecoveryDependencies,
+  OnboardingDependencies,
+} from "./onboarding.ts";
+import {
+  authorizeRequest,
+  authorizeStaticRequest,
+  corsHeaders,
+  isOriginAllowed,
+} from "./security.ts";
 import type { ApiSecurityConfig } from "./security.ts";
+import { serveWebDist } from "./static.ts";
 
 /** A malformed request body; the route answers 400 instead of a handler crash. */
 export class BodyError extends Error {
@@ -56,9 +94,43 @@ export interface EngineApiDependencies {
   clock: Clock;
   version: string;
   security: ApiSecurityConfig;
+  /** The master-key facade every encrypted fact and resume goes through. */
+  vault: Vault;
+  /** The built UI folder; null when this build has none (unit tests). */
+  webDistDir?: string | null;
+  /** The AI client the resume reader calls; null while AI work is unavailable. */
+  ai?: AiClient | null;
+  /** The sign-in identity the resume reader may fill from. */
+  identity?: { name: string; email: string };
+  /** FreeHire place search (`§7.0` step 4); omitted in a unit test. */
+  places?: (query: string) => Promise<readonly Place[]>;
+  /** The live match count for a draft profile (`§7.0` step 4). */
+  matchCount?: (profile: SearchProfile) => Promise<number>;
+  /** The first matching jobs for the last onboarding step. */
+  matchPreview?: () => Promise<readonly MatchPreviewItem[]>;
+  /** The master key and where its recovery file lives (`§14.1`). */
+  recovery?: RecoveryDependencies;
 }
 
 const JsonBodySchema = z.json();
+
+/** One job in the onboarding preview (`§7.0`). */
+interface MatchPreviewItem {
+  id: string;
+  title: string;
+  company: string;
+  place: string | null;
+  score: number | null;
+}
+
+/** The one request shape `POST /api/v1/resume` accepts; the shared contract only fixes the answer. */
+const ResumeUploadRequestSchema = z.object({
+  pdfBase64: z
+    .string()
+    .min(1)
+    .max(16 * 1024 * 1024),
+  filename: z.string().min(1).max(255).optional(),
+});
 
 /** Hono's middleware may end without a response; naming it keeps the explicit return type honest. */
 const NO_RESPONSE = undefined;
@@ -149,6 +221,22 @@ function refusalMessage(code: string): string {
 export function createEngineApp(dependencies: EngineApiDependencies): Hono {
   const app = new Hono();
 
+  const onboardingDeps = (): OnboardingDependencies => {
+    const deps: OnboardingDependencies = {
+      ai: dependencies.ai ?? null,
+      clock: dependencies.clock,
+      database: dependencies.database,
+      profiles: () => dependencies.store.getSearchProfiles(),
+      vault: dependencies.vault,
+    };
+
+    if (dependencies.identity !== undefined) {
+      deps.identity = dependencies.identity;
+    }
+
+    return deps;
+  };
+
   app.use("*", async (context, next): Promise<Response | undefined> => {
     const url = new URL(context.req.url);
 
@@ -173,11 +261,12 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       return context.body(null, 204);
     }
 
-    const decision = authorizeRequest(
-      context.req.raw,
-      url,
-      dependencies.security,
-    );
+    const apiRoute =
+      url.pathname === "/api" || url.pathname.startsWith("/api/");
+
+    const decision = apiRoute
+      ? authorizeRequest(context.req.raw, url, dependencies.security)
+      : authorizeStaticRequest(context.req.raw, url, dependencies.security);
 
     for (const [key, value] of corsHeaders(decision.origin)) {
       context.header(key, value);
@@ -400,6 +489,187 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     return context.json(buildDiagnosticsBundle(diagnostics, parsed.data));
   });
 
+  app.get("/api/v1/onboarding", (context) =>
+    context.json(
+      OnboardingProgressSchema.parse(readOnboardingProgress(onboardingDeps())),
+    ),
+  );
+
+  app.post("/api/v1/onboarding/signed-in", (context) => {
+    markOnboarding(
+      { clock: dependencies.clock, database: dependencies.database },
+      { signedIn: true },
+    );
+
+    return context.json(OnboardingStartResponseSchema.parse({ ok: true }));
+  });
+
+  app.post("/api/v1/onboarding/start", (context) => {
+    markOnboarding(
+      { clock: dependencies.clock, database: dependencies.database },
+      { started: true },
+    );
+
+    return context.json(OnboardingStartResponseSchema.parse({ ok: true }));
+  });
+
+  app.get("/api/v1/facts", (context) =>
+    context.json(FactsResponseSchema.parse({ facts: readFacts(dependencies) })),
+  );
+
+  app.put("/api/v1/facts", async (context) => {
+    const parsed = FactsUpdateRequestSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(context, "facts must map fact keys to strings");
+    }
+
+    return context.json(
+      FactsResponseSchema.parse({
+        facts: saveFacts(dependencies, parsed.data),
+      }),
+    );
+  });
+
+  app.post("/api/v1/resume", async (context) => {
+    const parsed = ResumeUploadRequestSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(context, "pdfBase64 is required");
+    }
+
+    return context.json(
+      ResumeReviewSchema.parse(
+        await readAndStoreResume(onboardingDeps(), parsed.data),
+      ),
+    );
+  });
+
+  app.get("/api/v1/places", async (context) => {
+    const query = (context.req.query("q") ?? "").trim();
+
+    if (query.length < 2 || dependencies.places === undefined) {
+      return context.json(PlacesResponseSchema.parse({ places: [] }));
+    }
+
+    const places = await dependencies.places(query);
+
+    return context.json(
+      PlacesResponseSchema.parse({ places: places.slice(0, 20) }),
+    );
+  });
+
+  app.get("/api/v1/roles", (context) =>
+    context.json(
+      RolesResponseSchema.parse({
+        categories: ROLE_CATEGORIES.map((category) => ({
+          id: category.id,
+          name: category.name,
+        })),
+      }),
+    ),
+  );
+
+  app.post("/api/v1/matches/count", async (context) => {
+    const parsed = MatchCountRequestSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(
+        context,
+        "profile must match the search-profile schema",
+      );
+    }
+
+    const count =
+      dependencies.matchCount === undefined
+        ? 0
+        : await dependencies.matchCount(parsed.data.profile);
+
+    return context.json(MatchCountResponseSchema.parse({ count }));
+  });
+
+  app.get("/api/v1/matches/preview", async (context) => {
+    const matches =
+      dependencies.matchPreview === undefined
+        ? []
+        : await dependencies.matchPreview();
+
+    return context.json(MatchPreviewResponseSchema.parse({ matches }));
+  });
+
+  app.get("/api/v1/recovery/status", (context) =>
+    context.json(
+      RecoveryStatusSchema.parse({
+        keyPresent: dependencies.recovery !== undefined,
+      }),
+    ),
+  );
+
+  app.post("/api/v1/recovery/export", async (context) => {
+    const parsed = RecoveryExportRequestSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(
+        context,
+        "the passphrase must be at least 12 characters",
+      );
+    }
+
+    if (dependencies.recovery === undefined) {
+      return context.json(
+        errorBody("recovery_unavailable", "the engine has no master key"),
+        500,
+      );
+    }
+
+    const saved = writeRecoveryFile(
+      dependencies.recovery,
+      parsed.data.passphrase,
+      dependencies.clock.now().toISOString(),
+    );
+
+    return context.json(RecoveryExportResponseSchema.parse(saved));
+  });
+
+  app.post("/api/v1/recovery/import", async (context) => {
+    const parsed = RecoveryImportRequestSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(
+        context,
+        "the file and a 12-character passphrase are required",
+      );
+    }
+
+    if (dependencies.recovery === undefined) {
+      return context.json(
+        errorBody("recovery_unavailable", "the engine has no master key"),
+        500,
+      );
+    }
+
+    return context.json(importRecovery(dependencies.recovery, parsed.data));
+  });
+
+  const staticHandler = (context: Context): Response =>
+    serveWebDist(
+      dependencies.webDistDir ?? null,
+      new URL(context.req.url).pathname,
+      context.req.method,
+    );
+
+  app.on(["GET", "HEAD"], "*", staticHandler);
+
   app.notFound((context) =>
     context.json(errorBody("not_found", "no such engine route"), 404),
   );
@@ -418,6 +688,10 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
 
     if (error instanceof BodyError) {
       return badRequest(context, error.message);
+    }
+
+    if (error instanceof OnboardingError) {
+      return context.json(errorBody(error.code, error.message), error.status);
     }
 
     dependencies.logger.error("http.handler_error", {
