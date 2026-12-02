@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { stageMigrations } from "../../scripts/build-sidecar.ts";
+import { stageMigrations, stageWebDist } from "../../scripts/build-sidecar.ts";
 
 const root = join(import.meta.dir, "..", "..");
 const crate = join(root, "shell", "src-tauri");
@@ -164,8 +164,79 @@ describe("sidecar build and packaged smoke scripts", () => {
     expect(script).toContain("ENGINE_ENTRY");
     expect(script).toContain("TAURI_ENV_TARGET_TRIPLE");
     expect(script).toContain("stageMigrations");
+    expect(script).toContain("buildWebUi");
+    expect(script).toContain("stageWebDist");
+    expect(script).toContain("web/vite.config.ts");
     expect(existsSync(join(root, "engine", "src", "index.ts"))).toBe(true);
     expect(existsSync(join(root, "scripts", "sidecar-contract.ts"))).toBe(true);
+  });
+
+  test("stages the built web UI over the placeholder and drops stale files", () => {
+    const stagingRoot = mkdtempSync(join(tmpdir(), "overture-web-stage-"));
+
+    try {
+      mkdirSync(join(stagingRoot, "web", "dist", "assets"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(stagingRoot, "web", "dist", "index.html"),
+        "<html></html>",
+      );
+      writeFileSync(
+        join(stagingRoot, "web", "dist", "assets", "app.js"),
+        "console.log(1)",
+      );
+
+      const target = join(
+        stagingRoot,
+        "shell",
+        "src-tauri",
+        "resources",
+        "web",
+        "dist",
+      );
+
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, "README.md"), "placeholder");
+      writeFileSync(join(target, "stale.js"), "old");
+
+      const staged = stageWebDist(stagingRoot);
+
+      expect(staged.files).toBe(3);
+      expect(existsSync(join(target, "index.html"))).toBe(true);
+      expect(existsSync(join(target, "assets", "app.js"))).toBe(true);
+      expect(existsSync(join(target, "stale.js"))).toBe(false);
+      expect(readFileSync(join(target, "README.md"), "utf8")).toBe(
+        "placeholder",
+      );
+    } finally {
+      rmSync(stagingRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("keeps the web placeholder when web/dist does not exist yet", () => {
+    const stagingRoot = mkdtempSync(join(tmpdir(), "overture-web-empty-"));
+
+    try {
+      const target = join(
+        stagingRoot,
+        "shell",
+        "src-tauri",
+        "resources",
+        "web",
+        "dist",
+      );
+
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, "README.md"), "placeholder");
+
+      const staged = stageWebDist(stagingRoot);
+
+      expect(staged.files).toBe(1);
+      expect(existsSync(join(target, "README.md"))).toBe(true);
+    } finally {
+      rmSync(stagingRoot, { recursive: true, force: true });
+    }
   });
 
   test("stages real migrations over the placeholder and drops stale files", () => {
@@ -236,15 +307,24 @@ describe("sidecar build and packaged smoke scripts", () => {
     }
   });
 
-  test("smoke test checks health with the token, migrations, tray and a clean exit", () => {
+  test("smoke test checks health with the token, the built UI, migrations, tray and a clean exit", () => {
     const script = read("scripts/packaged-smoke.ts");
+    const engine = readFileSync(join(crate, "src", "engine.rs"), "utf8");
+    const smoke = readFileSync(join(crate, "src", "smoke.rs"), "utf8");
 
     expect(script).toContain("--smoke-report");
     expect(script).toContain("authenticatedStatus");
     expect(script).toContain("unauthenticatedStatus");
+    expect(script).toContain("uiStatus");
+    expect(script).toContain("uiContentType");
+    expect(script).toContain("text/html");
     expect(script).toContain("migrations");
     expect(script).toContain("tray");
     expect(script).toContain("survived the app exit");
+    expect(engine).toContain("probe_ui");
+    expect(engine).toContain("GET / HTTP/1.1");
+    expect(smoke).toContain("ui_status");
+    expect(smoke).toContain("ui_content_type");
   });
 
   test("the shell writes a smoke report from the packaged app", () => {

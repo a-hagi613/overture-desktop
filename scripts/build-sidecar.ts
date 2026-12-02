@@ -29,7 +29,16 @@ import { join, relative } from "node:path";
 /** The resource directory the shell's config maps into `$RESOURCE/engine/drizzle`. */
 const STAGED_MIGRATIONS = "shell/src-tauri/resources/engine/drizzle";
 
-/** The placeholder that keeps the resource path valid before P2 ships migrations. */
+/** The resource directory the shell's config maps into `$RESOURCE/web`. */
+export const STAGED_WEB_DIST = "shell/src-tauri/resources/web/dist";
+
+/** The built UI Vite writes. */
+export const WEB_DIST_SOURCE = "web/dist";
+
+/** The placeholder that keeps the staged UI resource path valid before the first web build. */
+const WEB_PLACEHOLDER = "README.md";
+
+/** The placeholder that keeps the migrations resource path valid before P2 ships migrations. */
 const MIGRATIONS_PLACEHOLDER = "README.md";
 
 /** The compiled engine entry (`docs/SPEC.md` §4.1). */
@@ -88,6 +97,52 @@ export function stageMigrations(root: string): StagedFiles {
     directory: STAGED_MIGRATIONS,
     files: readdirSync(target).length,
   };
+}
+
+/**
+ * Builds the desktop UI (`@overture/web`) into `web/dist` with Vite (`docs/SPEC.md` §5).
+ * @param root Repository root.
+ */
+export function buildWebUi(root: string): void {
+  const result = Bun.spawnSync({
+    cmd: ["bunx", "vite", "build", "--config", "web/vite.config.ts"],
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  if (result.exitCode !== 0) {
+    const stderr = new TextDecoder().decode(result.stderr);
+
+    throw new Error(`the web UI build failed:\n${stderr}`);
+  }
+}
+
+/**
+ * Copies `web/dist` into the Tauri resource directory the shell maps to `$RESOURCE/web`, keeping the committed
+ * placeholder so the resource path stays valid in a checkout that has not built the UI yet.
+ * @param root Repository root.
+ * @returns The staged directory and how many top-level entries were copied.
+ */
+export function stageWebDist(root: string): StagedFiles {
+  const source = join(root, WEB_DIST_SOURCE);
+  const target = join(root, STAGED_WEB_DIST);
+
+  mkdirSync(target, { recursive: true });
+
+  for (const entry of readdirSync(target)) {
+    if (entry !== WEB_PLACEHOLDER) {
+      rmSync(join(target, entry), { recursive: true, force: true });
+    }
+  }
+
+  if (!existsSync(source)) {
+    return { directory: STAGED_WEB_DIST, files: readdirSync(target).length };
+  }
+
+  cpSync(source, target, { recursive: true });
+
+  return { directory: STAGED_WEB_DIST, files: readdirSync(target).length };
 }
 
 /**
@@ -155,13 +210,17 @@ function main(): void {
 
   const entry = flagValue(args, "--entry") ?? DEFAULT_ENTRY;
 
+  buildWebUi(root);
+
   const migrations = stageMigrations(root);
+  const web = stageWebDist(root);
   const sidecar = buildSidecar(root, triple, entry);
 
   const summary = [
     `sidecar: ${SIDECAR_NAME} ${sidecar.triple}`,
     `  binary:     ${sidecar.path} (${String(sidecar.bytes)} bytes)`,
     `  resources:  ${migrations.directory} (${String(migrations.files)} files)`,
+    `  web:        ${web.directory} (${String(web.files)} entries)`,
   ].join("\n");
 
   process.stdout.write(`${summary}\n`);

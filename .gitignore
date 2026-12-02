@@ -27,4 +27,7 @@ playwright-report/
 shell/src-tauri/binaries/
 shell/src-tauri/resources/engine/drizzle/*.sql
 shell/src-tauri/resources/engine/drizzle/meta/
+shell/src-tauri/resources/web/dist/*
+!shell/src-tauri/resources/web/dist/
+!shell/src-tauri/resources/web/dist/README.md
 shell/src-tauri/updater.signing.json

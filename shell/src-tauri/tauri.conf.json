@@ -43,7 +43,8 @@
       "binaries/overture-engine"
     ],
     "resources": {
-      "resources/engine/drizzle": "drizzle"
+      "resources/engine/drizzle": "drizzle",
+      "resources/web/dist": "web"
     },
     "category": "Productivity",
     "shortDescription": "Your job search lives on your computer.",
@@ -52,7 +53,8 @@
     "macOS": {
       "minimumSystemVersion": "11.0",
       "files": {
-        "MacOS/drizzle": "resources/engine/drizzle"
+        "MacOS/drizzle": "resources/engine/drizzle",
+        "MacOS/web": "resources/web/dist"
       }
     }
   },
