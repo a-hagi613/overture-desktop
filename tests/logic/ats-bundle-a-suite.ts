@@ -71,7 +71,7 @@ const field = (
   ...extra,
 });
 
-interface FamilyCase {
+export interface FamilyCase {
   ats: Ats;
   /** The fixture path that serves the application form. */
   formPath: string;
@@ -95,7 +95,7 @@ interface FamilyCase {
   resumeSelector: string;
 }
 
-const FAMILIES: readonly FamilyCase[] = [
+export const FAMILIES: readonly FamilyCase[] = [
   {
     ats: "lever",
     captchaPath: "/sampleco/lever-1004/apply",
@@ -438,266 +438,290 @@ function planFor(
   };
 }
 
-describeBrowser("§10.2 bundle-A fixture suites", () => {
-  const boards = new Map<Ats, AtsFixtureBoard>();
-  let driver: CamoufoxDriver;
-  let profileDir: string;
+/**
+ * One bundle-A family by its ATS id.
+ * @param ats The family's ATS.
+ * @returns Its fixture case.
+ */
+export function bundleAFamily(ats: Ats): FamilyCase {
+  const found = FAMILIES.find((family) => family.ats === ats);
 
-  beforeAll(async () => {
-    profileDir = mkdtempSync(join(tmpdir(), "overture-bundle-a-"));
-
-    driver = new CamoufoxDriver({
-      headless: "virtual",
-      os: "linux",
-      profileDir,
-      windowSize: [1280, 900],
-    });
-
-    const started = await Promise.all(
-      FAMILIES.map(async (family) => ({
-        ats: family.ats,
-        board: await startAtsFixtureBoard(family.ats, [
-          { file: "standard.html", path: family.formPath },
-          { file: "captcha.html", path: family.captchaPath },
-          { file: "confirmation.html", path: family.confirmationPath },
-          ...(family.postingPath === undefined
-            ? []
-            : [{ file: "posting.html", path: family.postingPath }]),
-        ]),
-      })),
-    );
-
-    for (const entry of started) {
-      boards.set(entry.ats, entry.board);
-    }
-  });
-
-  afterAll(async () => {
-    await driver.close();
-
-    await Promise.all(
-      [...boards.values()].map(async (board) => await board.close()),
-    );
-
-    rmSync(profileDir, { force: true, recursive: true });
-  });
-
-  function boardOf(ats: Ats): AtsFixtureBoard {
-    const found = boards.get(ats);
-
-    if (found === undefined) {
-      throw new Error(`the ${ats} fixture board did not start`);
-    }
-
-    return found;
+  if (found === undefined) {
+    throw new Error(`the ${ats} bundle-A fixture family is missing`);
   }
 
-  function registerFamily(family: FamilyCase) {
-    describe(family.ats, () => {
-      test("fills every approved answer and verifies cleanly", async () => {
-        const plan = planFor(
-          boardOf(family.ats),
-          family,
-          family.formPath,
-          family.fields,
-        );
+  return found;
+}
 
-        const adapter = adapterFor(family.ats);
+/**
+ * Registers the shared bundle-A suite for the families a test file owns (one process per family keeps a browser
+ * crash inside the shard that owns it).
+ * @param families The families this test file runs.
+ */
+export function describeBundleAFamilies(families: readonly FamilyCase[]) {
+  describeBrowser("§10.2 bundle-A fixture suites", () => {
+    const boards = new Map<Ats, AtsFixtureBoard>();
+    let driver: CamoufoxDriver;
+    let profileDir: string;
 
-        if (adapter === null) {
-          throw new Error(`${family.ats} has no adapter`);
-        }
+    beforeAll(async () => {
+      profileDir = mkdtempSync(join(tmpdir(), "overture-bundle-a-"));
 
-        const page = await driver.open(plan.url);
-        const filled = await adapter.fill(page, plan);
-
-        expect(filled.formFound).toBe(true);
-        expect(filled.failures).toEqual([]);
-        expect(filled.filled).toBe(family.fields.length);
-
-        const verified = await adapter.verify(page, plan);
-
-        expect(verified.problems).toEqual([]);
-        expect(verified.outcome).toBe("ok");
-        expect(verified.captcha).toEqual({ present: false, provider: null });
-
-        expect(await page.locator(family.emailSelector).inputValue()).toBe(
-          EMAIL,
-        );
-        expect(
-          await page
-            .locator(family.resumeSelector)
-            .evaluate((input) =>
-              input instanceof HTMLInputElement
-                ? (input.files?.length ?? 0)
-                : 0,
-            ),
-        ).toBe(1);
-
-        // §2.8: the adapter fills, it never submits. The fixture board sees no POST at all.
-        expect(
-          boardOf(family.ats).state.requests.every(
-            (request) => request.method === "GET",
-          ),
-        ).toBe(true);
+      driver = new CamoufoxDriver({
+        headless: "virtual",
+        os: "linux",
+        profileDir,
+        windowSize: [1280, 900],
       });
 
-      test("catches an answer the live form no longer matches (§10.4)", async () => {
-        const plan = planFor(
-          boardOf(family.ats),
-          family,
-          family.formPath,
-          family.fields,
-        );
+      const started = await Promise.all(
+        families.map(async (family) => ({
+          ats: family.ats,
+          board: await startAtsFixtureBoard(family.ats, [
+            { file: "standard.html", path: family.formPath },
+            { file: "captcha.html", path: family.captchaPath },
+            { file: "confirmation.html", path: family.confirmationPath },
+            ...(family.postingPath === undefined
+              ? []
+              : [{ file: "posting.html", path: family.postingPath }]),
+          ]),
+        })),
+      );
 
-        const adapter = adapterFor(family.ats);
+      for (const entry of started) {
+        boards.set(entry.ats, entry.board);
+      }
+    });
 
-        if (adapter === null) {
-          throw new Error(`${family.ats} has no adapter`);
-        }
+    afterAll(async () => {
+      await driver.close();
 
-        const page = await driver.open(plan.url);
+      await Promise.all(
+        [...boards.values()].map(async (board) => await board.close()),
+      );
 
-        await adapter.fill(page, plan);
+      rmSync(profileDir, { force: true, recursive: true });
+    });
 
-        const changed = plan.fields.map((planned) =>
-          planned.fieldName === family.fields[1]?.fieldName
-            ? { ...planned, answer: "grace.hopper@example.test" }
-            : planned,
-        );
+    function boardOf(ats: Ats): AtsFixtureBoard {
+      const found = boards.get(ats);
 
-        const verified = await adapter.verify(page, {
-          ...plan,
-          fields: changed,
-        });
+      if (found === undefined) {
+        throw new Error(`the ${ats} fixture board did not start`);
+      }
 
-        expect(verified.outcome).toBe("form_changed");
-        expect(
-          verified.problems.some(
-            (problem) =>
-              problem.kind === "value_mismatch" &&
-              problem.fieldName === family.fields[1]?.fieldName,
-          ),
-        ).toBe(true);
+      return found;
+    }
 
-        expect(verified.captcha.present).toBe(false);
-      });
-
-      test("detects a captcha without solving it (§10.5)", async () => {
-        const plan = planFor(
-          boardOf(family.ats),
-          family,
-          family.captchaPath,
-          family.fields.slice(0, 2),
-        );
-
-        const adapter = adapterFor(family.ats);
-
-        if (adapter === null) {
-          throw new Error(`${family.ats} has no adapter`);
-        }
-
-        const page = await driver.open(plan.url);
-
-        await adapter.fill(page, plan);
-
-        const verified = await adapter.verify(page, plan);
-
-        expect(verified.captcha).toEqual({
-          present: true,
-          provider: "hcaptcha",
-        });
-      });
-
-      test("recognises the confirmation signal (§10.2)", async () => {
-        const adapter = adapterFor(family.ats);
-
-        if (adapter === null) {
-          throw new Error(`${family.ats} has no adapter`);
-        }
-
-        const page = await driver.open(
-          `${boardOf(family.ats).url}${family.confirmationPath}`,
-        );
-
-        expect(
-          await adapter.confirmation(
-            page,
-            `${boardOf(family.ats).url}${family.jobPath}`,
-          ),
-        ).toBe(true);
-      });
-
-      test("reports a page with no form instead of filling nothing", async () => {
-        const plan = planFor(
-          boardOf(family.ats),
-          family,
-          "/no-form",
-          family.fields,
-        );
-
-        const adapter = adapterFor(family.ats);
-
-        if (adapter === null) {
-          throw new Error(`${family.ats} has no adapter`);
-        }
-
-        const page = await driver.open(`${boardOf(family.ats).url}/no-form`);
-
-        expect(await adapter.fill(page, plan)).toEqual({
-          failures: [],
-          filled: 0,
-          formFound: false,
-          skipped: 0,
-        });
-        expect((await adapter.verify(page, plan)).outcome).toBe("form_changed");
-      });
-
-      if (family.postingPath !== undefined) {
-        test("follows the posting to the board's apply URL", async () => {
+    function registerFamily(family: FamilyCase) {
+      describe(family.ats, () => {
+        test("fills every approved answer and verifies cleanly", async () => {
           const plan = planFor(
             boardOf(family.ats),
             family,
-            family.postingPath ?? "",
+            family.formPath,
             family.fields,
           );
 
-          const page = await driver.open(plan.url);
           const adapter = adapterFor(family.ats);
 
           if (adapter === null) {
             throw new Error(`${family.ats} has no adapter`);
           }
 
+          const page = await driver.open(plan.url);
           const filled = await adapter.fill(page, plan);
 
           expect(filled.formFound).toBe(true);
-          expect(page.url()).toBe(
+          expect(filled.failures).toEqual([]);
+          expect(filled.filled).toBe(family.fields.length);
+
+          const verified = await adapter.verify(page, plan);
+
+          expect(verified.problems).toEqual([]);
+          expect(verified.outcome).toBe("ok");
+          expect(verified.captcha).toEqual({ present: false, provider: null });
+
+          expect(await page.locator(family.emailSelector).inputValue()).toBe(
+            EMAIL,
+          );
+          expect(
+            await page
+              .locator(family.resumeSelector)
+              .evaluate((input) =>
+                input instanceof HTMLInputElement
+                  ? (input.files?.length ?? 0)
+                  : 0,
+              ),
+          ).toBe(1);
+
+          // §2.8: the adapter fills, it never submits. The fixture board sees no POST at all.
+          expect(
+            boardOf(family.ats).state.requests.every(
+              (request) => request.method === "GET",
+            ),
+          ).toBe(true);
+        });
+
+        test("catches an answer the live form no longer matches (§10.4)", async () => {
+          const plan = planFor(
+            boardOf(family.ats),
+            family,
+            family.formPath,
+            family.fields,
+          );
+
+          const adapter = adapterFor(family.ats);
+
+          if (adapter === null) {
+            throw new Error(`${family.ats} has no adapter`);
+          }
+
+          const page = await driver.open(plan.url);
+
+          await adapter.fill(page, plan);
+
+          const changed = plan.fields.map((planned) =>
+            planned.fieldName === family.fields[1]?.fieldName
+              ? { ...planned, answer: "grace.hopper@example.test" }
+              : planned,
+          );
+
+          const verified = await adapter.verify(page, {
+            ...plan,
+            fields: changed,
+          });
+
+          expect(verified.outcome).toBe("form_changed");
+          expect(
+            verified.problems.some(
+              (problem) =>
+                problem.kind === "value_mismatch" &&
+                problem.fieldName === family.fields[1]?.fieldName,
+            ),
+          ).toBe(true);
+
+          expect(verified.captcha.present).toBe(false);
+        });
+
+        test("detects a captcha without solving it (§10.5)", async () => {
+          const plan = planFor(
+            boardOf(family.ats),
+            family,
+            family.captchaPath,
+            family.fields.slice(0, 2),
+          );
+
+          const adapter = adapterFor(family.ats);
+
+          if (adapter === null) {
+            throw new Error(`${family.ats} has no adapter`);
+          }
+
+          const page = await driver.open(plan.url);
+
+          await adapter.fill(page, plan);
+
+          const verified = await adapter.verify(page, plan);
+
+          expect(verified.captcha).toEqual({
+            present: true,
+            provider: "hcaptcha",
+          });
+        });
+
+        test("recognises the confirmation signal (§10.2)", async () => {
+          const adapter = adapterFor(family.ats);
+
+          if (adapter === null) {
+            throw new Error(`${family.ats} has no adapter`);
+          }
+
+          const page = await driver.open(
+            `${boardOf(family.ats).url}${family.confirmationPath}`,
+          );
+
+          expect(
+            await adapter.confirmation(
+              page,
+              `${boardOf(family.ats).url}${family.jobPath}`,
+            ),
+          ).toBe(true);
+        });
+
+        test("reports a page with no form instead of filling nothing", async () => {
+          const plan = planFor(
+            boardOf(family.ats),
+            family,
+            "/no-form",
+            family.fields,
+          );
+
+          const adapter = adapterFor(family.ats);
+
+          if (adapter === null) {
+            throw new Error(`${family.ats} has no adapter`);
+          }
+
+          const page = await driver.open(`${boardOf(family.ats).url}/no-form`);
+
+          expect(await adapter.fill(page, plan)).toEqual({
+            failures: [],
+            filled: 0,
+            formFound: false,
+            skipped: 0,
+          });
+          expect((await adapter.verify(page, plan)).outcome).toBe(
+            "form_changed",
+          );
+        });
+
+        if (family.postingPath !== undefined) {
+          test("follows the posting to the board's apply URL", async () => {
+            const plan = planFor(
+              boardOf(family.ats),
+              family,
+              family.postingPath ?? "",
+              family.fields,
+            );
+
+            const page = await driver.open(plan.url);
+            const adapter = adapterFor(family.ats);
+
+            if (adapter === null) {
+              throw new Error(`${family.ats} has no adapter`);
+            }
+
+            const filled = await adapter.fill(page, plan);
+
+            expect(filled.formFound).toBe(true);
+            expect(page.url()).toBe(
+              `${boardOf(family.ats).url}${family.formPath}`,
+            );
+            expect((await adapter.verify(page, plan)).outcome).toBe("ok");
+          });
+        }
+
+        test("reads the rendered form when HTTP could not see it", async () => {
+          const page = await driver.open(
             `${boardOf(family.ats).url}${family.formPath}`,
           );
-          expect((await adapter.verify(page, plan)).outcome).toBe("ok");
+
+          const questions = await family.readQuestions(page);
+
+          const firstField = family.fields[0]?.fieldName ?? "";
+
+          expect(firstField).not.toBe("");
+          expect(questions.length).toBeGreaterThan(3);
+          expect(questions.map((question) => question.fieldName)).toContain(
+            firstField,
+          );
         });
-      }
-
-      test("reads the rendered form when HTTP could not see it", async () => {
-        const page = await driver.open(
-          `${boardOf(family.ats).url}${family.formPath}`,
-        );
-
-        const questions = await family.readQuestions(page);
-
-        const firstField = family.fields[0]?.fieldName ?? "";
-
-        expect(firstField).not.toBe("");
-        expect(questions.length).toBeGreaterThan(3);
-        expect(questions.map((question) => question.fieldName)).toContain(
-          firstField,
-        );
       });
-    });
-  }
+    }
 
-  for (const family of FAMILIES) {
-    registerFamily(family);
-  }
-});
+    for (const family of families) {
+      registerFamily(family);
+    }
+  });
+}
