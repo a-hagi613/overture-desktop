@@ -16,8 +16,15 @@ node_modules/
 dist/
 target/
 shell/gen/
+shell/src-tauri/gen/
 .wrangler/
 test-results/
 playwright-report/
 *.log
 .DS_Store
+
+# desktop packaging: staged by scripts/build-sidecar.ts, never committed
+shell/src-tauri/binaries/
+shell/src-tauri/resources/engine/drizzle/*.sql
+shell/src-tauri/resources/engine/drizzle/meta/
+shell/src-tauri/updater.signing.json
