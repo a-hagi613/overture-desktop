@@ -605,6 +605,43 @@ describe("resolving one posting", () => {
     );
   });
 
+  test("identifies a Zoho posting from the employer hop when HEAD hits its account wall", async () => {
+    const scripted = fetchScript([
+      () =>
+        redirect(
+          "https://acme.zohorecruit.com/jobs/Careers/345994000215337074?utm_source=freehire.me",
+        ),
+      () => redirect("https://acme.zohorecruit.com/html/portal.html"),
+      () =>
+        redirect(
+          "https://acme.zohorecruit.com/recruit/IAMSecurityError.do?isload=true",
+        ),
+      () => redirect("https://acme.zohorecruit.com/clientportal"),
+    ]);
+
+    const outcome = await resolveJobIdentity(
+      record(
+        "zohorecruit",
+        "acme.zohorecruit.com:345994000215337074",
+        "https://freehire.me/api/v1/go/a-posting?src=web",
+      ),
+      { ...options, fetchImpl: scripted.fetchImpl },
+    );
+
+    expect(outcome.kind).toBe("identified");
+
+    if (outcome.kind === "identified") {
+      expect(outcome.identity).toEqual({
+        ats: "zoho_recruit",
+        postingId: "345994000215337074",
+        tenant: "acme",
+      });
+      expect(outcome.applyUrl).toBe(
+        "https://acme.zohorecruit.com/jobs/Careers/345994000215337074",
+      );
+    }
+  });
+
   test("drops an unsupported ATS with the family name", async () => {
     const outcome = await resolveJobIdentity(
       record("workable", "acme:123", "https://freehire.me/api/v1/go/a-posting"),
