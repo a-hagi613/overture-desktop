@@ -138,3 +138,21 @@ export function parsePairingQr(
 
   return parsed.success ? { ok: true, payload: parsed.data } : { ok: false };
 }
+
+/**
+ * The six-digit code both screens show, so the person can confirm they are looking at the same pairing (`docs/SPEC.md`
+ * §13). It is a digest of both public keys in a fixed order, so the desktop and the phone compute the same code.
+ * @param desktopPublicKey The desktop's public key, base64url.
+ * @param phonePublicKey The phone's public key, base64url.
+ * @returns Six digits, zero-padded.
+ */
+export async function confirmationCodeOf(
+  desktopPublicKey: string,
+  phonePublicKey: string,
+): Promise<string> {
+  const ordered = [desktopPublicKey, phonePublicKey].toSorted().join(".");
+  const digest = await crypto.subtle.digest("SHA-256", utf8(ordered));
+  const value = new DataView(digest).getUint32(0) % 1_000_000;
+
+  return String(value).padStart(6, "0");
+}

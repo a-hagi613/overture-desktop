@@ -4,6 +4,7 @@ import { LoadingNote } from "../onboarding/loading-note.tsx";
 import { AccountSection } from "./account-section.tsx";
 import { DiagnosticsSection } from "./diagnostics-section.tsx";
 import { MailSection } from "./mail-section.tsx";
+import { PhoneSection } from "./phone-section.tsx";
 import { PreferencesSection } from "./preferences-section.tsx";
 import { QuestionBankSection } from "./question-bank-section.tsx";
 import { RecoveryExportForm } from "./recovery-section.tsx";
@@ -28,6 +29,7 @@ export function SettingsSections() {
       ) : null}
       {me.data === undefined ? null : <SettingsFormCard plan={me.data.plan} />}
       <AccountSection />
+      <PhoneSection />
       <MailSection />
       <QuestionBankSection />
       <RecoveryExportForm title={copy.recovery.recoveryFileHeading} />

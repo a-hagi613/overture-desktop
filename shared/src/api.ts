@@ -608,6 +608,33 @@ export const AUTH_ENGINE_ROUTES = [
   { method: "GET", path: "/api/v1/me" },
 ] as const;
 
+/** The pairing state the desktop Settings screen shows (`§13`). The code is shown only when the phone has finished. */
+export const PairingStatusResponseSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("none"), paired: z.boolean() }),
+  z.object({ state: z.literal("waiting") }),
+  z.object({ state: z.literal("confirm"), code: z.string().regex(/^\d{6}$/u) }),
+  z.object({ state: z.literal("expired") }),
+]);
+
+/** The QR the desktop shows to start a pairing (`§13`). */
+export const PairingStartResponseSchema = z.object({ qr: z.string().min(1) });
+
+/** The six digits the person types back to keep a pairing (`§13`). */
+export const PairingConfirmRequestSchema = z.object({
+  code: z.string().regex(/^\d{6}$/u),
+});
+
+/**
+ * The desktop pairing routes (`§13`): start, status, confirm and forget. They sit beside the auth list, so the engine
+ * and the UI share one declaration.
+ */
+export const PAIRING_ENGINE_ROUTES = [
+  { method: "GET", path: "/api/v1/pairing" },
+  { method: "POST", path: "/api/v1/pairing/start" },
+  { method: "POST", path: "/api/v1/pairing/confirm" },
+  { method: "POST", path: "/api/v1/pairing/forget" },
+] as const;
+
 /**
  * The engine's billing proxy (`§11.2`): it opens Checkout and the Customer Portal in the system browser with
  * the device token, so the webview never sees a Stripe key or a token.
