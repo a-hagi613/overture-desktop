@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "public_slug": "senior-backend-engineer-northwind-labs-r4k2m8",
+      "seq": 10569657,
+      "kind": "closed",
+      "at": "2026-11-30T00:00:00.788764Z",
+      "closed_reason": "ats_covered"
+    },
+    {
+      "public_slug": "staff-data-engineer-contoso-analytics-p9x3dl",
+      "seq": 10569658,
+      "kind": "reopened",
+      "at": "2026-11-30T00:00:01.100000Z"
+    },
+    {
+      "public_slug": "registered-nurse-fabrikam-health-z2w7qc",
+      "seq": 10569659,
+      "kind": "opened",
+      "at": "2026-11-30T00:00:02.200000Z"
+    },
+    {
+      "public_slug": "a-posting-this-app-never-saw-a1b2c3",
+      "seq": 10569660,
+      "kind": "moderated",
+      "at": "2026-11-30T00:00:03.300000Z"
+    }
+  ],
+  "meta": {
+    "limit": 100,
+    "has_more": false,
+    "next_cursor": "djE6Mzg3OTYxMjY4OToxMDU2OTY2MA",
+    "available_since": "2026-11-14T11:30:09.433672Z"
+  }
+}
