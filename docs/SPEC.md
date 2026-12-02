@@ -1,6 +1,6 @@
 # Overture — Specification
 
-Status: **final draft for owner sign-off** · 2026-12-01
+Status: **final draft for owner sign-off** · 2026-12-02
 This file is the single source of truth. `AGENTS.md` says how to work; `README.md` says how to run.
 **must** = enforced by code and a test. **should** = default, may change by PR. Anything not written here is out of scope.
 
@@ -92,13 +92,17 @@ read-only phone web app. Same name, brand and design system as the existing Over
   quota claims, monthly AI usage, push subscriptions, relay pairings. Nothing else.
 - **RelayDO** (one per user, WebSocket Hibernation): the desktop holds one outbound socket; phone requests are
   forwarded to it as opaque encrypted frames (§13). Idle cost ≈ 0.
-- **Static assets**: the website (landing + download page) and the PWA bundle.
+- **Static assets**: the website (landing at `/`, download page, sign-in and account pages) and the phone PWA at
+  `/app`.
 - **Secrets** (wrangler secrets only): `ANTHROPIC_API_KEY`, `BETTER_AUTH_SECRET`, Google OAuth client id/secret,
-  `VAPID_PRIVATE_KEY`, `ADMIN_TOKEN`.
+  `VAPID_PRIVATE_KEY`, `ADMIN_TOKEN`, `STRIPE_SECRET_KEY` (test mode only; a live `sk_live_…` key is refused) and
+  `STRIPE_WEBHOOK_SECRET`. **Variables**: `STRIPE_PRICE_WEEK`, `STRIPE_PRICE_MONTH`, `STRIPE_PUBLISHABLE_KEY`
+  (optional) and `STRIPE_API_BASE_URL` (stripe-mock only).
 
 ### 4.3 Phone
-A PWA (install from the browser, "Add to Home Screen"). No App Store, no Play Store. Read-only. Push notifications
-via Web Push (iOS 16.4+ needs the app added to the Home Screen). Reaches the desktop only through the relay.
+A PWA served by the server at `/app` (install from the browser, "Add to Home Screen"). No App Store, no Play Store.
+Read-only. Push notifications via Web Push with VAPID keys (iOS 16.4+ needs the app added to the Home Screen).
+Reaches the desktop only through the relay.
 
 ## 5. Technology (pinned exactly; bumps only by PR with green CI)
 
@@ -108,8 +112,8 @@ via Web Push (iOS 16.4+ needs the app added to the Home Screen). Reaches the des
 | Engine | Bun 1.4.5, TypeScript, Hono 4.13, Drizzle 0.45 / drizzle-kit 0.31, `bun:sqlite` (WAL, `synchronous=FULL`), Zod 4, imapflow |
 | Browser | Camoufox build `v159.0-beta.43` via npm `camoufox` 0.5.9 (peer range overridden) · `playwright-core` + `@playwright/test` **1.64.1 exactly** (1.65 breaks Camoufox) |
 | UI | React 19.3, Vite 8, Tailwind 4.3, Radix, lucide, motion, sonner, TanStack Query 5, react-router 8, dnd-kit — Overture `DESIGN.md` |
-| Server | Cloudflare Workers + Durable Objects (SQLite), Hono, better-auth (Google; bearer plugin), wrangler |
-| AI | Anthropic `claude-haiku-5-5`; Message Batches for prep and scoring, direct calls for interactive steps |
+| Server | Cloudflare Workers + Durable Objects (SQLite), Hono, better-auth (Google; bearer plugin), wrangler, Stripe (test mode) |
+| AI | Anthropic `claude-haiku-5-5`; direct calls for every step a person waits on (including scoring each card during prep); Message Batches only for deferred work nobody waits on |
 | Lint/format | oxlint + Overture's copy/anti-slop rules, Prettier, gitleaks |
 
 **Patchright** is not used. It may be added only if a measured ATS cannot work on Camoufox and the owner approves.
@@ -136,7 +140,7 @@ ready → rejected (user)        any state before submitting → closed (job pag
 
 ### 7.0 Onboarding (same flow and screens as Overture)
 Port Overture's onboarding as-is (`src/web/routes/onboarding*.tsx`, `src/server/onboarding/*`, Overture SPEC §15),
-minus billing. Resumable; the user can leave and come back to the same step.
+including the plan step. Resumable; the user can leave and come back to the same step.
 
 | Step | Screen | What it does |
 |---|---|---|
@@ -144,7 +148,8 @@ minus billing. Resumable; the user can leave and come back to the same step.
 | 2 Resume | Upload one PDF | Haiku resume reader extracts facts and resume lines (lines are what cover letters cite) |
 | 3 Fill the gaps | One screen, pre-filled from the resume | Only missing facts are asked: contact, links, work authorization, sponsorship, salary expectation, start date/notice, relocation, EEO "prefer not to say" choices. Saved as confirmed facts |
 | 4 Preferences | Overture's role and place pickers | Roles = FreeHire categories (Overture's 29 categories / 272-role taxonomy) + optional title words; places = FreeHire place ids (countries, regions, cities) + work mode; employers to exclude; current employer (always excluded); **live count** of matching open jobs; time zone taken from the computer |
-| 5 Matches | Ordered preview of the first matches | "Start" saves preferences and begins the first search + prep. No plan or payment step (plans are set by invite) |
+| 5 Plan | Weekly / Monthly plan picker | The trial is included. A paid plan opens Stripe Checkout in the system browser and the step advances when the signed webhook changes `/v1/billing` (§11.2). Billing disabled or unavailable → continue on the trial |
+| 6 Matches | Ordered preview of the first matches | "Start" saves preferences and begins the first search + prep |
 
 Preferences stay editable in Settings → Preferences (same pickers). **These preferences are the FreeHire query;**
 nothing about search is hard-coded (lint rule: no country/city literals outside fixtures and tests).
@@ -175,9 +180,14 @@ The 28 families in Overture's `FREEHIRE_SOURCE_TO_ATS` (`src/shared/freehire.ts`
 - **Bundle B:** BambooHR, Breezy, JazzHR, Pinpoint, Rippling, Gem, Jobvite.
 - **Bundle C:** Manatal, CareerPlug, Zoho Recruit, Hireology, Softgarden, JOIN, HiringThing.
 - **Bundle D:** Paylocity, isolved Hire, ApplicantPro, CATS, onlyfy, HERP.
-- **Workday, SAP SuccessFactors** (need accounts + email, package P13).
+- **Workday, SAP SuccessFactors** (forms appear only after sign-in; email + tenant account in §12, package P13).
 - Everything else (Taleo, iCIMS, Dayforce, UKG, ADP, custom portals, unknown) is filtered out. No manual column.
 - Until a family's milestone ships, its jobs are kept as `discovered` (not shown) and prepped when it ships.
+- **Workday and SuccessFactors cards cannot be built before a tenant account exists.** Prep runs before the user
+  approves anything, so creating accounts with employers the user never chose would be wrong. Those jobs stay
+  `discovered` with no card. **Open question (#158):** build the card from the public posting and create the account
+  after approval, show a "Create account and read the form" action on the discovered job, or leave the family
+  invisible until an account exists. Until the owner decides, the code keeps them `discovered`.
 - A family that cannot work on Camoufox (Firefox engine) stays disabled until fixed; it is reported, not worked around.
 
 ## 8. Prep (turns a job into a card)
@@ -194,14 +204,20 @@ The 28 families in Overture's `FREEHIRE_SOURCE_TO_ATS` (`src/shared/freehire.ts`
    - **Never guessed:** work authorization, sponsorship, salary, start date, notice period, relocation, criminal
      record, legal attestations, EEO/demographics, anything containing certify/attest/confirm/declare.
    - Unknown required field → card is still built, the field is shown empty and highlighted, Approve is disabled
-     until the user fills it ("Remember" saves it to the bank). Optional unknowns stay blank.
+     until the user fills it ("Remember" saves it to the bank). The stored answer has source `blank` (§14.1); nothing
+     is invented. Optional unknowns stay blank.
 5. **Writing** (cover letter / "why us") only when the form has that field. Template + 2–3 slots filled by Haiku.
    Every sentence must cite a resume line id; uncited factual sentences are deleted (ported `grounding.ts`). The
    anti-slop lint must pass, otherwise **no letter** and an optional field stays blank (a required one → needs the user).
-6. **Score** (Haiku batch) — orders the review queue only. Never skips a job.
+6. **Score** — one synchronous Haiku call per card during prep, so the card is reviewable with its score at once.
+   The score only orders the review queue and never skips a job; a failed call leaves that card's score null and the
+   card reviewable, and the next prep pass asks again. Batching is reserved for deferred work nobody waits on
+   (rescoring after a preference change, prepping families not yet shipped, nightly maintenance), never for a card
+   being shown now.
 7. → `ready`, desktop notification ("3 new cards").
 
-All AI calls go through the server (§11.3). If AI is unavailable, steps 4 (new questions), 5 and 6 wait; nothing is guessed.
+All AI calls go through the server (§11.3) unless a development machine explicitly enables a direct key. If AI is
+unavailable, steps 4 (new questions), 5 and 6 wait; nothing is guessed.
 
 ## 9. Review (one card at a time)
 
@@ -261,8 +277,10 @@ screenshot are saved encrypted and linked from the application timeline.
 2. Worker runs Google sign-in (better-auth, scopes `openid email profile` only). Not on the invite list → "You're on
    the waitlist" page, flow ends.
 3. Worker redirects to `http://127.0.0.1:P/auth/callback?code=X&state=S`.
-4. Engine calls `POST /v1/desktop/token {code, verifier}` → device token (rolling 90 days, revocable). Stored in the
-   OS keychain; if lost, the user signs in again (no data loss).
+4. Engine calls `POST /v1/desktop/token {code, verifier}` → device token (rolling 90 days, revocable). The token is
+   sealed with the database key — which itself lives in the OS keychain — behind a `TokenStore` interface, not
+   written to the keychain directly; a keychain-backed `TokenStore` can come later. If the token or key is lost, the
+   user signs in again (no data loss).
 
 The phone signs in on the website the normal way (cookie session) and then pairs (§13).
 
@@ -272,24 +290,48 @@ phone use; `/desktop/sign-in` stays the only entry point that mints a desktop de
 ends the browser session.
 
 ### 11.2 Plans and quota (must)
-Plans are data in `shared/plans.ts`, copied from Overture:
+Plans are data in `shared/plans.ts`, copied from Overture. The two paid plans are bought with Stripe Checkout
+(test mode) and managed in the Stripe Customer Portal:
 
-| Plan | Applications | Daily cap |
-|---|---|---|
-| `trial` | 3 total | 10 |
-| `week` | 50 per 7 days | 10 |
-| `month` | 250 per 30 days | 10 |
-| `owner` | unlimited | the owner's daily-limit setting |
+| Plan | Applications | Daily cap | Price |
+|---|---|---|---|
+| `trial` | 3 total | 10 | included with an invitation |
+| `week` | 50 per 7 days | 10 | $9.99 per 7 days |
+| `month` | 250 per 30 days | 10 | $29.99 per 30 days |
+| `owner` | unlimited | the owner's daily-limit setting | — |
 
-- `GET /v1/me` → `{ user, plan, limits, usedToday, usedPeriod, aiBudgetLeft }` (fetched at start and hourly).
+- `GET /v1/me` → `{ user, plan, limits, usedToday, usedPeriod, aiBudgetLeftMicros }` (fetched at start and hourly).
 - `POST /v1/quota/claim {applicationId}` → `200 {remainingToday}` or `429 {reason}`. Idempotent per application.
   Called right before `submitting`; no claim → no submit (`needs_you(quota_unavailable)` if the server is unreachable).
 - `POST /v1/quota/release {applicationId}` if the submit was never clicked.
-- Plans are assigned by the owner with an admin command (§11.4). **No Stripe/billing in this spec.**
+- **Billing routes:** `GET /v1/billing`, `POST /v1/billing/checkout`, `POST /v1/billing/portal` and
+  `POST /v1/billing/webhook`. The browser account page posts the no-JavaScript forms
+  `/account/billing/checkout` and `/account/billing/portal`. The webhook is
+  `{PUBLIC_ORIGIN}/v1/billing/webhook` (in production, `https://overture-next.<account>.workers.dev/v1/billing/webhook`).
+- **Webhooks (must):** raw bytes verified with `STRIPE_WEBHOOK_SECRET` inside a five-minute window and refused when
+  the secret is unset; a 1 MB body cap; every event id claimed once in `stripe_events` in the same transaction that
+  writes the plan, so redelivery changes nothing. Checkout uses a ten-minute idempotency key per account and plan.
+  A live `sk_live_…` key is refused, so billing stays test mode only.
+- **Plan changes:** `invoice.paid` grants the named paid plan for its period; a cancelled or expired subscription
+  returns the account to `trial`; an admin assignment (§11.4) always wins and Checkout is refused for it. A period
+  that runs out returns the account to `trial`. `GET /v1/me` and quota claims read the same row, so a webhook change
+  is visible at once.
+- **Disabled billing:** when Stripe secrets or price ids are absent, every billing route answers
+  `503 billing_disabled`; onboarding and the account page then offer the trial and the deployment still works.
+- Plans are also assigned by the owner with an admin command (§11.4).
 
 ### 11.3 AI pass-through
 - `POST /v1/ai/messages` and `/v1/ai/batches[...]` forward to Anthropic with the server's key (owner pays for now).
 - Per-user monthly AI budget (ported `platform/llm/budget.ts`, `caps.ts`); over budget → `429`, AI work pauses.
+- **Local credit guard (must).** Before every call — direct development key or server pass-through — the engine
+  reserves from counters persisted in its SQLite `settings` row, so a restart cannot reset them. The defaults are
+  **40 calls per UTC day** and **$3.00 of estimated spend per UTC month**; each batch member counts as one call, and
+  the estimate is an upper bound from the prompt size and output ceiling at Haiku rates. Hitting either cap pauses
+  AI work exactly like a server `429`: no call, no guessed answer, and prep still builds a card without a letter or
+  score. The environment overrides exist only outside a production build.
+- **Scoring slots.** Scoring has its own persisted daily allowance (`scoreDailyLimit`, default 10, editable in
+  Settings): a card claims one slot before its scoring call. No slot → that card keeps a null score, stays in the
+  queue ordered by posting date, and the next UTC day scores it.
 - The Worker records only `{user, purpose, model, tokens_in, tokens_out, cost_micros, at}`. Prompt and response
   bodies are never logged or stored.
 - Local development may call Anthropic directly with a key in `.env` (devbox only, never in a build).
@@ -307,8 +349,12 @@ Sign-up is **invite-only**. `bun run admin invite <email>` / `admin plan <email>
 - Not found → `needs_you(code_not_found)`; the user pastes the code.
 
 ### 12.1 ATS accounts (P13)
-- Created automatically when a Workday/SF tenant requires one: email = user's email; password = generated 16 chars,
-  stored **encrypted in the database** (so a DB restore recovers accounts).
+- **Open question (#158) — when an account is created.** Prep runs before the user approves, and creating an
+  employer account then would sign the user up with employers they never chose. Until the owner decides, a family
+  whose form sits behind sign-in (Workday, SuccessFactors) stays `discovered` and gets no card (§7.3); the account
+  flow below is implemented but is not triggered during prep.
+- When it is triggered (after an approval path exists): email = user's email; password = generated 16 chars, stored
+  **encrypted in the database** (so a DB restore recovers accounts).
 - Sign-in: one attempt. Failure → `needs_you(login_failed)`. "Email already in use" → `needs_you(account_exists)`
   (never guess or reset a password automatically).
 
@@ -342,7 +388,7 @@ WAL, `synchronous=FULL`. Refuses to start inside a synced folder (OneDrive/iClou
 | `events` | id, application_id?, at, kind, data (json, never answer values) — append-only |
 | `facts` 🔒 | key, value, source, updated_at |
 | `questions` | text_hmac, kind, fact_key |
-| `application_answers` 🔒 | application_id, field_id, label, value, source (fact/bank/guess/writing/user), flagged |
+| `application_answers` 🔒 | application_id, field_id, label, value, source (fact/bank/guess/writing/user/blank), flagged |
 | `documents` 🔒 | application_id, kind (cover_letter/why_us/dossier), body, citations (json) |
 | `user_resumes` 🔒 | id, filename, extracted_text, lines_json, uploaded_at — the uploaded resume's text and the lines cover letters cite (PR #26, `0001_rich_blindfold.sql`) |
 | `ats_accounts` 🔒 | ats, tenant, email, password, created_at, last_login_at |
@@ -356,9 +402,10 @@ with a user passphrase (prompted after onboarding). On a missing/unreadable key 
 file, or start fresh.
 
 ### 14.2 Server AccountDO
-`users`, `sessions`, `invites`, `plans` (user → plan), `quota_claims` (user, application_id, day, state),
-`ai_usage` (user, month, tokens, cost_micros), `push_subscriptions`, `pairings` (user, relay id, desktop pubkey,
-phone pubkey, created_at, revoked_at). No job or profile data.
+`users`, `sessions`, `invites`, `plans` (user → plan, plus the Stripe customer, subscription, status, period end and
+cancel flags), `stripe_events` (each Stripe event id claimed once), `quota_claims` (user, application_id, day,
+state), `ai_usage` (user, month, tokens, cost_micros), `push_subscriptions`, `pairings` (user, relay id, desktop
+pubkey, phone pubkey, created_at, revoked_at). No job or profile data.
 
 ## 15. APIs
 
@@ -368,20 +415,32 @@ phone pubkey, created_at, revoked_at). No job or profile data.
 `POST /api/v1/needs-you/:id/resolve` · `GET|PUT /api/v1/search-profiles` · `GET|PUT /api/v1/settings` ·
 `GET|PUT /api/v1/question-bank` · `POST /api/v1/diagnostics` · `WS /api/v1/live` · `WS /api/v1/events`.
 
+**Sign-in, billing and mailbox routes** are declared beside that list in `shared/src/api.ts` so the engine, the web
+app and the tests share one declaration:
+- `AUTH_ENGINE_ROUTES`: `POST /api/v1/auth/sign-in` · `POST /api/v1/auth/sign-out` · `GET /api/v1/me`.
+- `BILLING_ENGINE_ROUTES`: `GET /api/v1/billing` · `POST /api/v1/billing/checkout` · `POST /api/v1/billing/portal`
+  (proxy to the server, §11.2).
+- `MAIL_ENGINE_ROUTES` (§12): `GET /api/v1/mail-account` (host and address only, never the app password) ·
+  `PUT /api/v1/mail-account` (TLS required, `host[:port]`, default port 993) · `DELETE /api/v1/mail-account` ·
+  `POST /api/v1/mail-account/test` (opens the saved mailbox read-only; three checks a minute, ten-second timeout,
+  one plain sentence).
+
 **Onboarding and recovery routes** are declared once in `shared/src/api.ts` (`ONBOARDING_ENGINE_ROUTES`) so the
-engine, the web app and the tests share one list: `GET /api/v1/onboarding` · `POST /api/v1/onboarding/start` ·
-`GET|PUT /api/v1/facts` · `POST /api/v1/resume` · `GET /api/v1/places` · `GET /api/v1/roles` ·
-`POST /api/v1/matches/count` · `GET /api/v1/matches/preview` · `GET /api/v1/recovery/status` ·
-`POST /api/v1/recovery/export` · `POST /api/v1/recovery/import`.
+engine, the web app and the tests share one list: `GET /api/v1/onboarding` · `POST /api/v1/onboarding/signed-in` ·
+`POST /api/v1/onboarding/plan` · `POST /api/v1/onboarding/start` · `GET|PUT /api/v1/facts` ·
+`POST /api/v1/resume` · `GET /api/v1/places` · `GET /api/v1/roles` · `POST /api/v1/matches/count` ·
+`GET /api/v1/matches/preview` · `GET /api/v1/recovery/status` · `POST /api/v1/recovery/export` ·
+`POST /api/v1/recovery/import`.
 
 **Phone allow-list (via relay):** `GET health`, `GET today`, `GET applications`, `GET applications/:id` with answer
 values removed.
 
 **Server (`{PUBLIC_ORIGIN}`)**
-`/desktop/sign-in` · `POST /v1/desktop/token` · `GET /v1/me` · `POST /v1/quota/claim|release` ·
+`/desktop/sign-in` · `POST /v1/desktop/token` · `/sign-in` · `/account` · `POST /account/billing/checkout|portal` ·
+`GET /v1/me` · `POST /v1/quota/claim|release` · `GET /v1/billing` · `POST /v1/billing/checkout|portal|webhook` ·
 `POST /v1/ai/messages` · `/v1/ai/batches[...]` · `POST /v1/push` · `POST /v1/push/subscribe` ·
-`POST /v1/pair/start|finish` · `WS /v1/relay` · `/v1/admin/*` · `/api/auth/*` (better-auth) ·
-static: `/` landing, `/download`, `/app` PWA.
+`GET /v1/push/config` (public VAPID key) · `POST /v1/pair/start|finish` · `WS /v1/relay` · `/v1/admin/*` ·
+`/api/auth/*` (better-auth) · static: `/` landing, `/download`, `/app` PWA.
 
 ## 16. Security and privacy (must)
 
@@ -420,9 +479,10 @@ trim; no runtime dependency on the old repo. Keep tests that come with ported co
 | Question catalog | `src/server/catalog/question-mapping.ts` | `engine/prep` |
 | Identity / dedupe | `posting-identity.ts`, `dedupe-key.ts` | `engine/sources` |
 | FreeHire client, places, categories | `src/shared/{freehire,freehire-categories}.ts`, `src/server/jobs/{source,freehire-source}.ts`, `src/server/places/*` | `engine/sources`, `shared/` |
-| Onboarding (5 steps) + preferences | `src/web/routes/onboarding{,-resume,-gaps,-targets,-matches}.tsx`, `src/server/onboarding/*`, role taxonomy + pickers | `web/`, `engine/api` (drop `onboarding-trial`, plan/Stripe step) |
+| Onboarding (6 steps) + preferences | `src/web/routes/onboarding{,-resume,-gaps,-targets,-matches}.tsx`, `src/server/onboarding/*`, role taxonomy + pickers | `web/`, `engine/api` (keep the plan step) |
 | Resume reader | Overture's Haiku resume reader (onboarding step 2) | `engine/prep` |
 | Scoring | `src/server/matching/score.ts`, `judge-input.ts` | `engine/prep` |
+| Billing | `src/shared/plans.ts` prices, Overture's Stripe Checkout/portal/webhook code | `shared/plans.ts`, `server/billing` |
 | Code extraction | `src/server/inbox/codes.ts` | `engine/mail` |
 | Facts | `src/shared/facts.ts` | `shared/` |
 | Plans | `src/shared/plans.ts` | `shared/plans.ts` (+ `owner`) |
@@ -432,7 +492,7 @@ trim; no runtime dependency on the old repo. Keep tests that come with ported co
 | Web push, service worker, manifest | `src/server/notify/push.ts`, `src/web/sw.ts`, `public/manifest.webmanifest` | `server/`, `web/` |
 | UI | `src/web/routes/{board,ready,review,onboarding*,profile-*,landing}.tsx`, `src/web/components/*`, `DESIGN.md` | `web/` |
 | Lint | oxlint config, copy/anti-slop rules, `scripts/check-copy-*` | root |
-| **Not ported** | billing/Stripe, waitlist, admin UI, Fly/Litestream/Docker, send-runner container, Browser Use, inbound mail, Turnstile, catalog sweeps | — |
+| **Not ported** | waitlist, admin UI, Fly/Litestream/Docker, send-runner container, Browser Use, inbound mail, Turnstile, catalog sweeps | — |
 
 ## 19. Repository
 
@@ -440,8 +500,8 @@ Public GitHub repo **`overture-desktop`**, Bun workspaces:
 ```
 /shell      Tauri (Rust, tauri.conf.json, capabilities, icons)
 /engine     api/ core/ sources/ prep/ ats/<family>/ submit/ browser/ mail/ ai/ db/ obs/
-/web        React UI: desktop app + phone PWA (read-only routes) + landing/download pages
-/server     Cloudflare Worker, AccountDO, RelayDO, wrangler.jsonc
+/web        React UI: desktop app, onboarding, settings; phone PWA source (built into `server/phone-dist`)
+/server     Cloudflare Worker, AccountDO, RelayDO, billing, landing/download/account pages, phone PWA bundle
 /shared     Zod contracts, plans, facts, state machine types
 /fixtures   PII-free ATS form fixtures
 /tests      logic/ e2e/
@@ -455,21 +515,31 @@ AGENTS.md  README.md  GLOSSARY.md  DESIGN.md
   pre-submit diff, quota claim idempotency, relay encryption round-trip, guess whitelist.
 - **E2E** (Playwright 1.64.1): UI flows against a seeded engine (onboarding, review, needs-you, settings); one
   fixture suite per ATS adapter (read → fill → verify → fake submit); server routes against `wrangler dev`.
-- **CI (GitHub Actions, free on public repos):** Linux on every PR: lint, typecheck, logic, E2E, gitleaks. CodeQL
-  scans JavaScript/TypeScript and the Actions workflows on push, pull request and a weekly schedule. Windows +
-  macOS: build installers and run the packaged smoke test (launch, engine healthy, migrations found, tray present)
-  on PRs touching `/shell` or the engine build, and nightly.
-- **Merge:** squash auto-merge when every required check is green. No `--no-verify`.
+- **CI (GitHub Actions, free on public repos):** Linux on every PR: lint, typecheck, logic, E2E, gitleaks, the
+  design-scale guard and the billing suite against pinned `stripe-mock`. CodeQL scans JavaScript/TypeScript and the
+  Actions workflows on push, pull request and a weekly schedule. Windows + macOS: build installers and run the
+  packaged smoke test (launch, engine healthy, migrations found, tray present) only when a pull request carries the
+  `desktop-build` label — the final PR of each milestone/batch (`M0`–`M4`) — plus the workflow's own nightly run and
+  a manual `workflow_dispatch`.
+- **Design guard (must):** `scripts/design-scale-guard.ts` runs in `bun run verify` and scans `web/src` and
+  `server/src` (#113, #142). Every text and spacing value must use one of the nine Ember type tokens and the 4px
+  scale; a raw `text-[28px]`, `p-[13px]` or literal `font-size` fails the gate.
+- **Merge:** squash auto-merge once the single required check `ci-ok` is green. A branch does **not** have to be up
+  to date with `main` before merging; the strict up-to-date rule was removed. A push to `main` never cancels its
+  running CI run (#134), and the main sweeper dispatches any workflow a `GITHUB_TOKEN` merge skipped, so the main
+  run plus the sweeper is the safety net. No `--no-verify`.
 - **Local:** format + lint + targeted tests only. Full suites run in CI.
 - **Devbox testing:** Linux dev build of the app under a virtual display, and the UI in a browser, against fixtures
   and FreeHire reads only. No real submissions from the devbox.
-- **Releases:** tag → CI builds Windows NSIS + macOS DMG (unsigned for now) → GitHub Release → Tauri updater.
-  Unsigned means: Windows "More info → Run anyway"; macOS right-click → Open.
-- **Server deploy:** merge to `main` touching `/server` → `wrangler deploy` to `overture-next` only.
+- **Releases:** tag `v*` → CI builds Windows NSIS + macOS DMG (unsigned for now) → GitHub Release → Tauri updater.
+  The installer and updater versions are stamped from the tag (`v0.1.2` → `0.1.2`), not from `tauri.conf.json`
+  (#148). Unsigned means: Windows "More info → Run anyway"; macOS right-click → Open.
+- **Server deploy:** merge to `main` touching `/server` → `wrangler deploy` to `overture-next` only. Stripe stays in
+  test mode.
 
 ## 21. Work packages (how the build is split)
 
-**No ticket backlog, no sprints.** The build is 15 large work packages (P0–P14). Each package is owned end to end by one
+**No ticket backlog, no sprints.** The build is 16 large work packages (P0–P15). Each package is owned end to end by one
 worker: it reads this spec, ports the Overture code named for it, writes the tests, opens as many PRs as it needs,
 runs its skills, watches CI to green and merges. A package is done only when **every item in its "Done when"
 column is true**; a worker never declares done on a subset. The risky proofs are the first PR of the package they
@@ -480,23 +550,25 @@ Packages run in three waves. Everything inside a wave runs in parallel, up to th
 ### Wave 0 — foundation (one worker, first)
 | # | Package | Includes | Done when |
 |---|---|---|---|
-| P0 | Foundation | Bun workspaces skeleton (§19), oxlint/Prettier/copy lint, gitleaks pre-commit + CI, CI workflows (Linux checks; Windows/macOS build jobs as stubs), branch protection + auto-merge, secret scanning + push protection, vendored skills (§22), `/shared` contracts: Zod API types for every route in §15, Drizzle schema for §14, state machine types and transition table (§6), plans (§11.2), facts | `main` is green; every later package can import its types from `/shared` without inventing any |
+| P0 | Foundation | Bun workspaces skeleton (§19), oxlint/Prettier/copy lint, gitleaks pre-commit + CI, CI workflows (Linux checks; Windows/macOS build jobs as stubs), the `main` ruleset (`ci-ok`, squash) + auto-merge, secret scanning + push protection, vendored skills (§22), `/shared` contracts: Zod API types for every route in §15, Drizzle schema for §14, state machine types and transition table (§6), plans (§11.2), facts | `main` is green; every later package can import its types from `/shared` without inventing any |
 
 ### Wave 1 — everything up to approval (parallel, starts when P0 merges)
 | # | Package | Includes | Done when |
 |---|---|---|---|
-| P1 | Desktop shell & packaging | §4.1 shell + Tauri rules, sidecar launch/kill, tray, autostart, notifications, single instance, keep-awake, keychain, updater, Windows NSIS + macOS DMG in CI, packaged smoke test, **proof S3** | Installer from CI runs on the owner's laptop; smoke test green on Windows + macOS runners; S3 soak result recorded in the PR |
+| P1 | Desktop shell & packaging | §4.1 shell + Tauri rules, sidecar launch/kill, tray, autostart, notifications, single instance, keep-awake, keychain, updater, Windows NSIS + macOS DMG in CI, packaged smoke test, **proof S3** | Installer from CI runs on the owner's laptop; smoke test green on Windows + macOS runners; **S3 soak pending** until the owner runs it on the laptop (not recorded yet) |
 | P2 | Engine core | DB + migrations (shipped as resources) + 🔒 encryption + recovery file (§14.1), state machine (§6) with crash recovery, scheduler, pacing (§10.1), events, every engine route in §15 (handlers may call package stubs), logs, Health data, diagnostics bundle (§16–17) | All §6 and §10.1 logic tests green; every §15 route answers per its Zod contract |
 | P3 | Search | FreeHire port (§7.1), places + categories, live count for onboarding, identity resolution + dedupe (§7.2), 30-min poll, re-checks, Health counters, **proof S2** | S2 ≥ 95% identity on 50 real postings (recorded); dedupe logic tests green; jobs from the owner's real preferences appear in the DB |
 | P4 | Prep & AI | resume reader, answer plan, question catalog, knockout scan, guess whitelist, writing + grounding + anti-slop, scoring, AI client (server pass-through; direct key in dev), batch handling (§8) | Grounding + whitelist logic tests green; a fixture Greenhouse job becomes a `ready` card with no invented answers |
-| P5 | Server | Worker + AccountDO, Google sign-in, desktop token flow (§11.1), invites + admin CLI, `/v1/me`, quota claim/release, AI pass-through + budgets, deploy workflow to `overture-next`, **proof S5** | Owner signs in from the desktop against the live workers.dev URL; quota + AI routes pass E2E against `wrangler dev`; nothing stored beyond §14.2 |
-| P6 | UI: onboarding & settings | Design system port (`DESIGN.md`, components), app frame + navigation, onboarding steps 1–5 (§7.0), Settings (Preferences pickers, daily limit, guess whitelist, account, recovery file) | Fresh profile completes onboarding in E2E; screenshots at 1280 and 390 match Overture's screens |
+| P5 | Server | Worker + AccountDO, Google sign-in, desktop token flow (§11.1), invites + admin CLI, `/v1/me`, quota claim/release, AI pass-through + budgets, deploy workflow to `overture-next`, **proof S5** | Quota + AI routes pass E2E against `wrangler dev`; nothing stored beyond §14.2; **S5 pending** until the owner signs in from the desktop against the live workers.dev URL (not recorded yet) |
+| P6 | UI: onboarding & settings | Design system port (`DESIGN.md`, components), app frame + navigation, onboarding steps 1–6 (§7.0), Settings (Preferences pickers, daily limit, scoring limit, guess whitelist, account, recovery file, mailbox) | Fresh profile completes onboarding in E2E; screenshots at 1280 and 390 match Overture's screens |
 | P7 | UI: review & board | Review card + keys/swipe (§9), board columns, application timeline, Needs you list, Health screen, Live view panel (view only) | Review E2E: approve / edit / reject / remember; Approve disabled with an empty required field |
-| P8 | Browser & Greenhouse | Camoufox driver (§10.3) with pinned build, hidden-window rules, screencast, Greenhouse reader + filler + verifier on fixtures, **proofs S1 (owner runs fill-only on the laptop) and S4** | Greenhouse fixture suite green; S1 recorded: real forms filled correctly up to (not clicking) submit |
+| P8 | Browser & Greenhouse | Camoufox driver (§10.3) with pinned build, hidden-window rules, screencast, Greenhouse reader + filler + verifier on fixtures, **proofs S1 (owner runs fill-only on the laptop) and S4** | Greenhouse fixture suite green; **S1 pending** until the owner runs the fill-only rehearsal on the laptop (not recorded yet) |
+| P15 | Billing | Stripe plans, prices, Checkout and Customer Portal, signed replay-safe webhook, plan-aware `/v1/me` and quota, onboarding plan step, `/account` billing section (§11.2) | Plans and prices match §11.2; a test-mode Checkout changes the plan through the signed webhook; an admin assignment still wins; billing suite green against `stripe-mock` |
 
-**Wave 1 status (2026-12-01):** P0–P8 implementations have landed on `main` behind green CI. The owner-side proofs
-`S1` (fill-only Greenhouse run), `S3` (installer soak) and `S5` (live server sign-in) are recorded in their package
-PRs; the remaining Wave-1 gate is **Checkpoint M1** below, run by the owner on the laptop.
+**Wave 1 status (2026-12-02):** P0–P8 and P15 implementations have landed on `main` behind green CI. The owner-side
+proofs `S1` (fill-only Greenhouse run), `S3` (installer soak) and `S5` (live server sign-in) are **pending**: they stay
+open until the owner runs them on the laptop, and no package PR records them. The remaining Wave-1 gate is
+**Checkpoint M1** below, run by the owner on the laptop.
 
 **Checkpoint M1 (owner + agent test):** fresh install → sign in → onboarding → real Greenhouse cards from the owner's
 preferences → approve moves them to Approved. **Nothing is submitted.**
@@ -508,7 +580,7 @@ preferences → approve moves them to Approved. **Nothing is submitted.**
 | P10 | Adapters bundle A | §7.3 bundle A: fixtures (PII-free), reader, filler, verifier, confirmation signal per family | Fixture suite green per family; after P9 merges, one real submission per family by the owner |
 | P11 | Adapters bundle B | same, bundle B | same |
 | P12 | Adapters bundles C + D | same, bundles C and D | same |
-| P13 | Workday + SuccessFactors | adapters, account creation + encrypted passwords, IMAP setup screen + code reader (§12) | Fixture suites green; real submission on two tenants of each |
+| P13 | Workday + SuccessFactors | adapters, account creation + encrypted passwords, IMAP setup screen + code reader (§12) | Fixture suites green; real submission on two tenants of each — **blocked on the account question in #158** |
 | P14 | Phone + website | PWA read-only routes, pairing + E2E relay (§13), Web Push, landing + download page, cut-over runbook to tryoverture.com (not executed) | Owner's phone shows live numbers and receives a push; download page serves the latest installer |
 
 **Checkpoint M3:** every family works on the owner's laptop. **Checkpoint M4:** phone + website live on
@@ -531,6 +603,7 @@ skills below, fixes every finding, re-runs until clean, and pastes each verdict 
 | P6, P7 | `frontend-ui-engineering`, `design:design-critique` (+ Overture's vendored `vercel-react-best-practices`) |
 | P8–P13 | `debugging-and-error-recovery` (P9 also `doubt-driven-development`, `observability-and-instrumentation`; P13 also `security-and-hardening`) |
 | P14 | `security-and-hardening`, `frontend-ui-engineering` |
+| P15 | `security-and-hardening`, `api-and-interface-design` (+ `frontend-ui-engineering` for the plan step) |
 
 **Vendored skills** (copied into `.agents/skills/` at a pinned commit with a `skills-lock.json`, like Overture):
 `tauri-v2` from `nodnarbnitram/claude-code-extensions` (MIT) · Overture's `vercel-react-best-practices` and
@@ -548,5 +621,5 @@ skills below, fixes every finding, re-runs until clean, and pastes each verdict 
 
 ## 24. Later (not in this spec)
 
-Stripe billing and self-serve sign-up · code signing · executing the cut-over to tryoverture.com · local AI model
+Self-serve sign-up · code signing · executing the cut-over to tryoverture.com · local AI model
 option · whole-database backup · demographic answers · reply tracking.
