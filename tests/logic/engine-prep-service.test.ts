@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createPrepService } from "@overture/engine/prep/prep-service";
+import type { AiCallRequest, AiClient } from "@overture/engine/ai/client";
 import { upsertFact } from "@overture/engine/core/facts";
 import type { FormReader } from "@overture/engine/prep/form";
 import type { HttpSend } from "@overture/engine/prep/http";
@@ -145,5 +146,69 @@ describe("prepare one Greenhouse application", () => {
     });
 
     expect(await prep.prepare(seeded.applicationId)).toBe("skipped");
+  });
+
+  test("sends the saved roles, places and work modes with the score request", async () => {
+    const engine = createHarness();
+    const seeded = engine.seed({ state: "discovered" });
+    const calls: AiCallRequest[] = [];
+
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Ada Lovelace");
+    saveFact(engine, "email", "ada@example.test");
+
+    engine.store.putSearchProfiles([
+      {
+        active: true,
+        backfillDays: 7,
+        excludedEmployers: [],
+        id: "default",
+        places: ["city:de:berlin"],
+        titles: ["Backend Engineer"],
+        workModes: ["remote"],
+      },
+    ]);
+
+    const ai: AiClient = {
+      batch: async () => await Promise.resolve({ id: null, status: "ended" }),
+      batchResults: async () => await Promise.resolve([]),
+      message: async (request) => {
+        await Promise.resolve();
+        calls.push(request);
+
+        return {
+          model: "claude-haiku-5-5",
+          text: JSON.stringify({
+            level: 20,
+            logistics: 10,
+            role_fit: 40,
+            skills: 30,
+          }),
+          tokensIn: 10,
+          tokensOut: 10,
+        };
+      },
+      pauseState: () => ({ paused: false, reason: null }),
+      resume: () => undefined,
+    };
+
+    const prep = createPrepService({
+      ai,
+      applications: engine.applications,
+      clock: engine.clock,
+      database: engine.database,
+      reader: reader(),
+      send: livePage,
+      store: engine.store,
+      vault: engine.vault,
+    });
+
+    expect(await prep.prepare(seeded.applicationId)).toBe("ready");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.user).toContain("roles: Backend Engineer");
+    expect(calls[0]?.user).toContain("places: Berlin, Germany");
+    expect(calls[0]?.user).toContain("work modes: remote");
+    expect(engine.applications.detail(seeded.applicationId).score).toBe(100);
   });
 });
