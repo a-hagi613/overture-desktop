@@ -8,12 +8,13 @@
 import type { AtsAdapter } from "../index.ts";
 import { createPortalAdapter } from "../portal/adapter.ts";
 
-import { CATSONE_FORM_SELECTOR } from "./reader.ts";
+import { catsoneApplyUrl, CATSONE_FORM_SELECTOR } from "./reader.ts";
 
 export { CATSONE_FORM_SELECTOR, readCatsoneFormHtml } from "./reader.ts";
 
 /** The CATS adapter registered in `engine/src/ats/index.ts`. */
 export const catsoneAdapter: AtsAdapter = createPortalAdapter({
   ats: "catsone",
+  applyUrl: catsoneApplyUrl,
   formSelector: CATSONE_FORM_SELECTOR,
 });

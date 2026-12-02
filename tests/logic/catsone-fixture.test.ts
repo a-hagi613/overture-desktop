@@ -13,6 +13,10 @@ const FIXTURES = join(import.meta.dir, "..", "..", "fixtures");
 
 describePortalFamily({
   adapter: catsoneAdapter,
+  answers: {
+    Achternaam: "Doe",
+    Voornaam: "Jane",
+  },
   ats: "catsone",
   page: {
     applyPath: "/catsone/jobs/CATS-1001",

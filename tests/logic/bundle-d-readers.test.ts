@@ -130,9 +130,29 @@ describe("§8 step 2 the hosted bundle D boards", () => {
   const hosted = [
     ["isolved_hire", readIsolvedHireFormHtml, "isolved-hire/apply.html"],
     ["applicantpro", readApplicantProFormHtml, "applicantpro/apply.html"],
-    ["catsone", readCatsoneFormHtml, "catsone/apply.html"],
     ["onlyfy", readOnlyfyFormHtml, "onlyfy/apply.html"],
   ] as const;
+
+  test("reads CATS's live apply form, whose controls are named per render", async () => {
+    const result = await readCatsoneFormHtml(fixture("catsone/apply.html"));
+
+    expect(result.formLoaded).toBe(true);
+    expect(result.questions).toHaveLength(9);
+    expect(result.questions[0]).toMatchObject({
+      fieldType: "text",
+      label: "Voornaam",
+      required: true,
+    });
+    expect(
+      result.questions.filter((question) => question.fieldType === "file"),
+    ).toHaveLength(1);
+    expect(result.questions.map((question) => question.label)).toContain(
+      "Upload CV",
+    );
+    expect(
+      result.questions.some((question) => question.fieldName === "application"),
+    ).toBe(false);
+  });
 
   for (const [board, read, fixturePath] of hosted) {
     test(`reads ${board}'s recorded controls, kinds and required flags`, async () => {

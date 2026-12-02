@@ -42,6 +42,13 @@ export interface PortalFormReadOptions {
   labels?: ReadonlyMap<string, string>;
   /** Controls that are never application questions, in addition to the shared list. */
   skipNames?: ReadonlySet<string>;
+  /**
+   * Which `<form>` is the application form, by its attributes.
+   *
+   * A guest board can render a sign-in or referral form beside the application; without this the read takes the
+   * form with a submit button, which may be the wrong one. Absent keeps the shared "largest form" choice.
+   */
+  formMatch?: (attributes: Readonly<Record<string, string>>) => boolean;
 }
 
 const DEFAULT_SKIPPED_NAMES: ReadonlySet<string> = new Set([
@@ -123,6 +130,7 @@ interface RawControl {
 interface RawForm {
   controls: RawControl[];
   hasSubmit: boolean;
+  matches: boolean;
 }
 
 interface OpenGroup {
@@ -403,7 +411,29 @@ export async function readPortalFormHtml(
   const rewriter = new HTMLRewriter()
     .on("form", {
       element(element) {
-        const form: RawForm = { controls: [], hasSubmit: false };
+        const attributes: Record<string, string> = {};
+
+        for (const name of [
+          "action",
+          "class",
+          "data-qa-id",
+          "data-testid",
+          "id",
+          "method",
+          "name",
+        ]) {
+          const value = element.getAttribute(name);
+
+          if (value !== null) {
+            attributes[name] = value;
+          }
+        }
+
+        const form: RawForm = {
+          controls: [],
+          hasSubmit: false,
+          matches: options.formMatch?.(attributes) ?? false,
+        };
 
         forms.push(form);
         formStack.push(form);
@@ -621,7 +651,9 @@ export async function readPortalFormHtml(
     .on("input", {
       element(element) {
         const type = (element.getAttribute("type") ?? "text").toLowerCase();
-        const name = element.getAttribute("name") ?? "";
+
+        const name =
+          element.getAttribute("name") ?? element.getAttribute("id") ?? "";
 
         if (
           name === "" ||
@@ -667,9 +699,11 @@ export async function readPortalFormHtml(
 
   await rewriter.transform(new Response(rawHtml)).text();
 
+  const populated = forms.filter((form) => form.controls.length > 0);
+  const scoped = populated.filter((form) => form.matches);
+
   const chosen =
-    forms
-      .filter((form) => form.controls.length > 0)
+    (scoped.length > 0 ? scoped : populated)
       .toSorted((left, right) => {
         if (left.hasSubmit !== right.hasSubmit) {
           return left.hasSubmit ? -1 : 1;
@@ -689,13 +723,18 @@ export async function readPortalFormHtml(
   }
 
   const controls = chosen.controls.flatMap((control) => {
-    if (control.name === "") {
+    // Hireology and other guest boards render their controls with an id and no name; the id is the stable
+    // handle both the plan and the filler use, so it becomes the field name when the board omits one.
+    const fieldName = control.name === "" ? control.id : control.name;
+
+    if (fieldName === "") {
       return [];
     }
 
     return [
       {
         ...control,
+        name: fieldName,
         ownLabel:
           control.ownLabel === ""
             ? (labelled.get(control.id) ?? "")

@@ -8,7 +8,33 @@
 import { createPortalHtmlReader } from "../portal/reader.ts";
 
 /** The one CATS guest application form. */
-export const CATSONE_FORM_SELECTOR = "form[data-catsone-apply='true']";
+export const CATSONE_FORM_SELECTOR =
+  "form#application, form[data-catsone-apply='true']";
+
+/**
+ * The apply URL for one CATS posting: the job page's `/apply` route carries the form.
+ *
+ * @param url A posting or apply URL.
+ * @returns The apply URL, or null when the URL is not a CATS posting.
+ */
+export function catsoneApplyUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/u, "");
+
+    if (path.endsWith("/apply")) {
+      return `${parsed.origin}${path}${parsed.search}`;
+    }
+
+    if (!/\/careers\/[^/]+\/jobs\/[^/]+$/u.test(path)) {
+      return null;
+    }
+
+    return `${parsed.origin}${path}/apply${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
 
 /** CATS's HTTP form read, keyed by its own path. */
 export const catsoneReader = createPortalHtmlReader({ path: "catsone" });
