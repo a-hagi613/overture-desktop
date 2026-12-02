@@ -368,7 +368,11 @@ export function tallyFields(
   );
 
   const blankRequired = plan.fields.filter(
-    (field) => field.required && (field.answer === null || field.answer === ""),
+    (field) =>
+      field.required &&
+      (field.answer === null || field.answer === "") &&
+      // A resume is carried as a file, not an answer, so its blank answer is not a miss.
+      !(field.fieldType === "file" && plan.resume !== null),
   );
 
   for (const field of blankRequired) {
@@ -531,7 +535,8 @@ export async function runS1FillOnly(options: S1Options): Promise<S1Report> {
         url,
       });
 
-      const page = await options.driver.open(url);
+      // Start on a blank page so the guard is in place before the board's first request.
+      const page = await options.driver.open("about:blank");
       const blocked: string[] = [];
 
       // Only Greenhouse hosts are intercepted, so the board's own assets still load at full speed; a
@@ -556,7 +561,7 @@ export async function runS1FillOnly(options: S1Options): Promise<S1Report> {
       );
 
       await page.addInitScript(SUBMIT_GUARD_SCRIPT);
-      await page.reload({ timeout: 60_000, waitUntil: "domcontentloaded" });
+      await page.goto(url, { timeout: 60_000, waitUntil: "domcontentloaded" });
 
       const fillStart = Date.now();
       const filled = await greenhouseAdapter.fill(page, adapterPlan);

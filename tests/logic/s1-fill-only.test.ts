@@ -192,6 +192,33 @@ describe("S1 fill-only rehearsal", () => {
     });
   });
 
+  test("does not count the uploaded resume as a missed answer", () => {
+    const plan: AdapterPlan = {
+      fields: [
+        {
+          answer: null,
+          fieldName: "resume",
+          fieldType: "file",
+          label: "Resume/CV",
+          options: [],
+          required: true,
+        },
+      ],
+      resume: {
+        bytes: new Uint8Array([1]),
+        fieldName: null,
+        filename: "jordan-avery-resume.pdf",
+      },
+      url: "https://job-boards.greenhouse.io/embed/job_app?for=a&token=1",
+    };
+
+    expect(tallyFields(plan, [])).toEqual({
+      correct: 1,
+      missed: [],
+      wrong: 0,
+    });
+  });
+
   test("parses a profile file and refuses one without a resume", () => {
     const parsed = parseS1Profile(
       JSON.stringify({

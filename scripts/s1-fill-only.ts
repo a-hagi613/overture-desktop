@@ -114,6 +114,8 @@ function parseArguments(argv: readonly string[]): Arguments {
       }
 
       default: {
+        fail(`unknown option ${argument}; run with --help`);
+
         break;
       }
     }

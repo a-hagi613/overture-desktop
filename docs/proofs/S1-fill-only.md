@@ -43,7 +43,8 @@ Resume uploads go to the board's own S3 bucket, not to a Greenhouse host, so the
    ```
 
    Options: `--resume <path>` to override the profile's resume, `--out <dir>` to choose where the report goes
-   (default `~/overture-s1-<timestamp>`), `--virtual` only on a headless devbox with Xvfb.
+   (default `~/overture-s1-<timestamp>`), `--virtual` only on a headless devbox with Xvfb. `--country` applies to
+   every job in one run, so keep a run's jobs in one country (or run twice with a different country).
 
 5. **Record the result** from the printed table and `s1-report.json`:
 
@@ -51,6 +52,9 @@ Resume uploads go to the board's own S3 bucket, not to a Greenhouse host, so the
      submit clicks (must be 0), blocked requests (must be 0), and the time taken;
    - the screenshots in the output folder;
    - anything that needed you: an unknown required question, a missing fact, a captcha.
+
+   The output folder holds screenshots and a report of your real answers, so keep it out of git and delete it when
+   you have recorded the result.
 
    The command exits 0 only when every form filled, the diff is clean (`ok`) and no submit was attempted. A
    non-zero exit is a finding to report, not a failure to hide.
