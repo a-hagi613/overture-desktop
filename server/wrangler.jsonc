@@ -1,5 +1,5 @@
 // The `overture-next` Worker (`docs/SPEC.md` §4.2). Never add routes, zones or resources belonging to the
-// existing tryoverture.com deployment: this Worker is separate and deploys only by name.
+// existing live Overture deployment: this Worker is separate and deploys only by name.
 //
 // PUBLISHED AT: https://overture-next.<account>.workers.dev (workers.dev). The deploy workflow overrides
 // `PUBLIC_ORIGIN` with the repository variable of the same name; the value below is only the local dev origin.
