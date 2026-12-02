@@ -433,6 +433,6 @@ describe("§21 bundle-A adapter registry", () => {
       expect(adapter?.formSelector.length).toBeGreaterThan(0);
     }
 
-    expect(adapterFor("bamboohr")).toBeNull();
+    expect(adapterFor("workday")).toBeNull();
   });
 });
