@@ -23,6 +23,11 @@
     // before the Anthropic account runs dry. The deploy workflow publishes this variable with the Worker.
     "AI_MONTHLY_BUDGET_MICROS": "3000000",
   },
+  "assets": {
+    "directory": "./phone-dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/app", "/app/*"],
+  },
   "durable_objects": {
     "bindings": [
       {

@@ -1,0 +1,3 @@
+/* The phone app's stylesheet: the same Ember tokens and fonts as the desktop (`DESIGN.md`). */
+@import "../src/fonts.css";
+@import "../src/styles.css";

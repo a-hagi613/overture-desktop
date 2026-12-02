@@ -79,6 +79,12 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build the phone app into server/phone-dist
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          bun run phone:build
+
       - name: Deploy overture-next
         if: steps.config.outputs.configured == 'true'
         working-directory: server
