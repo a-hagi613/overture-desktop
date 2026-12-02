@@ -38,7 +38,7 @@ export function PhoneSection() {
   return (
     <Card ariaLabelledBy="phone-section-title" className="space-y-4 p-6">
       <h2
-        className="font-sans text-lg font-semibold focus:outline-none"
+        className="font-sans text-panel-title font-semibold focus:outline-none"
         id="phone-section-title"
         ref={headingRef}
         tabIndex={-1}
