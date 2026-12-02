@@ -3,6 +3,8 @@ import { z } from "zod";
 import { Link } from "react-router";
 
 import { phoneCopy } from "./copy.ts";
+import { applicationsForList } from "./list-filter.ts";
+import type { PhoneList } from "./list-filter.ts";
 import { usePhoneRead } from "./phone-data.ts";
 import { ReadState } from "./read-state.tsx";
 
@@ -36,21 +38,21 @@ function labelFor(state: string): string {
 }
 
 /**
- * A read-only list of applications in one state (`docs/SPEC.md` §13). Each row opens its timeline; nothing here
- * approves, edits or opens a live view.
- * @param props The state to list and the heading to show.
- * @param props.state The application state the desktop filters by.
+ * A read-only list of applications (`docs/SPEC.md` §13). Each row opens its timeline; nothing here approves, edits
+ * or opens a live view.
+ * @param props The list to show and the heading to show.
+ * @param props.list Which phone list this is; it decides the states shown.
  * @param props.heading The list's heading.
  * @returns The screen.
  */
 export function ListScreen({
-  state,
+  list,
   heading,
 }: {
-  state: string;
+  list: PhoneList;
   heading: string;
 }) {
-  const query = usePhoneRead(`/api/v1/applications?state=${state}`, ListSchema);
+  const query = usePhoneRead("/api/v1/applications", ListSchema);
 
   const handleRetry = query.retry;
 
@@ -62,8 +64,10 @@ export function ListScreen({
         view={query.data}
         onRetry={handleRetry}
       >
-        {(items) =>
-          items.length === 0 ? (
+        {(applications) => {
+          const items = applicationsForList(applications, list);
+
+          return items.length === 0 ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">{phoneCopy.list.empty}</p>
               <p className="text-sm text-muted-foreground">
@@ -92,8 +96,8 @@ export function ListScreen({
                 </li>
               ))}
             </ul>
-          )
-        }
+          );
+        }}
       </ReadState>
     </div>
   );
