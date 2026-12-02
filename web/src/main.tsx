@@ -13,6 +13,7 @@ import { appRoutes } from "./route-table.tsx";
 // desktop: desktop-only surfaces (Health, Live view) and the update banner, outside the copied route table.
 import { desktopHealthRoutes } from "./desktop/health-routes.tsx";
 import { desktopPairingRoutes } from "./desktop/pairing-routes.tsx";
+import { desktopMailRoutes } from "./desktop/mail-routes.tsx";
 import { DesktopUpdateBanner } from "./desktop/update-banner.tsx";
 
 /**
@@ -61,6 +62,7 @@ const router = createBrowserRouter([
   ...desktopRoutes(appRoutes),
   ...desktopHealthRoutes,
   ...desktopPairingRoutes,
+  ...desktopMailRoutes,
 ]);
 
 const queryClient = new QueryClient({
