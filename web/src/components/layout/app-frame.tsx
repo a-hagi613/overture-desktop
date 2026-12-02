@@ -13,6 +13,12 @@ import { ThemeToggle } from "./theme-toggle.tsx";
 export function AppFrame() {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
+      <a
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-foreground focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-ink"
+        href="#main-content"
+      >
+        {copy.nav.skipToContent}
+      </a>
       <header className="border-b border-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:flex-col md:border-r md:border-b-0">
         <div className="flex items-center gap-3 px-5 py-4">
           <BrandMark size={30} />
@@ -43,7 +49,11 @@ export function AppFrame() {
           <ThemeToggle />
         </div>
       </header>
-      <main className="min-w-0 flex-1 px-5 py-8 sm:px-8 lg:px-12">
+      <main
+        className="min-w-0 flex-1 px-5 py-8 focus:outline-none sm:px-8 lg:px-12"
+        id="main-content"
+        tabIndex={-1}
+      >
         <div className="mx-auto max-w-[880px]">
           <Outlet />
         </div>

@@ -29,7 +29,10 @@ import {
   aiConfigFromEnvironment,
   bunEnvironment,
 } from "./ai/config.ts";
-import { parseStartupConfig } from "./config.ts";
+import {
+  freehireBaseUrlFromEnvironment,
+  parseStartupConfig,
+} from "./config.ts";
 import { createVault, decodeMasterKey, encodeMasterKey } from "./db/crypto.ts";
 import { migrateEngineDatabase } from "./db/migrations.ts";
 import { openEngineDatabase } from "./db/open.ts";
@@ -81,7 +84,10 @@ async function startFromStdin(): Promise<void> {
     APPLICATION_STATES.slice(0, APPLICATION_STATES.indexOf("submitting")),
   );
 
+  const freehireBaseUrl = freehireBaseUrlFromEnvironment(bunEnvironment());
+
   const freehire = createFreehireJobSource({
+    baseUrl: freehireBaseUrl,
     userAgent: overtureUserAgent(config.version),
   });
 
@@ -115,7 +121,7 @@ async function startFromStdin(): Promise<void> {
     allowedOrigins,
   };
 
-  const cityLookup = createCityLookup({ baseUrl: "https://freehire.me" });
+  const cityLookup = createCityLookup({ baseUrl: freehireBaseUrl });
 
   const matchCount = async (profile: SearchProfile): Promise<number> => {
     const page = await freehire.search({

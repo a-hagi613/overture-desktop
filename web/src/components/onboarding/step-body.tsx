@@ -2,7 +2,7 @@ import { copy } from "../../lib/copy.ts";
 import type { OnboardingStep } from "../../lib/onboarding-flow.ts";
 import { GapsStep } from "./gaps-step.tsx";
 import { MatchesStep } from "./matches-step.tsx";
-import { PreferencesForm } from "./preferences-form.tsx";
+import { PreferencesStep } from "./preferences-step.tsx";
 import { ResumeStepWithNext } from "./resume-step-with-next.tsx";
 import { SignInStep } from "./sign-in-step.tsx";
 
@@ -37,7 +37,7 @@ export function StepBody({
 
   if (step === "preferences") {
     return (
-      <PreferencesForm
+      <PreferencesStep
         onSaved={onNext}
         submitLabel={copy.preferences.saveContinue}
       />

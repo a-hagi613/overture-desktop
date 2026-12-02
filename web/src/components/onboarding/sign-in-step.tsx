@@ -1,13 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { copy } from "../../lib/copy.ts";
 import {
   buildSignInUrl,
+  isSignedOut,
   isWaitlisted,
   makePkcePair,
   useMe,
 } from "../../lib/desktop-sign-in.ts";
+import { useMarkSignedIn } from "../../lib/onboarding-api.ts";
 import { Button } from "../ui/button.tsx";
 import { GoogleMark } from "./google-mark.tsx";
 import { Card } from "../ui/card.tsx";
@@ -28,12 +30,22 @@ export function SignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   const [openFailed, setOpenFailed] = useState(false);
   const [opened, setOpened] = useState(false);
   const me = useMe({ refetchInterval: opened ? SIGN_IN_POLL_MS : false });
+  const markSignedIn = useMarkSignedIn();
+  const recorded = useRef(false);
 
   useEffect(() => {
-    if (me.isSuccess) {
-      onSignedIn();
+    if (!me.isSuccess) {
+      return;
     }
-  }, [me.isSuccess, onSignedIn]);
+
+    // Record the confirmation once, so a later launch resumes past sign-in even while the server is offline.
+    if (!recorded.current) {
+      recorded.current = true;
+      markSignedIn.mutate();
+    }
+
+    onSignedIn();
+  }, [me.isSuccess, onSignedIn, markSignedIn]);
 
   const open = useMutation({
     mutationFn: async () => {
@@ -91,6 +103,14 @@ export function SignInStep({ onSignedIn }: { onSignedIn: () => void }) {
         <output className="text-sm text-muted-foreground">
           {copy.signIn.waiting}
         </output>
+      ) : null}
+      {opened &&
+      me.isError &&
+      !isWaitlisted(me.error) &&
+      !isSignedOut(me.error) ? (
+        <p className="text-sm text-need" role="alert">
+          {copy.signIn.accountUnreachable}
+        </p>
       ) : null}
       {openFailed ? (
         <p className="text-sm text-need" role="alert">

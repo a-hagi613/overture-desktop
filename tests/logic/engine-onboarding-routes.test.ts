@@ -24,7 +24,7 @@ import {
   ResumeReviewSchema,
   RolesResponseSchema,
 } from "@overture/shared/api";
-import { facts } from "@overture/shared/db/desktop-schema";
+import { facts, settings } from "@overture/shared/db/desktop-schema";
 import { z } from "zod";
 import { readStoredResume } from "@overture/engine/api/onboarding";
 import { startEngineServer } from "../../engine/src/api/server.ts";
@@ -167,9 +167,34 @@ afterEach(async () => {
   }
 });
 
-describe("the twelve onboarding routes", () => {
+describe("the thirteen onboarding routes", () => {
   test("registers exactly the shared route list", () => {
-    expect(ONBOARDING_ENGINE_ROUTES).toHaveLength(12);
+    expect(ONBOARDING_ENGINE_ROUTES).toHaveLength(13);
+  });
+
+  test("records the sign-in the server confirmed, and keeps it across a restart", async () => {
+    const { engine, server } = setup();
+
+    const marked = await call(server, "/api/v1/onboarding/signed-in", {
+      method: "POST",
+    });
+
+    expect(await marked.json()).toEqual({ ok: true });
+
+    const progress = OnboardingProgressSchema.parse(
+      await (await call(server, "/api/v1/onboarding")).json(),
+    );
+
+    expect(progress.signedIn).toBe(true);
+
+    // The flag lives in the settings row, so the next engine start resumes past sign-in.
+    const stored = engine.database.db
+      .select()
+      .from(settings)
+      .all()
+      .find((row) => row.key === "onboarding.state");
+
+    expect(stored?.value).toContain('"signedIn":true');
   });
 
   test("reports progress and records Start", async () => {
