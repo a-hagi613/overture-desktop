@@ -1,0 +1,49 @@
+name: Main sweeper
+
+# A merge performed with the workflow `GITHUB_TOKEN` does not fire `push` workflows, so an auto-merged pull request can
+# land on `main` with no `CI`, no `CodeQL` and no `Server deploy` run. This sweeper dispatches only the runs missing for
+# the current `main` HEAD; the server deploy only when `server/**` changed since the last successful deploy. It is a
+# safety net around GitHub's own behaviour, not a second pipeline: every dispatch is the normal workflow on `main`.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  # Fire soon after an auto-merge instead of waiting for the next 15-minute tick.
+  workflow_run:
+    workflows: ["Auto-merge"]
+    types: [completed]
+
+# One sweep at a time: a dispatch takes a moment to appear in the runs API, and two overlapping sweeps would send two.
+concurrency:
+  group: main-sweeper
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  sweep:
+    name: sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Set up Bun 1.4.5 (oven-sh/setup-bun v2 @ 0c5077e)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Cache the Bun package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - run: bun install --frozen-lockfile
+      - name: Dispatch any run the merge skipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: bun run scripts/main-sweeper.ts
