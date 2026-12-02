@@ -689,3 +689,47 @@ export function isPhoneRequestAllowed(method: string, path: string): boolean {
     matchesAllowedRoute(method, path, allowed),
   );
 }
+
+/**
+ * The user's mailbox (`§12`). The view carries the connection, never the app password: it is sealed at rest and
+ * a screen or a diagnostics bundle only ever learns whether a mailbox is connected.
+ */
+export const MailAccountViewSchema = z.object({
+  configured: z.boolean(),
+  host: z.string().min(1).nullable(),
+  user: z.string().min(1).nullable(),
+});
+
+export type MailAccountView = z.infer<typeof MailAccountViewSchema>;
+
+/**
+ * `PUT /api/v1/mail-account`: the mailbox a person connects. `host` may carry `:port` (default 993). `secure`
+ * may only be `true`: IMAP over TLS is the only connection the engine opens, and a plaintext mailbox is refused.
+ */
+export const MailAccountUpdateSchema = z.object({
+  host: z.string().min(1).max(255),
+  user: z.string().min(3).max(320),
+  appPassword: z.string().min(1).max(1024),
+  secure: z.boolean().optional(),
+});
+
+export type MailAccountUpdate = z.infer<typeof MailAccountUpdateSchema>;
+
+/** `POST /api/v1/mail-account/test`: one actionable sentence, or that the mailbox answered. */
+export const MailAccountTestResultSchema = z.object({
+  ok: z.boolean(),
+  reason: z.string().min(1).max(300),
+});
+
+export type MailAccountTestResult = z.infer<typeof MailAccountTestResultSchema>;
+
+/**
+ * The mailbox routes (`§12`), kept separate from `ENGINE_ROUTES` like the onboarding routes. `§15` does not name
+ * them yet; the wave-end documentation PR adds them (see the P13 pull requests).
+ */
+export const MAIL_ENGINE_ROUTES = [
+  { method: "GET", path: "/api/v1/mail-account" },
+  { method: "PUT", path: "/api/v1/mail-account" },
+  { method: "DELETE", path: "/api/v1/mail-account" },
+  { method: "POST", path: "/api/v1/mail-account/test" },
+] as const;

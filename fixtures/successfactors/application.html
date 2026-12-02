@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Apply — Sample Feature Analyst</title>
+  </head>
+  <body class="sf-careersite">
+    <main id="careersite-main">
+      <h1>Sample Feature Analyst</h1>
+      <form
+        method="post"
+        action="/apply/submit"
+        id="applicationForm"
+        data-careersite-form="application"
+        class="careersite-form"
+      >
+        <div class="csb-field">
+          <label for="firstName">First Name<span class="required">*</span></label>
+          <input
+            id="firstName"
+            name="firstName"
+            type="text"
+            autocomplete="given-name"
+            aria-required="true"
+            required
+          />
+        </div>
+        <div class="csb-field">
+          <label for="lastName">Last Name<span class="required">*</span></label>
+          <input
+            id="lastName"
+            name="lastName"
+            type="text"
+            autocomplete="family-name"
+            aria-required="true"
+            required
+          />
+        </div>
+        <div class="csb-field">
+          <label for="email">Email<span class="required">*</span></label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            aria-required="true"
+            required
+          />
+        </div>
+        <div class="csb-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" autocomplete="tel" />
+        </div>
+        <div class="csb-field">
+          <label for="country">Country<span class="required">*</span></label>
+          <select id="country" name="country" aria-required="true" required>
+            <option value="">Select a value</option>
+            <option value="CA">Canada</option>
+            <option value="GB">United Kingdom</option>
+            <option value="US">United States</option>
+          </select>
+        </div>
+        <div class="csb-field">
+          <label for="resume">Resume/CV<span class="required">*</span></label>
+          <input
+            id="resume"
+            name="resume"
+            type="file"
+            accept=".pdf,.doc,.docx,.txt"
+            aria-required="true"
+            required
+          />
+        </div>
+        <fieldset class="csb-field">
+          <legend>
+            Are you willing to relocate for this role?<span class="required">*</span>
+          </legend>
+          <label class="csb-radio">
+            <input
+              id="question_relocate_yes"
+              name="question_relocate"
+              type="radio"
+              value="Yes"
+              required
+            />
+            Yes
+          </label>
+          <label class="csb-radio">
+            <input
+              id="question_relocate_no"
+              name="question_relocate"
+              type="radio"
+              value="No"
+            />
+            No
+          </label>
+        </fieldset>
+        <div class="csb-field">
+          <label for="question_linkedin">LinkedIn Profile</label>
+          <input
+            id="question_linkedin"
+            name="question_linkedin"
+            type="url"
+          />
+        </div>
+        <div class="csb-field">
+          <label for="question_notes">Anything else we should know?</label>
+          <textarea
+            id="question_notes"
+            name="question_notes"
+            rows="4"
+          ></textarea>
+        </div>
+        <div class="csb-actions">
+          <button type="submit" id="submitApplication">Submit Application</button>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

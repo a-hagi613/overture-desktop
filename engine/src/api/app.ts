@@ -12,6 +12,9 @@ import { z } from "zod";
 
 import {
   AnswersPatchRequestSchema,
+  MailAccountTestResultSchema,
+  MailAccountUpdateSchema,
+  MailAccountViewSchema,
   ApplicationDetailSchema,
   AuthSignInResponseSchema,
   AuthSignOutResponseSchema,
@@ -46,6 +49,15 @@ import { MeResponseSchema } from "@overture/shared/server-api";
 import { ROLE_CATEGORIES } from "@overture/shared/freehire-role-data";
 import type { AiClient } from "../ai/client.ts";
 import type { SignInService } from "../auth/service.ts";
+import type { MailAccountStore } from "../mail/account.ts";
+import type { MailTestResult } from "../mail/connection-test.ts";
+import { parseMailHost } from "../mail/host.ts";
+import {
+  createRateLimiter,
+  MAIL_TEST_LIMIT,
+  MAIL_TEST_WINDOW_MS,
+} from "../mail/rate-limit.ts";
+import type { MailboxCredentials } from "../mail/reader.ts";
 import { ApplicationError } from "../core/applications.ts";
 import { TransitionError } from "@overture/shared/state-machine";
 import type { ApplicationService } from "../core/applications.ts";
@@ -79,6 +91,22 @@ import {
 } from "./security.ts";
 import type { ApiSecurityConfig } from "./security.ts";
 import { serveWebDist } from "./static.ts";
+
+/**
+ * The mailbox routes answer 503 when a build (a unit test) has not wired the store.
+ *
+ * @param context The request.
+ * @returns The refusal.
+ */
+function mailUnavailable(context: Context) {
+  return context.json(
+    errorBody(
+      "mail_unavailable",
+      "this build does not wire the mailbox routes",
+    ),
+    503,
+  );
+}
 
 /** A malformed request body; the route answers 400 instead of a handler crash. */
 export class BodyError extends Error {
@@ -121,6 +149,15 @@ export interface EngineApiDependencies {
   recovery?: RecoveryDependencies;
   /** Desktop sign-in and the server calls that need the device token (`§11.1`); omitted in a unit test. */
   auth?: SignInService;
+  /** The user's mailbox (`§12`); omitted in a unit test that does not exercise it. */
+  mail?: MailApiDependencies | undefined;
+}
+
+/** What the mailbox routes read, save and check (`§12`). */
+export interface MailApiDependencies {
+  account: Pick<MailAccountStore, "credentials" | "remove" | "save" | "view">;
+  /** The connection check; the route rate-limits it before calling. */
+  testConnection: (credentials: MailboxCredentials) => Promise<MailTestResult>;
 }
 
 const JsonBodySchema = z.json();
@@ -524,6 +561,106 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
 
     return context.json(
       SettingsSchema.parse(dependencies.store.putSettings(parsed.data)),
+    );
+  });
+
+  const mailTestLimiter = createRateLimiter({
+    limit: MAIL_TEST_LIMIT,
+    windowMs: MAIL_TEST_WINDOW_MS,
+  });
+
+  app.get("/api/v1/mail-account", (context) => {
+    const { mail } = dependencies;
+
+    if (mail === undefined) {
+      return mailUnavailable(context);
+    }
+
+    return context.json(MailAccountViewSchema.parse(mail.account.view()));
+  });
+
+  app.put("/api/v1/mail-account", async (context) => {
+    const { mail } = dependencies;
+
+    if (mail === undefined) {
+      return mailUnavailable(context);
+    }
+
+    const parsed = MailAccountUpdateSchema.safeParse(
+      await readJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(
+        context,
+        "host, the mailbox address and an app password are required",
+      );
+    }
+
+    if (parsed.data.secure === false) {
+      return badRequest(
+        context,
+        "IMAP over TLS is required, so a plaintext mailbox is refused",
+      );
+    }
+
+    const host = parseMailHost(parsed.data.host);
+
+    if (host === null) {
+      return badRequest(
+        context,
+        "the host must be a name like imap.gmail.com, optionally with :port",
+      );
+    }
+
+    return context.json(
+      MailAccountViewSchema.parse(
+        mail.account.save({
+          appPassword: parsed.data.appPassword,
+          host: parsed.data.host.trim(),
+          user: parsed.data.user,
+        }),
+      ),
+    );
+  });
+
+  app.delete("/api/v1/mail-account", (context) => {
+    const { mail } = dependencies;
+
+    if (mail === undefined) {
+      return mailUnavailable(context);
+    }
+
+    mail.account.remove();
+
+    return context.json(MailAccountViewSchema.parse(mail.account.view()));
+  });
+
+  app.post("/api/v1/mail-account/test", async (context) => {
+    const { mail } = dependencies;
+
+    if (mail === undefined) {
+      return mailUnavailable(context);
+    }
+
+    if (!mailTestLimiter.take()) {
+      return context.json(
+        errorBody(
+          "mail_test_rate_limited",
+          "Too many checks just now. Try again in a minute.",
+        ),
+        429,
+      );
+    }
+
+    const credentials = mail.account.credentials();
+
+    if (credentials === null) {
+      return badRequest(context, "connect a mailbox before checking it");
+    }
+
+    return context.json(
+      MailAccountTestResultSchema.parse(await mail.testConnection(credentials)),
     );
   });
 
