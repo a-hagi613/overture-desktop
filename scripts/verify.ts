@@ -29,6 +29,10 @@ const checks: readonly Check[] = [
     name: "copy-dist",
     command: ["bun", "run", "scripts/check-copy-dist.ts"],
   },
+  {
+    name: "bundle",
+    command: ["bun", "run", "scripts/check-bundle-size.ts"],
+  },
 ];
 
 interface CheckResult {
@@ -64,7 +68,22 @@ async function runCheck(check: Check): Promise<CheckResult> {
 }
 
 const started = performance.now();
-const results = await Promise.all(checks.map(async (check) => runCheck(check)));
+
+// The bundle guard builds `web/dist`; the copy guard scans it, so that build runs first and alone.
+const bundle = checks.find((check) => check.name === "bundle");
+const rest = checks.filter((check) => check.name !== "bundle");
+
+const bundleResult = bundle === undefined ? null : await runCheck(bundle);
+
+const restResults = await Promise.all(
+  rest.map(async (check) => runCheck(check)),
+);
+
+const results = [
+  ...(bundleResult === null ? [] : [bundleResult]),
+  ...restResults,
+];
+
 const total = (performance.now() - started) / 1000;
 
 process.stdout.write(

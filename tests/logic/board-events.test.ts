@@ -4,7 +4,10 @@ import type { ApplicationState, EventStreamMessage } from "@overture/shared";
 
 import type { BoardApplication } from "../../web/src/lib/board-events.ts";
 
-import { applyEventToBoard } from "../../web/src/lib/board-events.ts";
+import {
+  applyEventToBoard,
+  createRefreshQueue,
+} from "../../web/src/lib/board-events.ts";
 
 const at = "2026-12-01T10:00:00.000Z";
 
@@ -72,5 +75,48 @@ describe("§9 live board updates from WS /api/v1/events", () => {
     });
 
     expect(next).toBe(before);
+  });
+
+  test("a burst of events triggers one refetch instead of one per event", async () => {
+    let refreshes = 0;
+
+    const queue = createRefreshQueue(() => {
+      refreshes += 1;
+    }, 5);
+
+    queue.schedule();
+    queue.schedule();
+    queue.schedule();
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
+
+    expect(refreshes).toBe(1);
+
+    queue.schedule();
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
+
+    expect(refreshes).toBe(2);
+  });
+
+  test("cancel drops a pending refetch", async () => {
+    let refreshes = 0;
+
+    const queue = createRefreshQueue(() => {
+      refreshes += 1;
+    }, 5);
+
+    queue.schedule();
+    queue.cancel();
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
+
+    expect(refreshes).toBe(0);
   });
 });

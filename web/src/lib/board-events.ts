@@ -46,3 +46,46 @@ export function applyEventToBoard<T extends BoardApplication>(
     return { ...app, state: event.to, needsYouReason: null };
   });
 }
+
+/** A debounced refresh: many events in one window cause one refetch. */
+export interface RefreshQueue {
+  /** Asks for a refresh; the first call in a window schedules it. */
+  schedule: () => void;
+  /** Drops a pending refresh, for unmount. */
+  cancel: () => void;
+}
+
+/**
+ * Coalesces a burst of live events into one refetch.
+ *
+ * Applying each event to the cached list is cheap and immediate; refetching the engine on every frame of a fill
+ * is not. One refresh per short window keeps timestamps and counts authoritative without a request per event.
+ * @param refresh The refetch to run.
+ * @param delayMs The quiet window, defaulting to the 150 ms quick motion token.
+ * @returns The queue.
+ */
+export function createRefreshQueue(
+  refresh: () => void,
+  delayMs = 150,
+): RefreshQueue {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  return {
+    schedule: () => {
+      if (timer !== null) {
+        return;
+      }
+
+      timer = setTimeout(() => {
+        timer = null;
+        refresh();
+      }, delayMs);
+    },
+    cancel: () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
+}
