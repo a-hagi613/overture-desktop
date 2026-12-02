@@ -19,7 +19,7 @@ import { createServices } from "@overture/engine/core/services";
 import type { FormField, FormReader } from "@overture/engine/prep/form";
 import type { HttpSend } from "@overture/engine/prep/http";
 import { createPrepService } from "@overture/engine/prep/prep-service";
-import { userResumes } from "@overture/shared/db/desktop-schema";
+import { postings, userResumes } from "@overture/shared/db/desktop-schema";
 
 import { createHarness, mutableClock } from "./engine-fixtures.ts";
 import type { EngineHarness } from "./engine-fixtures.ts";
@@ -606,6 +606,51 @@ describe("§8 step 6: a failed score is asked again on the next pass", () => {
 
     expect(scored?.id).toBe(unscored?.id);
     expect(scored?.score).toBe(100);
+  });
+
+  test("the retry scores with the posting copy the first pass had", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    const { jobId } = engine.seed({
+      state: "ready",
+      title: "Backend Engineer",
+    });
+
+    engine.database.db
+      .insert(postings)
+      .values({
+        fetchedAt: engine.clock.now().toISOString(),
+        id: "posting-1",
+        jobId,
+        postedAt: engine.clock.now().toISOString(),
+        raw: JSON.stringify({
+          description:
+            "You will own the billing platform and mentor two engineers.",
+        }),
+        sourceSlug: "greenhouse",
+      })
+      .run();
+
+    const asked: string[] = [];
+
+    const ai: AiClient = {
+      ...clientReturning([SCORE_REPLY]),
+      message: async (request) => {
+        asked.push(request.user);
+        await Promise.resolve();
+
+        return {
+          model: "claude-haiku-5-5",
+          text: SCORE_REPLY,
+          tokensIn: 10,
+          tokensOut: 10,
+        };
+      },
+    };
+
+    expect(await prepService(engine, { ai }).scoreUnscored()).toBe(1);
+    expect(asked[0]).toContain("billing platform");
   });
 
   test("a paused budget is not asked again until it resumes", async () => {
