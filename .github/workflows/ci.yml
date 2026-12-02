@@ -270,12 +270,24 @@ jobs:
             camoufox-${{ runner.os }}-
       - name: Install the pinned Camoufox browser build
         if: steps.shard.outputs.files != ''
+        env:
+          # `camoufox fetch` resolves the release through api.github.com; unauthenticated calls are capped at 60 an
+          # hour for the whole repository and a busy PR wave failed a run with a 403. The read-only workflow token
+          # lifts the cap, and the version-keyed cache above means most runs never download at all.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bunx camoufox fetch official/159.0-beta.43
       - name: Browser proofs (Camoufox driver and fixture suites)
         if: steps.shard.outputs.bun != ''
         env:
           BUN_FILES: ${{ steps.shard.outputs.bun }}
-        run: xvfb-run -a bun test ${BUN_FILES}
+        # One process per file: several Camoufox suites in one `bun test` run tear down each other's browsers.
+        run: |
+          set -euo pipefail
+          for file in ${BUN_FILES}; do
+            echo "::group::${file}"
+            xvfb-run -a bun test "${file}"
+            echo "::endgroup::"
+          done
       - name: Fixture E2E
         if: steps.shard.outputs.playwright != ''
         env:
