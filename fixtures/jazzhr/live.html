@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main>
+      <form id="form_submit_new_resume" data-test="form_submit_new_resume" method="post" action="/apply/SampleLiveToken/Sample-Live-Analyst" enctype="multipart/form-data">
+        <div class="form-group">
+          <label for="resumator-firstname-value">First Name<i class="asterisk">*</i></label>
+          <input id="resumator-firstname-value" name="resumator-firstname-value" type="text" class="form-control resumator-field" required />
+        </div>
+        <div class="form-group">
+          <label for="resumator-lastname-value">Last Name<i class="asterisk">*</i></label>
+          <input id="resumator-lastname-value" name="resumator-lastname-value" type="text" class="form-control resumator-field" required />
+        </div>
+        <div class="form-group">
+          <label for="resumator-email-value">Email Address<i class="asterisk">*</i></label>
+          <input id="resumator-email-value" name="resumator-email-value" type="email" class="form-control resumator-field" required />
+        </div>
+        <div class="form-group">
+          <label for="resumator-phone-value">Phone<i class="asterisk">*</i></label>
+          <input id="resumator-phone-value" name="resumator-phone-value" type="tel" class="form-control resumator-field" required />
+        </div>
+        <div class="form-group">
+          <label for="resumator-address-value">Address</label>
+          <input id="resumator-address-value" name="resumator-address-value" type="text" class="form-control resumator-field" />
+        </div>
+        <div class="form-group">
+          <label for="resumator-city-value">City</label>
+          <input id="resumator-city-value" name="resumator-city-value" type="text" class="form-control resumator-field" />
+        </div>
+        <div class="form-group">
+          <label for="resumator-state-value">State/Province</label>
+          <input id="resumator-state-value" name="resumator-state-value" type="text" class="form-control resumator-field" />
+        </div>
+        <div class="form-group">
+          <label for="resumator-postal-value">Postal</label>
+          <input id="resumator-postal-value" name="resumator-postal-value" type="text" class="form-control resumator-field" />
+        </div>
+        <div class="form-group">
+          <label for="resumator-resume-value">Resume</label>
+          <input id="resumator-resume-value" name="resumator-resume-value" type="file" class="resumator-field" />
+        </div>
+        <div class="form-group">
+          <label for="resumator-resumetext-value">Add resume text and qualifications here</label>
+          <textarea id="resumator-resumetext-value" name="resumator-resumetext-value" class="form-control resumator-field"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label id='resumator-questionnaire-q1433406-label' for='resumator-questionnaire-q1433406' class='control-label'>Are you at least 18 years old and possess a valid driver's license?<i class="asterisk">*</i></label>
+          <input type="hidden" name="resumator-questionnaire[1433406]" data-test="resumator-questionnaire-q1433406" id="resumator-questionnaire-q1433406" class="resumator-questionnaire-checkbox-answer" value="" />
+          <label class="checkbox" for="resumator-checkbox-1433406-1"><input type="checkbox" id="resumator-checkbox-1433406-1" name="resumator-checkbox-1433406-1" class="resumator-questionnaire-checkbox" value="Yes" />Yes</label>
+          <label class="checkbox" for="resumator-checkbox-1433406-2"><input type="checkbox" id="resumator-checkbox-1433406-2" name="resumator-checkbox-1433406-2" class="resumator-questionnaire-checkbox" value="No" />No</label>
+        </div>
+        <div class="form-group">
+          <label id='resumator-questionnaire-q1433420-label' for='resumator-questionnaire-q1433420' class='control-label'>Will you now or in the future require employer sponsorship?<i class="asterisk">*</i></label>
+          <input type="hidden" name="resumator-questionnaire[1433420]" data-test="resumator-questionnaire-q1433420" id="resumator-questionnaire-q1433420" class="resumator-questionnaire-checkbox-answer" value="" />
+          <label class="checkbox" for="resumator-checkbox-1433420-1"><input type="checkbox" id="resumator-checkbox-1433420-1" name="resumator-checkbox-1433420-1" class="resumator-questionnaire-checkbox" value="Yes" />Yes</label>
+          <label class="checkbox" for="resumator-checkbox-1433420-2"><input type="checkbox" id="resumator-checkbox-1433420-2" name="resumator-checkbox-1433420-2" class="resumator-questionnaire-checkbox" value="No" />No</label>
+        </div>
+
+        <div class="form-group">
+          <label for="resumator-sms-consent">I consent to receive SMS/text messages regarding my job application.</label>
+          <input id="resumator-sms-consent" name="resumator-sms-consent" type="checkbox" value="1" />
+        </div>
+        <a id="resumator-submit-resume" href="#">Submit Application</a>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

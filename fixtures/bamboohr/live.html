@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Live Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main>
+      <h1>Sample Live Analyst</h1>
+      <button type="button">Apply for This Job</button>
+      <form id="job-application-form" method="post" action="/careers/105/apply">
+        <input id="nickname_hpcsaf" name="nickname_hpcsaf" type="text" aria-label="Please leave this field blank" />
+
+        <label for="firstName">First Name *</label>
+        <input id="firstName" name="firstName" type="text" aria-required="true" />
+        <label for="lastName">Last Name *</label>
+        <input id="lastName" name="lastName" type="text" aria-required="true" />
+        <label for="email">Email *</label>
+        <input id="email" name="email" type="email" aria-required="true" />
+        <label for="phone">Phone *</label>
+        <input id="phone" name="phone" type="tel" aria-required="true" />
+        <label for="FabricTextField-66">Address *</label>
+        <input id="FabricTextField-66" name="streetAddress.value" type="text" aria-required="true" />
+        <label for="FabricTextField-67">City *</label>
+        <input id="FabricTextField-67" name="city.value" type="text" aria-required="true" />
+        <label for="fab-select68">Province *</label>
+        <select id="fab-select68" name="state.value" required>
+          <option value=""></option>
+          <option value="1">ON</option>
+          <option value="2">QC</option>
+        </select>
+        <label for="FabricTextField-69">Postal Code *</label>
+        <input id="FabricTextField-69" name="zip.value" type="text" aria-required="true" />
+        <label for="fab-select70">Country *</label>
+        <select id="fab-select70" name="countryId.value" required>
+          <option value=""></option>
+          <option value="1">Canada</option>
+          <option value="2">United States</option>
+        </select>
+
+        <label for="cover-letter-file">Cover letter</label>
+        <input id="cover-letter-file" type="file" />
+        <input id="coverLetterFileId" name="coverLetterFileId" type="hidden" />
+        <label for="resume-file">Resume *</label>
+        <input id="resume-file" type="file" required />
+        <input id="resumeFileId" name="resumeFileId" type="hidden" />
+
+        <label for="FabricTextField-71">Date Available *</label>
+        <input id="FabricTextField-71" type="text" />
+        <label for="linkedinUrl">LinkedIn URL</label>
+        <input id="linkedinUrl" name="linkedinUrl" type="url" />
+        <label for="educationLevelId">Highest Education Obtained *</label>
+        <select id="educationLevelId" name="educationLevelId" required>
+          <option value=""></option>
+          <option value="1">High School</option>
+          <option value="2">Bachelor's Degree</option>
+        </select>
+
+        <label for="customQuestionAnswers.short_35">What is your sample professional designation? *</label>
+        <input id="customQuestionAnswers.short_35" name="customQuestionAnswers.short_35" type="text" required />
+        <label for="customQuestionAnswers.long_36">Please describe your sample experience.</label>
+        <textarea id="customQuestionAnswers.long_36" name="customQuestionAnswers.long_36"></textarea>
+        <fieldset>
+          <legend>Are you 18 years or older? *</legend>
+          <label for="yes-37"><input id="yes-37" name="customQuestionAnswers.yes_no_37" type="radio" value="Yes" />Yes</label>
+          <label for="no-37"><input id="no-37" name="customQuestionAnswers.yes_no_37" type="radio" value="No" />No</label>
+        </fieldset>
+        <button type="submit">Submit Application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

@@ -73,4 +73,10 @@ export const bamboohrAdapter: AtsAdapter = createPortalAdapter({
   ats: "bamboohr",
   formSelector: BAMBOOHR_FORM_SELECTOR,
   prepare: openBamboohrForm,
+  resume: {
+    fieldName: "resumeFileId",
+    hiddenAfter: "resumeFileId",
+    label: "Resume",
+    pattern: /resume|cv|curriculum/iu,
+  },
 });

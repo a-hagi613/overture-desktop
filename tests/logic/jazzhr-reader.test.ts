@@ -10,6 +10,26 @@ import { fixtureFetcher, missingFetcher } from "./bundle-b-fixture-server.ts";
 const APPLY = "http://127.0.0.1/apply/Tk9uQ2V4YW1wbGUx/Sample-Feature-Analyst";
 
 describe("§8 step 2 JazzHR reader", () => {
+  test("decodes an escaped ampersand once when grouping a yes/no pair", async () => {
+    const html = `<!doctype html><html><body>
+      <form id="form_submit_new_resume" method="post">
+        <label id='resumator-questionnaire-q1-label' for='resumator-questionnaire-q1' class='control-label'>Do you know C&amp;lt;++?</label>
+        <input type="hidden" name="resumator-questionnaire[1]" id="resumator-questionnaire-q1" value="" />
+        <label class="checkbox" for="resumator-checkbox-1-1"><input id="resumator-checkbox-1-1" name="resumator-checkbox-1-1" type="checkbox" class="resumator-questionnaire-checkbox" value="Yes" />Yes</label>
+        <label class="checkbox" for="resumator-checkbox-1-2"><input id="resumator-checkbox-1-2" name="resumator-checkbox-1-2" type="checkbox" class="resumator-questionnaire-checkbox" value="No" />No</label>
+        <input type="submit" value="Submit" />
+      </form>
+    </body></html>`;
+
+    const read = await readJazzhrFormHtml(html);
+
+    expect(
+      read.questions.find(
+        (question) => question.fieldName === "resumator-questionnaire[1]",
+      )?.label,
+    ).toBe("Do you know C&lt;++?");
+  });
+
   test("reads the hosted form's candidate fields and questionnaire", async () => {
     const page = await fixtureFetcher("jazzhr")(APPLY);
     const read = await readJazzhrFormHtml(page.body);

@@ -518,7 +518,7 @@ export const fieldById = (scope: FormScope, id: string) =>
 export const controlById = (scope: FormScope, id: string) =>
   scope.root
     .locator(
-      `input[id="${cssValue(id)}"], input[name="${cssValue(id)}"], select[id="${cssValue(id)}"], select[name="${cssValue(id)}"], textarea[id="${cssValue(id)}"], textarea[name="${cssValue(id)}"], [name="${cssValue(id)}"] input, [name="${cssValue(id)}"] select, [name="${cssValue(id)}"] textarea, [id="${cssValue(id)}"] input, [id="${cssValue(id)}"] select, [id="${cssValue(id)}"] textarea`,
+      `input[id="${cssValue(id)}"]:not([type="hidden"]), input[name="${cssValue(id)}"]:not([type="hidden"]), select[id="${cssValue(id)}"], select[name="${cssValue(id)}"], textarea[id="${cssValue(id)}"], textarea[name="${cssValue(id)}"], [name="${cssValue(id)}"] input, [name="${cssValue(id)}"] select, [name="${cssValue(id)}"] textarea, [id="${cssValue(id)}"] input, [id="${cssValue(id)}"] select, [id="${cssValue(id)}"] textarea`,
     )
     .first();
 
@@ -2635,8 +2635,9 @@ async function waitForUpload(
       const findWrapper = () => {
         if (field.isConnected) {
           return (
-            field.closest("[role='group'], .field-wrapper, .crc-form-row") ??
-            field.parentElement
+            field.closest(
+              "[role='group'], .field-wrapper, .crc-form-row, [data-controller*='upload'], [class*='upload']",
+            ) ?? field.parentElement
           );
         }
 
@@ -2664,6 +2665,11 @@ async function waitForUpload(
       const shownName = () =>
         (findWrapper()?.textContent ?? "").includes(options.fileName);
 
+      // Some boards (Teamtailor's Dropzone) remove the upload input once the file lands and show its name
+      // elsewhere on the page. The approved filename is unique, so seeing it anywhere proves the board took it.
+      const pageShowsName = () =>
+        document.body.textContent.includes(options.fileName);
+
       const busy = () =>
         findWrapper()?.querySelector("[class*='progressbar']") !== null;
 
@@ -2674,14 +2680,14 @@ async function waitForUpload(
           return "error";
         }
 
-        if (shownName()) {
+        if (shownName() || pageShowsName()) {
           return "ack";
         }
 
         const elapsed = Date.now() - started;
 
         if (elapsed >= options.timeoutMs) {
-          return field.isConnected ? "attached" : "error";
+          return pageShowsName() || field.isConnected ? "attached" : "error";
         }
 
         if (
