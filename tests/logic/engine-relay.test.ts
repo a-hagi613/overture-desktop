@@ -15,6 +15,7 @@ import {
   openRelayEnvelope,
   sealRelayEnvelope,
 } from "@overture/shared/phone-crypto";
+import { PhoneApplicationDetailSchema } from "@overture/shared/api";
 import { generatePairingSecret } from "@overture/shared/pairing";
 import { RelayEnvelopeSchema } from "@overture/shared/relay";
 
@@ -67,6 +68,55 @@ async function phoneFrame(
   );
 
   return JSON.stringify(envelope);
+}
+
+/**
+ * Sends one phone frame and opens the sealed answer.
+ * @param phoneKey The phone's relay key.
+ * @param desktopKey The desktop's relay key.
+ * @param handler What the local engine would answer.
+ * @param path The allowed read the phone asks for.
+ * @returns The opened response, or the frame outcome when it was not answered.
+ */
+async function askPhone(
+  phoneKey: CryptoKey,
+  desktopKey: CryptoKey,
+  handler: () => Promise<LocalAnswer>,
+  path = "/api/v1/applications/app_1",
+) {
+  const text = await phoneFrame(phoneKey, "req_detail", 1, {
+    method: "GET",
+    path,
+  });
+
+  const reply = await answerFrame(text, {
+    key: desktopKey,
+    relayId: RELAY_ID,
+    lastPhoneCounter: 0,
+    nextDesktopCounter: 1,
+    answer: handler,
+  });
+
+  if (reply.kind !== "reply") {
+    throw new Error(`the phone got no reply: ${reply.reason}`);
+  }
+
+  const opened = await openRelayEnvelope(
+    phoneKey,
+    RelayEnvelopeSchema.parse(JSON.parse(reply.text)),
+    0,
+    "desktop",
+  );
+
+  if (!opened.ok) {
+    throw new Error(`the reply did not open: ${opened.reason}`);
+  }
+
+  if (!("body" in opened.plaintext)) {
+    throw new Error("the reply did not open as a response");
+  }
+
+  return opened.plaintext;
 }
 
 describe("§13 engine answers only the phone allow-list", () => {
@@ -182,6 +232,109 @@ describe("§13 engine answers only the phone allow-list", () => {
     });
 
     expect(reply).toEqual({ kind: "ignored", reason: "authentication" });
+  });
+});
+
+describe("§15 the phone never receives answer values", () => {
+  const detail = {
+    applyUrl: "https://greenhouse.example.test/jobs/1",
+    approvedHash: "hash_that_must_not_travel",
+    ats: "greenhouse",
+    answers: [
+      {
+        fieldId: "field_email",
+        flagged: false,
+        label: "Email",
+        required: true,
+        source: "fact",
+        value: "fake.person@example.test",
+      },
+      {
+        fieldId: "field_why",
+        flagged: false,
+        label: "Why us",
+        required: false,
+        source: "writing",
+        value: "Because the fake company is lovely.",
+      },
+    ],
+    company: "Fake Company",
+    documents: [
+      { body: "Dear Fake Company, I am a fake person.", kind: "cover_letter" },
+    ],
+    flags: [],
+    id: "app_1",
+    jobId: "job_1",
+    needsYouReason: null,
+    place: "Remote",
+    score: 91,
+    state: "ready",
+    stateChangedAt: "2026-12-01T10:00:00.000Z",
+    submittedAt: null,
+    timeline: [],
+    title: "Platform Engineer",
+  } as const;
+
+  test("the application detail is redacted before it is sealed to the phone", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const answer = await askPhone(phoneKey, desktopKey, async () =>
+      answered({ body: JSON.stringify(detail), status: 200 }),
+    );
+
+    const body = PhoneApplicationDetailSchema.parse(JSON.parse(answer.body));
+
+    // The phone keeps the card's shape and labels, and loses every value and document body.
+    expect(answer.status).toBe(200);
+    expect(body.answers).toEqual([
+      {
+        fieldId: "field_email",
+        flagged: false,
+        label: "Email",
+        required: true,
+        source: "fact",
+      },
+      {
+        fieldId: "field_why",
+        flagged: false,
+        label: "Why us",
+        required: false,
+        source: "writing",
+      },
+    ]);
+    expect(body.documents).toEqual([{ kind: "cover_letter" }]);
+    expect(answer.body).not.toContain("approvedHash");
+    expect(answer.body).not.toContain("fake.person@example.test");
+    expect(answer.body).not.toContain("Because the fake company is lovely.");
+    expect(answer.body).not.toContain("Dear Fake Company, I am a fake person.");
+    expect(answer.body).not.toContain("hash_that_must_not_travel");
+  });
+
+  test("a detail body the relay cannot parse is refused, never relayed raw", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const answer = await askPhone(phoneKey, desktopKey, async () =>
+      answered({
+        body: '{"answers": [{"value": "fake.person@example.test"',
+        status: 200,
+      }),
+    );
+
+    expect(answer.status).toBe(500);
+    expect(answer.body).not.toContain("fake.person@example.test");
+  });
+
+  test("the other allowed reads pass through unchanged", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const answer = await askPhone(
+      phoneKey,
+      desktopKey,
+      async () => answered({ body: '{"ready":3}', status: 200 }),
+      "/api/v1/today",
+    );
+
+    expect(answer).toEqual({ body: '{"ready":3}', status: 200 });
   });
 });
 

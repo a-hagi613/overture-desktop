@@ -13,7 +13,7 @@
 import { z } from "zod";
 
 import type { FormRead, FormReader } from "../../prep/form.ts";
-import { assertPublicPostingUrl } from "../fetch-guard.ts";
+import { pinnedFetchText } from "../pinned-fetch.ts";
 
 /** One posting, read from its JSON-LD block. */
 export interface SuccessFactorsJob {
@@ -178,15 +178,15 @@ export type SuccessFactorsFetcher = (
 ) => Promise<{ status: number; html: string | null }>;
 
 const defaultFetcher: SuccessFactorsFetcher = async (url) => {
-  assertPublicPostingUrl(url);
+  const answer = await pinnedFetchText(url, {
+    headers: { accept: "text/html" },
+  });
 
-  const response = await fetch(url, { headers: { accept: "text/html" } });
-
-  if (!response.ok) {
-    return { html: null, status: response.status };
+  if (answer.status !== 200) {
+    return { html: null, status: answer.status };
   }
 
-  return { html: await response.text(), status: response.status };
+  return { html: answer.body, status: answer.status };
 };
 
 /**

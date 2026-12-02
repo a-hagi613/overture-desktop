@@ -14,9 +14,9 @@
 import { z } from "zod";
 
 import type { FormRead, FormReader } from "../../prep/form.ts";
-import { assertPublicPostingUrl } from "../fetch-guard.ts";
 import { parseJsonValue } from "../greenhouse/reader.ts";
 import type { JsonValue } from "../greenhouse/reader.ts";
+import { pinnedFetchText } from "../pinned-fetch.ts";
 import { workdayCxsJobUrl, workdayCxsJobsUrl } from "./url.ts";
 import type { WorkdayBoard, WorkdayPostingRef } from "./url.ts";
 
@@ -146,27 +146,24 @@ export function parseWorkdayJob(payload: JsonValue): WorkdayJob {
 }
 
 const defaultFetcher: WorkdayFetcher = async (url, init) => {
-  assertPublicPostingUrl(url);
+  const headers =
+    init?.body === undefined
+      ? { accept: "application/json" }
+      : { accept: "application/json", "content-type": "application/json" };
 
-  const headers = new Headers({ accept: "application/json" });
-
-  if (init?.body !== undefined) {
-    headers.set("content-type", "application/json");
-  }
-
-  const response = await fetch(url, {
-    body: init?.body ?? null,
+  const answer = await pinnedFetchText(url, {
+    body: init?.body,
     headers,
-    method: init?.method ?? "GET",
+    method: init?.method === "POST" ? "POST" : "GET",
   });
 
-  if (!response.ok) {
-    return { json: null, status: response.status };
+  if (answer.status !== 200) {
+    return { json: null, status: answer.status };
   }
 
   return {
-    json: parseJsonValue(await response.text()),
-    status: response.status,
+    json: parseJsonValue(answer.body),
+    status: answer.status,
   };
 };
 
