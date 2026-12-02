@@ -29,20 +29,18 @@ const answers = [
 ];
 
 describe("§6 answers hash: the card and the engine must agree", () => {
-  test("the web hash equals the engine hash for the same answers, in any order", async () => {
+  test("the web hash equals the engine hash for the same answers, in any order", () => {
     const reversed = [...answers].toReversed();
 
-    expect(await webHashAnswers(answers)).toBe(engineHashAnswers(answers));
-    expect(await webHashAnswers(reversed)).toBe(engineHashAnswers(answers));
+    expect(webHashAnswers(answers)).toBe(engineHashAnswers(answers));
+    expect(webHashAnswers(reversed)).toBe(engineHashAnswers(answers));
   });
 
-  test("changing any shown value changes the hash", async () => {
+  test("changing any shown value changes the hash", () => {
     const edited = answers.map((a) =>
       a.fieldId === "m-mid" ? { ...a, value: "2027-01-01" } : a,
     );
 
-    expect(await webHashAnswers(edited)).not.toBe(
-      await webHashAnswers(answers),
-    );
+    expect(webHashAnswers(edited)).not.toBe(webHashAnswers(answers));
   });
 });
