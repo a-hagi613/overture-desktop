@@ -227,6 +227,15 @@ jobs:
           # Passed through the environment, never spliced into the script, so a file name cannot leak shell syntax.
           E2E_FILES: ${{ steps.shard.outputs.files }}
         run: bunx playwright test --config tests/e2e/playwright.config.ts --workers=1 ${E2E_FILES}
+      - name: Upload the UI test failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7
       - name: Nothing selected
         if: steps.shard.outputs.files == ''
         run: echo "::notice::no UI spec is reachable from this change; this shard is a no-op"

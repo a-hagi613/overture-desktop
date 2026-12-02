@@ -12,6 +12,7 @@ export default defineConfig({
   root: `${import.meta.dirname}/phone`,
   base: "/app/",
   publicDir: "public",
+  cacheDir: "./node_modules/.vite-phone",
   plugins: [react(), tailwindcss()],
   server: {
     host: "127.0.0.1",
