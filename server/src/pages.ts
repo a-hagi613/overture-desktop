@@ -426,6 +426,8 @@ export interface AccountPageInput {
   email: string;
   /** The plan in force. */
   plan: PlanKind;
+  /** What set the plan row (`admin`, `stripe`, `invite`, `default`), so the note never claims Stripe renewal for an owner assignment. */
+  assignedBy?: string | undefined;
   /** Applications claimed today, counted in UTC. */
   usedToday: number;
   /** Applications claimed in the plan's period, or over all time for the trial. */
@@ -434,13 +436,17 @@ export interface AccountPageInput {
   billing?: AccountBilling;
 }
 
-function planNote(plan: PlanKind): string {
+function planNote(plan: PlanKind, assignedBy?: string): string {
   if (plan === "owner") {
     return "You are on the owner plan: applications are unlimited and the daily cap follows your own setting.";
   }
 
   if (plan === "trial") {
     return `Your trial covers ${String(planLimits(plan).applications ?? 0)} applications in total. Choose a paid plan below when you want more.`;
+  }
+
+  if (assignedBy === "admin") {
+    return "The owner set this plan. It does not renew through Stripe.";
   }
 
   return "Your plan renews through Stripe. Manage or cancel it in the billing portal.";
@@ -603,7 +609,7 @@ export function accountPage(input: AccountPageInput): string {
 <div><dt>${periodLabel}</dt><dd>${period}</dd></div>
 </dl>
 </div>
-<p class="note">${escapeHtml(planNote(input.plan))}</p>
+<p class="note">${escapeHtml(planNote(input.plan, input.assignedBy))}</p>
 ${billingCard(input, input.plan)}
 <div class="actions">
 <a class="button secondary" href="/download">Download desktop app</a>

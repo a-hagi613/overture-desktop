@@ -407,6 +407,7 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
 
     return c.html(
       accountPage({
+        assignedBy: record?.assignedBy,
         billing: {
           cancelAtPeriodEnd: record?.cancelAtPeriodEnd ?? false,
           currentPeriodEnd:
