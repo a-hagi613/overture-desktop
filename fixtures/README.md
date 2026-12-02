@@ -15,6 +15,7 @@ only submit target is the fixture board's own `/api/submit` endpoint.
 | `hiringthing/apply.html`, `isolved-hire/apply.html`, `applicantpro/apply.html`, `catsone/apply.html`, `onlyfy/apply.html` | Controls, labels, kinds and required flags match Overture `0f52307d:test/e2e/fixtures/batch4/<board>.form.json`; each page carries that board's own form root. |
 | `paylocity/apply.html` | Paylocity's apply form selector and its standard controls (personal information, the sponsorship question, the privacy consent), as a representative page. |
 | `herp/apply.html` | HERP's embedded React props (`applyFormPage`, `applyForm`, `i18n`) and its `privacyPolicy` consent control, from Overture's HERP reader and adapter. Its confirmation copy is Japanese, so the suite proves HERP's own confirmation source. |
+| `breezy/live.html`, `recruitee/live.html`, `careerplug/live.html`, `teamtailor/live.html`, `bamboohr/live.html` + `live-detail.json`, `jazzhr/live.html`, `pinpoint/live.html`, `ashby/live.html` | The control names, labels, kinds and widgets the boards served on 2026-12-02, recorded from their live application pages (issue #155) and stripped to invented people, companies and ids. These sit beside the older fixtures so both shapes stay covered. |
 
 `fixture-runtime.js` is the small shared script that makes a fixture form behave like a board: it posts the form
 to the fixture server and then shows the board's confirmation copy.
