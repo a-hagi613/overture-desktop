@@ -29,6 +29,13 @@ import { createGreenhouseFormReader } from "./ats/greenhouse/form-reader.ts";
 import { browserOpenerFromEnvironment } from "./auth/browser.ts";
 import { createSignInService } from "./auth/service.ts";
 import { createEncryptedTokenStore } from "./auth/token-store.ts";
+import { createRelayClient } from "./relay/relay-client.ts";
+import {
+  engineLoopbackFetch,
+  localAnswerer,
+  openDesktopSocket,
+  pairingHolder,
+} from "./relay/relay-wiring.ts";
 import { createPrepService } from "./prep/prep-service.ts";
 import {
   aiClientFromConfig,
@@ -311,6 +318,21 @@ async function startFromStdin(): Promise<void> {
     `${JSON.stringify({ event: "engine.ready", port: server.port, url: server.url })}\n`,
   );
 
+  // The phone relay (`docs/SPEC.md` §13): one outbound socket, retried with backoff while the device token and the
+  // pairing exist. The relay reads the token on every attempt and answers only the phone allow-list through this
+  // engine's own loopback server.
+  const relayPairings = pairingHolder();
+
+  const relay = createRelayClient({
+    serverOrigin: config.serverOrigin,
+    tokens: tokenStore,
+    pairing: relayPairings.current,
+    answer: localAnswerer(server.url, config.apiToken, engineLoopbackFetch),
+    connect: openDesktopSocket,
+  });
+
+  void relay.start();
+
   let stopping = false;
 
   const shutdown = async (): Promise<void> => {
@@ -321,6 +343,7 @@ async function startFromStdin(): Promise<void> {
     stopping = true;
     scheduler.stop();
     watchdog.stop();
+    relay.stop();
     await server.stop();
     database.close();
     logger.info("engine.stopped");
