@@ -6,8 +6,13 @@ import {
   DiagnosticsResponseSchema,
   hashAnswers as sharedHashAnswers,
 } from "@overture/shared";
+import type { ApplicationDetail } from "@overture/shared";
 
 import { cardAnswers, cardAnswersHash } from "../../web/src/lib/p7-api.ts";
+import {
+  isEmptyRequired,
+  isFileAnswer,
+} from "../../web/src/lib/review-card.ts";
 import { hashAnswers as webHashAnswers } from "../../web/src/lib/answers-hash.ts";
 
 const WEB_LIB = new URL("../../web/src/lib/", import.meta.url);
@@ -80,6 +85,29 @@ describe("web uses the canonical @overture/shared contracts", () => {
 
     expect(parsed.answers[0]?.required).toBeUndefined();
     expect(cardAnswers(parsed)[0]?.required).toBe(true);
+  });
+
+  test("a file field reaches the card as an upload, so it is asked for as one", () => {
+    const upload: ApplicationDetail = {
+      ...detail,
+      answers: [
+        {
+          fieldId: "f-resume",
+          label: "Resume/CV",
+          value: "",
+          source: "blank",
+          flagged: false,
+          required: true,
+          fieldType: "file",
+        },
+      ],
+    };
+
+    const [answer] = cardAnswers(upload);
+
+    expect(answer?.fieldType).toBe("file");
+    expect(answer === undefined ? false : isFileAnswer(answer)).toBe(true);
+    expect(answer === undefined ? null : isEmptyRequired(answer)).toBe(true);
   });
 
   test("diagnostics parse the full bundle, not just its id", () => {

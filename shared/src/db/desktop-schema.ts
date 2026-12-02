@@ -139,6 +139,8 @@ export const applicationAnswers = sqliteTable(
     source: text("source").notNull(),
     flagged: integer("flagged", { mode: "boolean" }).notNull().default(false),
     required: integer("required", { mode: "boolean" }).notNull().default(false),
+    /** `file` for an upload field, so the card asks for an upload instead of showing a text box. */
+    fieldType: text("field_type"),
   },
   (table) => [
     uniqueIndex("application_answers_field_unique").on(

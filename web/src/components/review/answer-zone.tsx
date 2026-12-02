@@ -1,6 +1,17 @@
 import { reviewCopy } from "../../lib/review-copy.ts";
-import { isEmptyRequired } from "../../lib/review-card.ts";
+import { isEmptyRequired, isFileAnswer } from "../../lib/review-card.ts";
 import type { ReviewAnswer } from "../../lib/review-card.ts";
+
+/**
+ * What an answer with no value says on the card.
+ * @param answer One answer as shown on the card.
+ * @returns "Missing upload" for an empty file field, otherwise "Required and empty".
+ */
+function emptyNoteOf(answer: ReviewAnswer): string {
+  return isFileAnswer(answer)
+    ? reviewCopy.review.missingUpload
+    : reviewCopy.review.emptyRequired;
+}
 
 /**
  * One zone of the card: a heading (optional) and its answers, each with its label, value and flags.
@@ -46,9 +57,7 @@ export function AnswerZone({
           >
             <p className="text-muted-foreground">{answer.label}</p>
             <p className={isEmptyRequired(answer) ? "text-need" : undefined}>
-              {answer.value.trim() === ""
-                ? reviewCopy.review.emptyRequired
-                : answer.value}
+              {answer.value.trim() === "" ? emptyNoteOf(answer) : answer.value}
               {answer.flagged ? ` · ${reviewCopy.review.guessFlag}` : ""}
             </p>
           </li>

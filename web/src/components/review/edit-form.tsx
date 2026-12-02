@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button } from "../ui/button.tsx";
 import { reviewCopy } from "../../lib/review-copy.ts";
+import { isFileAnswer } from "../../lib/review-card.ts";
 import type { ReviewAnswer } from "../../lib/review-card.ts";
 
 export interface AnswerEdit {
@@ -64,17 +65,24 @@ export function EditForm({
           >
             {answer.label}
           </label>
-          <input
-            className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm"
-            id={`edit-${answer.fieldId}`}
-            onChange={(event) =>
-              setValues((previous) => ({
-                ...previous,
-                [answer.fieldId]: event.target.value,
-              }))
-            }
-            value={values[answer.fieldId] ?? ""}
-          />
+          {isFileAnswer(answer) && answer.value.trim() === "" ? (
+            // A file field takes an upload, not typing: the card asks for it and the fill attaches it (§10.2).
+            <p className="text-sm text-need" id={`edit-${answer.fieldId}`}>
+              {reviewCopy.review.missingUpload}
+            </p>
+          ) : (
+            <input
+              className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm"
+              id={`edit-${answer.fieldId}`}
+              onChange={(event) =>
+                setValues((previous) => ({
+                  ...previous,
+                  [answer.fieldId]: event.target.value,
+                }))
+              }
+              value={values[answer.fieldId] ?? ""}
+            />
+          )}
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input
               checked={remember[answer.fieldId] === true}

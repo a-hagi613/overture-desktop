@@ -36,6 +36,22 @@ describe("§6 answers hash: the card and the engine must agree", () => {
     expect(webHashAnswers(reversed)).toBe(engineHashAnswers(answers));
   });
 
+  test("a blank required answer is part of the hash in both places", () => {
+    const withBlank = [
+      ...answers,
+      {
+        fieldId: "b-blank",
+        label: "Preferred office code",
+        value: "",
+        source: "blank" as const,
+        flagged: false,
+      },
+    ];
+
+    expect(webHashAnswers(withBlank)).toBe(engineHashAnswers(withBlank));
+    expect(webHashAnswers(withBlank)).not.toBe(webHashAnswers(answers));
+  });
+
   test("changing any shown value changes the hash", () => {
     const edited = answers.map((a) =>
       a.fieldId === "m-mid" ? { ...a, value: "2027-01-01" } : a,

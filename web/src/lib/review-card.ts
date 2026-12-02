@@ -7,7 +7,10 @@
 
 import type { ApplicationAnswer } from "@overture/shared";
 
-/** An answer as the card shows it. `required` is the engine's flag for "must be filled before approval". */
+/**
+ * An answer as the card shows it. `required` is the engine's flag for "must be filled before approval"; `fieldType`
+ * is `file` for an upload field, which the card asks for as a file instead of a text box.
+ */
 export type ReviewAnswer = ApplicationAnswer & { required: boolean };
 
 export interface CardSections {
@@ -29,6 +32,15 @@ const KEY_FIELD_PATTERN =
  */
 export function isEmptyRequired(answer: ReviewAnswer): boolean {
   return answer.required && answer.value.trim().length === 0;
+}
+
+/**
+ * Whether an answer is an upload field.
+ * @param answer One answer as shown on the card.
+ * @returns True for a file field.
+ */
+export function isFileAnswer(answer: ReviewAnswer): boolean {
+  return answer.fieldType === "file";
 }
 
 /**

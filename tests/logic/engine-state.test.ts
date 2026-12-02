@@ -183,6 +183,82 @@ describe("§6 approve hash", () => {
     );
   });
 
+  test("refuses to approve a card whose required field is still empty", () => {
+    const engine = harness();
+
+    const blanks = [
+      ...answers,
+      {
+        fieldId: "f_office",
+        label: "Preferred office code",
+        value: "",
+        source: "blank" as const,
+        flagged: false,
+        required: true,
+      },
+    ];
+
+    const seeded = engine.seed({ state: "ready", answers: blanks });
+    const hash = engine.applications.hashAnswers(seeded.applicationId);
+
+    let refusal: ApplicationError | null = null;
+
+    try {
+      engine.applications.approve(seeded.applicationId, hash);
+    } catch (error) {
+      if (error instanceof ApplicationError) {
+        refusal = error;
+      } else {
+        throw error;
+      }
+    }
+
+    expect(refusal?.status).toBe(409);
+    expect(refusal?.code).toBe("required_answer_missing");
+    expect(engine.applications.detail(seeded.applicationId).state).toBe(
+      "ready",
+    );
+  });
+
+  test("approves once the person has filled the empty required field", () => {
+    const engine = harness();
+
+    const blanks = [
+      ...answers,
+      {
+        fieldId: "f_office",
+        label: "Preferred office code",
+        value: "",
+        source: "blank" as const,
+        flagged: false,
+        required: true,
+      },
+    ];
+
+    const seeded = engine.seed({ state: "ready", answers: blanks });
+    const beforeFilling = engine.applications.hashAnswers(seeded.applicationId);
+
+    engine.applications.patchAnswers(seeded.applicationId, [
+      { fieldId: "f_office", value: "NYC-2" },
+    ]);
+
+    const filled = engine.applications.hashAnswers(seeded.applicationId);
+
+    expect(filled).not.toBe(beforeFilling);
+
+    // The hash the card showed before the fill no longer matches, so an approve made against it is refused.
+    expect(() =>
+      engine.applications.approve(seeded.applicationId, beforeFilling),
+    ).toThrow(ApplicationError);
+
+    const detail = engine.applications.approve(seeded.applicationId, filled);
+
+    expect(detail.state).toBe("approved");
+    expect(
+      detail.answers.find((answer) => answer.fieldId === "f_office")?.value,
+    ).toBe("NYC-2");
+  });
+
   test("stores answers encrypted and reads them back", () => {
     const engine = harness();
     const seeded = engine.seed({ state: "ready", answers });

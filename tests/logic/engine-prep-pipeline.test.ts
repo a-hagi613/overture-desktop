@@ -16,7 +16,7 @@ import {
   PREP_ATTEMPTS_PER_TICK,
 } from "@overture/engine/core/scheduler";
 import { createServices } from "@overture/engine/core/services";
-import type { FormReader } from "@overture/engine/prep/form";
+import type { FormField, FormReader } from "@overture/engine/prep/form";
 import type { HttpSend } from "@overture/engine/prep/http";
 import { createPrepService } from "@overture/engine/prep/prep-service";
 import { userResumes } from "@overture/shared/db/desktop-schema";
@@ -113,6 +113,27 @@ function letterReader(): FormReader {
               required: false,
             },
           ],
+          readPath: "greenhouse_questions_api",
+        },
+      }),
+  };
+}
+
+/**
+ * A reader that answers one arbitrary field list.
+ * @param fields The form's fields.
+ * @returns The reader.
+ */
+function readerWith(fields: readonly FormField[]): FormReader {
+  return {
+    read: async () =>
+      await Promise.resolve({
+        kind: "questions",
+        plan: {
+          fields: fields.map((field) => ({
+            ...field,
+            options: [...field.options],
+          })),
           readPath: "greenhouse_questions_api",
         },
       }),
@@ -234,6 +255,235 @@ describe("§7.3/§8: a stored job becomes a card", () => {
 
     expect(await prepService(engine).prepareNext()).toBe("skipped");
     expect(engine.applications.list()).toHaveLength(0);
+  });
+
+  test("keeps a required question nobody can answer as an empty, highlighted row", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    engine.seedJob();
+
+    const prep = prepService(engine, {
+      reader: {
+        read: async () =>
+          await Promise.resolve({
+            kind: "questions",
+            plan: {
+              fields: [
+                {
+                  fieldId: "name",
+                  fieldName: "name",
+                  fieldType: "text",
+                  label: "Full name",
+                  options: [],
+                  position: 0,
+                  required: true,
+                },
+                {
+                  fieldId: "office_code",
+                  fieldName: "office_code",
+                  fieldType: "text",
+                  label: "Preferred office code",
+                  options: [],
+                  position: 1,
+                  required: true,
+                },
+                {
+                  fieldId: "notes",
+                  fieldName: "notes",
+                  fieldType: "textarea",
+                  label: "Anything else we should know (optional)",
+                  options: [],
+                  position: 2,
+                  required: false,
+                },
+              ],
+              readPath: "greenhouse_questions_api",
+            },
+          }),
+      },
+    });
+
+    expect(await prep.prepareNext()).toBe("ready");
+
+    const [card] = engine.applications.list();
+    const detail = engine.applications.detail(card?.id ?? "");
+
+    const blank = detail.answers.find(
+      (answer) => answer.fieldId === "office_code",
+    );
+
+    expect(blank).toMatchObject({
+      flagged: false,
+      label: "Preferred office code",
+      required: true,
+      source: "blank",
+      value: "",
+    });
+
+    // An optional question the engine could not answer stays off the card instead of blocking Approve.
+    expect(detail.answers.some((answer) => answer.fieldId === "notes")).toBe(
+      false,
+    );
+
+    // The engine refuses the approval too, not only the card's disabled button.
+    expect(() =>
+      engine.applications.approve(
+        card?.id ?? "",
+        engine.applications.hashAnswers(card?.id ?? ""),
+      ),
+    ).toThrow("a required field is still empty");
+  });
+
+  test("a required Resume/CV upload is satisfied by the stored resume", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    const id = crypto.randomUUID();
+
+    engine.database.db
+      .insert(userResumes)
+      .values({
+        extractedText: engine.vault.seal(
+          "user_resumes",
+          id,
+          RESUME_LINES.join("\n"),
+        ),
+        filename: "resume.pdf",
+        id,
+        linesJson: engine.vault.seal(
+          "user_resumes",
+          id,
+          JSON.stringify(
+            RESUME_LINES.map((text, index) => ({
+              id: `L${String(index + 1)}`,
+              text,
+            })),
+          ),
+        ),
+        uploadedAt: engine.clock.now().toISOString(),
+      })
+      .run();
+
+    engine.seedJob();
+
+    const prep = prepService(engine, {
+      reader: readerWith([
+        {
+          fieldId: "name",
+          fieldName: "name",
+          fieldType: "text",
+          label: "Full name",
+          options: [],
+          position: 0,
+          required: true,
+        },
+        {
+          fieldId: "resume",
+          fieldName: "resume",
+          fieldType: "file",
+          label: "Resume/CV",
+          options: [],
+          position: 1,
+          required: true,
+        },
+      ]),
+    });
+
+    expect(await prep.prepareNext()).toBe("ready");
+
+    const [card] = engine.applications.list();
+    const detail = engine.applications.detail(card?.id ?? "");
+
+    expect(detail.answers.some((answer) => answer.fieldId === "resume")).toBe(
+      false,
+    );
+
+    const hash = engine.applications.hashAnswers(card?.id ?? "");
+
+    expect(engine.applications.approve(card?.id ?? "", hash).state).toBe(
+      "approved",
+    );
+  });
+
+  test("the same upload without a stored resume asks for the file and blocks Approve", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    engine.seedJob();
+
+    const prep = prepService(engine, {
+      reader: readerWith([
+        {
+          fieldId: "resume",
+          fieldName: "resume",
+          fieldType: "file",
+          label: "Resume/CV",
+          options: [],
+          position: 0,
+          required: true,
+        },
+      ]),
+    });
+
+    expect(await prep.prepareNext()).toBe("ready");
+
+    const [card] = engine.applications.list();
+    const detail = engine.applications.detail(card?.id ?? "");
+
+    expect(
+      detail.answers.find((answer) => answer.fieldId === "resume"),
+    ).toMatchObject({
+      fieldType: "file",
+      required: true,
+      source: "blank",
+      value: "",
+    });
+
+    expect(() =>
+      engine.applications.approve(
+        card?.id ?? "",
+        engine.applications.hashAnswers(card?.id ?? ""),
+      ),
+    ).toThrow("a required field is still empty");
+  });
+
+  test("an unknown required upload with nothing to attach blocks Approve", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    engine.seedJob();
+
+    const prep = prepService(engine, {
+      reader: readerWith([
+        {
+          fieldId: "portfolio",
+          fieldName: "portfolio",
+          fieldType: "file",
+          label: "Portfolio PDF",
+          options: [],
+          position: 0,
+          required: true,
+        },
+      ]),
+    });
+
+    expect(await prep.prepareNext()).toBe("ready");
+
+    const [card] = engine.applications.list();
+    const detail = engine.applications.detail(card?.id ?? "");
+
+    expect(
+      detail.answers.find((answer) => answer.fieldId === "portfolio"),
+    ).toMatchObject({ fieldType: "file", required: true, source: "blank" });
   });
 
   test("writes the letter from the resume the user uploaded", async () => {

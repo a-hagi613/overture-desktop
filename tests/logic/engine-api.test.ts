@@ -316,6 +316,39 @@ describe("§15 review actions", () => {
     expect(ApplicationDetailSchema.parse(approved.body).state).toBe("approved");
   });
 
+  test("approve refuses a card whose required field is still empty", async () => {
+    const engine = harness();
+
+    const seeded = engine.seed({
+      state: "ready",
+      answers: [
+        ...answers,
+        {
+          fieldId: "f_office",
+          label: "Preferred office code",
+          value: "",
+          source: "blank" as const,
+          flagged: false,
+          required: true,
+        },
+      ],
+    });
+
+    const server = startApi(engine);
+    const hash = engine.applications.hashAnswers(seeded.applicationId);
+
+    const refused = await jsonCall(
+      server,
+      `/api/v1/applications/${seeded.applicationId}/approve`,
+      { method: "POST", body: JSON.stringify({ answersHash: hash }) },
+    );
+
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({
+      error: { code: "required_answer_missing" },
+    });
+  });
+
   test("patch answers updates the card and remembers the value", async () => {
     const engine = harness();
     const seeded = engine.seed({ state: "ready", answers });
