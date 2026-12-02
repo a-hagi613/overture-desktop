@@ -311,3 +311,80 @@ function fakeSocket(): RelaySocket {
     onClose: () => undefined,
   };
 }
+
+describe("§13 engine relay reconnects with backoff", () => {
+  test("a dropped socket is retried with doubling delays, capped, and the supervisor stops on request", async () => {
+    const { desktopKey } = await pairing();
+    const waits: number[] = [];
+    let connects = 0;
+    let stopper: (() => void) | null = null;
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => "tok_one" },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: () => {
+        connects += 1;
+
+        return { ...fakeSocket(), onClose: (handler: () => void) => handler() };
+      },
+      wait: async (ms: number) => {
+        waits.push(ms);
+
+        if (waits.length === 5) {
+          stopper?.();
+        }
+
+        return new Promise<void>((resolve) => {
+          resolve();
+        });
+      },
+    });
+
+    stopper = () => {
+      client.stop();
+    };
+
+    await client.start();
+
+    expect(waits).toEqual([1000, 2000, 4000, 8000, 16_000]);
+    expect(connects).toBe(5);
+  });
+
+  test("the token is read again on every attempt, so a removed token stops new connections", async () => {
+    const { desktopKey } = await pairing();
+    const waits: number[] = [];
+    let token: string | null = "tok_one";
+    let connects = 0;
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => token },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: () => {
+        connects += 1;
+        token = null;
+
+        return { ...fakeSocket(), onClose: (handler: () => void) => handler() };
+      },
+      wait: async (ms: number) => {
+        waits.push(ms);
+
+        if (waits.length === 3) {
+          client.stop();
+        }
+
+        return new Promise<void>((resolve) => {
+          resolve();
+        });
+      },
+    });
+
+    await client.start();
+
+    expect(connects).toBe(1);
+    expect(waits.length).toBe(3);
+  });
+});
