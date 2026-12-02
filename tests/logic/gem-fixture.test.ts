@@ -24,11 +24,12 @@ import {
   FIXTURE_PAGES,
   startBundleFixtureBoard,
 } from "./bundle-b-fixture-server.ts";
+import type { Page } from "playwright-core";
 
 /**
- * The Gem fixture suite (P11, `docs/SPEC.md` §10.2–§10.5, §20): Gem's form exists only after its JavaScript runs,
- * so this suite covers its browser read as well as fill, diff, captcha and confirmation on the real Camoufox
- * driver. It never clicks Submit.
+ * The Gem fixture suite (P11, `docs/SPEC.md` §10.2–§10.5, §20): Gem's form opens in a modal from the job page
+ * and carries no control names, so this suite covers its browser read as well as label-based fill, diff, captcha
+ * and confirmation on the real Camoufox driver. It never clicks Submit.
  */
 setDefaultTimeout(180_000);
 
@@ -44,7 +45,7 @@ const resumeField: AdapterField = {
   fieldType: "file",
   label: "Resume",
   options: [],
-  required: true,
+  required: false,
 };
 
 const standardFields: readonly AdapterField[] = [
@@ -52,7 +53,7 @@ const standardFields: readonly AdapterField[] = [
     answer: "Jane",
     fieldName: "first_name",
     fieldType: "text",
-    label: "First Name",
+    label: "First name",
     options: [],
     required: true,
   },
@@ -60,7 +61,7 @@ const standardFields: readonly AdapterField[] = [
     answer: "Doe",
     fieldName: "last_name",
     fieldType: "text",
-    label: "Last Name",
+    label: "Last name",
     options: [],
     required: true,
   },
@@ -73,47 +74,45 @@ const standardFields: readonly AdapterField[] = [
     required: true,
   },
   {
+    answer: "https://www.linkedin.com/in/example",
+    fieldName: "linkedin_url",
+    fieldType: "url",
+    label: "LinkedIn URL",
+    options: [],
+    required: true,
+  },
+  {
+    answer: "Toronto",
+    fieldName: "location",
+    fieldType: "text",
+    label: "Location",
+    options: [],
+    required: true,
+  },
+  {
     answer: "5550100100",
     fieldName: "phone_number",
     fieldType: "phone",
-    label: "Phone",
+    label: "Phone number",
     options: [],
-    required: false,
-  },
-  {
-    answer: "Job board",
-    fieldName: "hear_about_us",
-    fieldType: "select",
-    label: "How did you hear about us?",
-    options: ["Job board", "LinkedIn", "Referral"],
-    required: false,
-  },
-  {
-    answer: "Yes",
-    fieldName: "work_auth",
-    fieldType: "radio",
-    label: "Are you legally authorised to work in Canada?",
-    options: ["Yes", "No"],
-    required: true,
-  },
-  {
-    answer: "TypeScript, SQL",
-    fieldName: "skills",
-    fieldType: "multiselect",
-    label: "Which tools do you use?",
-    options: ["TypeScript", "SQL", "Figma"],
     required: false,
   },
   resumeField,
-  {
-    answer: "Yes",
-    fieldName: "privacy_consent",
-    fieldType: "checkbox",
-    label: "I agree to the privacy policy",
-    options: [],
-    required: true,
-  },
 ];
+
+/**
+ * The control of the one live-shaped field whose label starts with the given text.
+ * @param page The page holding the rendered form.
+ * @param label The field label to find.
+ * @returns The field's first input.
+ */
+function fieldInput(page: Page, label: string) {
+  return page
+    .locator("div[class*='flex-30']")
+    .filter({ hasText: label })
+    .locator("input")
+    .first();
+}
 
 describeBrowser("§10.2 Gem fixture suite", () => {
   let board: BundleFixtureBoard;
@@ -154,7 +153,7 @@ describeBrowser("§10.2 Gem fixture suite", () => {
     url: `${board.url}${FIXTURE_PAGES.gem[page]}`,
   });
 
-  test("reads the rendered form over the browser when HTTP cannot see it", async () => {
+  test("opens the modal and reads the rendered form over the browser when HTTP cannot see it", async () => {
     const page = await driver.open(`${board.url}${FIXTURE_PAGES.gem.apply}`);
 
     const questions = await readGemQuestions(page);
@@ -163,63 +162,55 @@ describeBrowser("§10.2 Gem fixture suite", () => {
       "first_name",
       "last_name",
       "email",
-      "phone_number",
-      "hear_about_us",
-      "work_auth",
-      "skills",
+      "linkedin_url",
+      "location",
       "resume",
-      "privacy_consent",
+      "phone_number",
+      "cover_letter",
     ]);
+    expect(questions[0]).toMatchObject({
+      fieldType: "text",
+      label: "First name",
+      required: true,
+    });
+    expect(questions[2]).toMatchObject({ fieldType: "text", label: "Email" });
     expect(
-      questions.find((question) => question.fieldName === "privacy_consent"),
-    ).toMatchObject({ fieldType: "checkbox", required: true });
+      questions.find((question) => question.fieldName === "resume"),
+    ).toMatchObject({ fieldType: "file", label: "Resume", required: false });
     expect(
-      questions.find((question) => question.fieldName === "skills"),
+      questions.find((question) => question.fieldName === "cover_letter"),
     ).toMatchObject({
-      fieldType: "multiselect",
-      options: ["TypeScript", "SQL", "Figma"],
+      fieldType: "file",
+      label: "Cover letter",
+      required: false,
     });
   });
 
-  test("fills the form, its consent checkbox and the resume, and verifies cleanly", async () => {
+  test("fills the label-only form and the resume, and verifies cleanly", async () => {
     const plan = planFor("apply", standardFields);
     const page = await driver.open(plan.url);
     const filled = await gemAdapter.fill(page, plan);
 
     expect(filled.formFound).toBe(true);
     expect(filled.failures).toEqual([]);
-    expect(filled.filled).toBe(9);
+    expect(filled.filled).toBe(7);
 
     const verified = await gemAdapter.verify(page, plan);
 
     expect(verified.outcome).toBe("ok");
     expect(verified.problems).toEqual([]);
     expect(verified.captcha).toEqual({ present: false, provider: null });
-    expect(await page.locator("#first_name").inputValue()).toBe("Jane");
-    expect(await page.locator("#hear_about_us").inputValue()).toBe("Job board");
-    expect(await page.locator("#privacy_consent").isChecked()).toBe(true);
+    expect(await fieldInput(page, "First name").inputValue()).toBe("Jane");
+    expect(await fieldInput(page, "Email").inputValue()).toBe(
+      "jane.doe@example.test",
+    );
+    expect(await fieldInput(page, "Location").inputValue()).toBe("Toronto");
     expect(
-      await page
-        .locator("#resume")
-        .evaluate((input) =>
-          input instanceof HTMLInputElement ? (input.files?.length ?? 0) : 0,
-        ),
+      await fieldInput(page, "Resume").evaluate((input) =>
+        input instanceof HTMLInputElement ? (input.files?.length ?? 0) : 0,
+      ),
     ).toBe(1);
     expect(board.state.submissions).toBe(0);
-  });
-
-  test("repairs an answer a re-render cleared before diffing (§10.4)", async () => {
-    const plan = planFor("apply", standardFields);
-    const page = await driver.open(plan.url);
-
-    await gemAdapter.fill(page, plan);
-
-    await page.locator("#privacy_consent").uncheck();
-
-    const verified = await gemAdapter.verify(page, plan);
-
-    expect(verified.outcome).toBe("ok");
-    expect(await page.locator("#privacy_consent").isChecked()).toBe(true);
   });
 
   test("catches a value the DOM no longer matches (§10.4 diff mismatch)", async () => {

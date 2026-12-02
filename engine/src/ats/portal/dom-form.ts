@@ -10,6 +10,10 @@ import type { PortalQuestion } from "./html-form.ts";
  * Ported from Overture `0f52307d:src/server/dispatch/ats/browser-form.ts` (`readFormQuestions`). Rippling and Gem
  * render their forms client-side, so their readers call this; the parse still fails closed when the page has no
  * single application form or no labelled control.
+ *
+ * Newer boards build their fields from design-system components: the control has no `name` or `id`, its label is a
+ * span inside the field wrapper, and the required marker is an asterisk in that label. Such a board declares its
+ * field wrapper and label selector, and a control with no name or id is then named after its label.
  */
 
 const FIELD_TYPES: readonly (readonly [string, QuestionFieldType])[] = [
@@ -22,20 +26,37 @@ const FIELD_TYPES: readonly (readonly [string, QuestionFieldType])[] = [
   ["file", "file"],
 ];
 
+/** How a board marks one field when its controls carry no name or id. */
+export interface PortalDomFieldBox {
+  /** The wrapper around one field and its label. */
+  wrapper: string;
+  /** The label element inside the wrapper. */
+  label: string;
+}
+
+/** What a board's rendered form needs beyond its selector. */
+export interface PortalDomReadOptions {
+  /** The board's field wrapper and label, for controls that carry no name or id. */
+  fieldBox?: PortalDomFieldBox | undefined;
+}
+
 /**
  * Reads the controls of one application form from the rendered page.
  *
  * @param page The page the driver opened.
  * @param selector The board's one application form selector.
+ * @param options The board's field wrapper, for a form whose controls carry no name or id.
  * @returns The form's questions, in page order; empty when the page has no single form.
  */
 export async function readPortalFormQuestions(
   page: Page,
   selector: string,
+  options: PortalDomReadOptions = {},
 ): Promise<PortalQuestion[]> {
   return page.evaluate<
     PortalQuestion[],
     {
+      fieldBox: PortalDomFieldBox | null;
       fieldTypes: readonly (readonly [string, QuestionFieldType])[];
       selector: string;
     }
@@ -63,7 +84,74 @@ export async function readPortalFormQuestions(
         },
       };
 
+      const textOf = (id: string) => {
+        const node = document.querySelector(`[id="${CSS.escape(id)}"]`);
+
+        if (
+          node === null ||
+          node.matches(
+            "[data-testid*='screen-reader'], .sr-only, [class*='screen-reader'], [class*='visually-hidden']",
+          )
+        ) {
+          return "";
+        }
+
+        return dom.clean(node.textContent);
+      };
+
+      const labelledByOf = (element: Element) => {
+        const ids = element.getAttribute("aria-labelledby");
+
+        if (ids === null || ids.trim() === "") {
+          return "";
+        }
+
+        return ids
+          .split(/\s+/u)
+          .map((id) => textOf(id))
+          .filter((text) => text !== "")
+          .join(" ");
+      };
+
+      const boxOf = (element: Element) =>
+        input.fieldBox === null
+          ? null
+          : element.closest(input.fieldBox.wrapper);
+
+      const boxLabelOf = (element: Element) => {
+        const box = boxOf(element);
+
+        if (box === null || input.fieldBox === null) {
+          return null;
+        }
+
+        const label = box.querySelector(input.fieldBox.label);
+
+        if (label === null) {
+          return null;
+        }
+
+        return {
+          required: [...box.querySelectorAll("span, div, em, i, strong")].some(
+            (child) => child.textContent.trim() === "*",
+          ),
+          text: dom.clean(label.textContent),
+        };
+      };
+
       const labelFor = (element: Element) => {
+        const labelledBy = labelledByOf(element);
+
+        if (labelledBy !== "") {
+          return labelledBy;
+        }
+
+        const boxLabel = boxLabelOf(element);
+
+        if (boxLabel !== null && boxLabel.text !== "") {
+          return boxLabel.text;
+        }
+
         const ariaLabel = element.getAttribute("aria-label");
 
         if (ariaLabel !== null && ariaLabel.trim() !== "") {
@@ -106,8 +194,21 @@ export async function readPortalFormQuestions(
 
         const wrapping = element.closest("label");
 
-        return wrapping === null ? "" : dom.clean(wrapping.textContent);
+        if (wrapping !== null) {
+          const wrappingLabel = labelledByOf(wrapping);
+
+          return wrappingLabel === ""
+            ? dom.clean(wrapping.textContent)
+            : wrappingLabel;
+        }
+
+        return "";
       };
+
+      const markedRequired = (element: Element) =>
+        element.hasAttribute("required") ||
+        element.getAttribute("aria-required") === "true" ||
+        (boxLabelOf(element)?.required ?? false);
 
       const groupLabelFor = (element: Element) => {
         const fieldset = element.closest("fieldset");
@@ -144,32 +245,57 @@ export async function readPortalFormQuestions(
       const questions: PortalQuestion[] = [];
       const seen = new Set<string>();
 
-      for (const element of root.querySelectorAll("input, select, textarea")) {
-        const fieldName =
-          element.getAttribute("name") ?? element.getAttribute("id") ?? "";
+      const nameOf = (element: Element, label: string) => {
+        const own = element.getAttribute("name") ?? element.getAttribute("id");
 
+        if (own !== null && own !== "") {
+          return own;
+        }
+
+        if (input.fieldBox === null || label === "") {
+          return "";
+        }
+
+        const folded = label
+          .normalize("NFKD")
+          .replaceAll(/\p{M}/gu, "")
+          .toLowerCase()
+          .replaceAll(/[^\p{L}\p{N}]+/gu, "_")
+          .replaceAll(/^_+|_+$/gu, "");
+
+        return folded === "" ? "" : folded;
+      };
+
+      for (const element of root.querySelectorAll("input, select, textarea")) {
         if (
-          fieldName === "" ||
-          seen.has(fieldName) ||
-          (element instanceof HTMLInputElement &&
-            ["hidden", "submit", "button", "reset", "image"].includes(
-              element.type,
-            ))
+          element instanceof HTMLInputElement &&
+          ["hidden", "submit", "button", "reset", "image"].includes(
+            element.type,
+          )
         ) {
+          continue;
+        }
+
+        // A phone field's dial-code combobox belongs to the phone answer, not to a question of its own.
+        if (
+          element.getAttribute("role") === "combobox" &&
+          element.closest(
+            "[data-testid*='phone_number-code'], [data-testid*='phone-code'], [class*='phone-code'], [class*='phone-input']",
+          ) !== null
+        ) {
+          continue;
+        }
+
+        const label = labelFor(element);
+        const fieldName = nameOf(element, label);
+
+        if (fieldName === "" || seen.has(fieldName) || label === "") {
           continue;
         }
 
         seen.add(fieldName);
 
-        const label = labelFor(element);
-
-        if (label === "") {
-          continue;
-        }
-
-        const required =
-          element.hasAttribute("required") ||
-          element.getAttribute("aria-required") === "true";
+        const required = markedRequired(element);
 
         if (element instanceof HTMLSelectElement) {
           questions.push({
@@ -246,6 +372,10 @@ export async function readPortalFormQuestions(
 
       return questions;
     },
-    { fieldTypes: FIELD_TYPES, selector },
+    {
+      fieldBox: options.fieldBox ?? null,
+      fieldTypes: FIELD_TYPES,
+      selector,
+    },
   );
 }

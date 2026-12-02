@@ -82,6 +82,8 @@ export interface PortalAdapterConfig {
   resumeOrder?: "first" | "last" | undefined;
   /** The page-level resume input for boards that portal it outside the form (Jobvite). */
   pageResumeSelector?: string | undefined;
+  /** The resume input inside the form for boards whose uploads carry no name or id (Rippling, Gem). */
+  resumeLocator?: string | undefined;
   /** Copy the board shows when the employer has closed the posting; a fill never starts on that page. */
   closed?: RegExp | undefined;
   /**
@@ -373,6 +375,24 @@ async function uploadResume(
 
   if (plan.resume === null) {
     return true;
+  }
+
+  if (config.resumeLocator !== undefined) {
+    const input = context.scope.root.locator(config.resumeLocator).first();
+
+    if ((await input.count()) > 0) {
+      try {
+        await input.setInputFiles({
+          buffer: Buffer.from(plan.resume.bytes),
+          mimeType: "application/pdf",
+          name: plan.resume.filename,
+        });
+      } catch {
+        return false;
+      }
+
+      return true;
+    }
   }
 
   if (config.pageResumeSelector !== undefined) {

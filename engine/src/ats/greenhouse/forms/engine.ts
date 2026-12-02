@@ -1279,7 +1279,73 @@ async function readLiveForm(scope: FormScope) {
 
         const entry = element.closest("[class*='fieldEntry']");
 
-        return entry?.querySelector("label[for]")?.getAttribute("for") ?? "";
+        const forId = entry?.querySelector("label[for]")?.getAttribute("for");
+
+        if (forId !== null && forId !== undefined && forId !== "") {
+          return forId;
+        }
+
+        return dom.namelessOf(element)
+          ? (dom.labelBeforeOf(element)?.text ?? "")
+          : "";
+      },
+      /**
+       * Whether a control carries neither a name nor an id.
+       * @param element The control being read.
+       * @returns True when only the printed label can identify it.
+       */
+      namelessOf: (element: Element) =>
+        (element.getAttribute("name") ?? "") === "" &&
+        (element.getAttribute("id") ?? "") === "",
+      /**
+       * The label a field wrapper prints before its control, for a form whose controls carry no name, id or
+       * `label[for]`. Screen-reader-only text and help text are skipped, and the required asterisk is removed
+       * from the text and reported separately.
+       * @param element The control being read.
+       * @returns The label text and whether it carries the board's required marker, or null.
+       */
+      labelBeforeOf: (element: Element) => {
+        let node: Element = element;
+
+        for (let depth = 0; depth < 5; depth += 1) {
+          const parent: Element | null = node.parentElement;
+
+          if (parent === null) {
+            break;
+          }
+
+          for (const child of parent.children) {
+            if (child === node) {
+              break;
+            }
+
+            if (
+              child.matches("input, select, textarea, button") ||
+              child.hasAttribute("hidden") ||
+              child.getAttribute("aria-hidden") === "true" ||
+              (child instanceof HTMLElement &&
+                (child.dataset.testid ?? "").includes("screen-reader")) ||
+              /screen-reader|visually-hidden|sr-only/u.test(child.className)
+            ) {
+              continue;
+            }
+
+            const raw = child.textContent.replaceAll(/\s+/gu, " ").trim();
+
+            if (raw === "" || raw.length > 120) {
+              continue;
+            }
+
+            return {
+              required: /[*✱]/u.test(raw),
+              text: dom.textOf(child).replaceAll(/[*✱]/gu, "").trim(),
+            };
+          }
+
+          node = parent;
+        }
+
+        return null;
       },
       labelFor: (element: Element) => {
         const group = element.closest("[role='group'][aria-labelledby]");
@@ -1329,9 +1395,29 @@ async function readLiveForm(scope: FormScope) {
 
         const wrapping = element.closest("label");
 
-        return wrapping === null
+        if (wrapping !== null) {
+          const labelIds = wrapping.getAttribute("aria-labelledby");
+
+          if (labelIds !== null) {
+            const text = labelIds
+              .split(/\s+/u)
+              .map((value) => dom.textOf(dom.byId(value)))
+              .filter((part) => part !== "")
+              .join(" ");
+
+            if (text !== "") {
+              return text;
+            }
+          }
+
+          return dom.textOf(wrapping);
+        }
+
+        const before = dom.labelBeforeOf(element);
+
+        return before === null
           ? (element.getAttribute("name") ?? "")
-          : dom.textOf(wrapping);
+          : before.text;
       },
       nameOf: (element: Element) => {
         const own = element.getAttribute("name") ?? "";
@@ -1393,10 +1479,18 @@ async function readLiveForm(scope: FormScope) {
         const labelled = element.closest("[role='group'][aria-labelledby]");
         const ids = labelled?.getAttribute("aria-labelledby") ?? "";
 
-        return ids
-          .split(/\s+/u)
-          .filter((value) => value !== "")
-          .some((value) => dom.starredMarker(dom.byId(value)));
+        if (
+          ids
+            .split(/\s+/u)
+            .filter((value) => value !== "")
+            .some((value) => dom.starredMarker(dom.byId(value)))
+        ) {
+          return true;
+        }
+
+        return dom.namelessOf(element)
+          ? (dom.labelBeforeOf(element)?.required ?? false)
+          : false;
       },
       textOf: (node: Node | null) =>
         (node?.textContent ?? "").replaceAll(/\s+/gu, " ").trim(),
