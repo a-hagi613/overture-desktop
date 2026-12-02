@@ -89,6 +89,58 @@ export async function readPortalFormQuestions(
             .replaceAll(/\s+/gu, " ")
             .trim();
         },
+        /**
+         * Whether a placeholder only shows the expected shape ("MM/DD/YYYY") rather than the question.
+         * @param text The placeholder text.
+         * @returns True for a format hint.
+         */
+        looksLikeFormat(text: string) {
+          return (
+            /(?:mm|dd|yyyy|yy)[\s/\-.]*(?:mm|dd|yyyy|yy)/iu.test(text) ||
+            /^\s*(?:e\.g\.|eg\.|example)\b/iu.test(text) ||
+            /^[\d/\-.:,\s]+$/u.test(text)
+          );
+        },
+        /**
+         * Whether a text input opens a list of options (react-select, Paylocity's input-select).
+         * @param element The control being read.
+         * @returns True when the input drives a select.
+         */
+        isSelectLike(element: Element) {
+          if (
+            element.getAttribute("role") === "combobox" ||
+            element.getAttribute("aria-autocomplete") === "list" ||
+            element.getAttribute("aria-haspopup") === "listbox"
+          ) {
+            return true;
+          }
+
+          const wrapper = element.closest("[aria-haspopup='listbox']");
+
+          return wrapper?.querySelector("input") === element;
+        },
+      };
+
+      // A design-system label often wraps its own control and that control's chosen value ("Country United
+      // States"). Only the label's own words name the question.
+      const ownTextOf = (node: Element | null) => {
+        if (node === null) {
+          return "";
+        }
+
+        const clone = node.cloneNode(true);
+
+        if (!(clone instanceof Element)) {
+          return dom.clean(node.textContent);
+        }
+
+        for (const child of clone.querySelectorAll(
+          "input, select, textarea, [role='combobox'], [role='listbox'], [class*='single-value'], [class*='Select-value']",
+        )) {
+          child.remove();
+        }
+
+        return dom.clean(clone.textContent);
       };
 
       const textOf = (id: string) => {
@@ -142,7 +194,7 @@ export async function readPortalFormQuestions(
           required: [...box.querySelectorAll("span, div, em, i, strong")].some(
             (child) => child.textContent.trim() === "*",
           ),
-          text: dom.clean(label.textContent),
+          text: ownTextOf(label),
         };
       };
 
@@ -171,20 +223,32 @@ export async function readPortalFormQuestions(
           const label = root.querySelector(`label[for="${CSS.escape(id)}"]`);
 
           if (label !== null) {
-            return dom.clean(label.textContent);
+            const own = ownTextOf(label);
+
+            if (own !== "") {
+              return own;
+            }
           }
         }
 
         const placeholder = element.getAttribute("placeholder");
 
-        if (placeholder !== null && placeholder.trim() !== "") {
+        if (
+          placeholder !== null &&
+          placeholder.trim() !== "" &&
+          !dom.looksLikeFormat(placeholder)
+        ) {
           return dom.clean(placeholder);
         }
 
         const legend = element.closest("fieldset")?.querySelector("legend");
 
         if (legend !== null && legend !== undefined) {
-          return dom.clean(legend.textContent);
+          const own = ownTextOf(legend);
+
+          if (own !== "") {
+            return own;
+          }
         }
 
         const field = element.closest(
@@ -196,7 +260,11 @@ export async function readPortalFormQuestions(
         );
 
         if (fieldLabel !== null && fieldLabel !== undefined) {
-          return dom.clean(fieldLabel.textContent);
+          const own = ownTextOf(fieldLabel);
+
+          if (own !== "") {
+            return own;
+          }
         }
 
         const wrapping = element.closest("label");
@@ -204,9 +272,7 @@ export async function readPortalFormQuestions(
         if (wrapping !== null) {
           const wrappingLabel = labelledByOf(wrapping);
 
-          return wrappingLabel === ""
-            ? dom.clean(wrapping.textContent)
-            : wrappingLabel;
+          return wrappingLabel === "" ? ownTextOf(wrapping) : wrappingLabel;
         }
 
         return "";
@@ -319,9 +385,28 @@ export async function readPortalFormQuestions(
           continue;
         }
 
+        // The dial-code half of a phone field belongs to the phone answer, not to a question of its own.
+        if (
+          /phone.{0,20}country|country.{0,20}(?:code|phone)|dial(?:ling)?.{0,4}code/iu.test(
+            fieldName,
+          ) ||
+          /phone.{0,20}country|dial(?:ling)?.{0,4}code/iu.test(label)
+        ) {
+          continue;
+        }
+
         seen.add(fieldName);
 
         const required = markedRequired(element);
+
+        const sameControls = (kind: "checkbox" | "radio") =>
+          [
+            ...root.querySelectorAll<HTMLInputElement>(`input[type="${kind}"]`),
+          ].filter(
+            (candidate) =>
+              candidate.getAttribute("name") === fieldName ||
+              candidate.getAttribute("id") === fieldName,
+          );
 
         if (element instanceof HTMLSelectElement) {
           questions.push({
@@ -349,11 +434,7 @@ export async function readPortalFormQuestions(
           continue;
         }
 
-        const radios = [
-          ...root.querySelectorAll<HTMLInputElement>(
-            `input[type="radio"][name="${CSS.escape(fieldName)}"]`,
-          ),
-        ];
+        const radios = sameControls("radio");
 
         if (radios.length > 0) {
           questions.push({
@@ -367,11 +448,7 @@ export async function readPortalFormQuestions(
           continue;
         }
 
-        const boxes = [
-          ...root.querySelectorAll<HTMLInputElement>(
-            `input[type="checkbox"][name="${CSS.escape(fieldName)}"]`,
-          ),
-        ];
+        const boxes = sameControls("checkbox");
 
         if (boxes.length > 0) {
           questions.push({
@@ -379,6 +456,40 @@ export async function readPortalFormQuestions(
             fieldType: boxes.length > 1 ? "multiselect" : "checkbox",
             label: groupLabelFor(element) || label,
             options: boxes.map((box) => optionLabelFor(box)),
+            required,
+          });
+
+          continue;
+        }
+
+        // A text input that drives a select (react-select and Paylocity's input-select) is an option question,
+        // not free text: the plan must match one of the widget's options and the fill must choose it.
+        if (element instanceof HTMLInputElement && dom.isSelectLike(element)) {
+          const owner = element.getAttribute("aria-owns") ?? "";
+
+          const wrapper = element.closest(
+            "[aria-haspopup='listbox'], [class*='select'], [class*='Select']",
+          );
+
+          const list =
+            owner === ""
+              ? (wrapper?.querySelector("[role='listbox']") ?? null)
+              : document.querySelector(`[id="${CSS.escape(owner)}"]`);
+
+          questions.push({
+            fieldName,
+            fieldType: "select",
+            label,
+            options:
+              list === null
+                ? []
+                : [...list.querySelectorAll("[role='option']")].flatMap(
+                    (option) => {
+                      const text = ownTextOf(option);
+
+                      return text === "" ? [] : [text];
+                    },
+                  ),
             required,
           });
 

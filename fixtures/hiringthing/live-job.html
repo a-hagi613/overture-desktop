@@ -2,22 +2,203 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Sample Role @ Sample Tenant</title>
+    <title>Sample PT Driver @ Sample Tenant</title>
   </head>
   <body id="sample-tenant">
-    <!-- Shape recorded from a live HiringThing posting, with an invented tenant and ids. -->
+    <!--
+      Shape recorded from a live HiringThing posting (issue #154), with an invented tenant, ids and person.
+      The page carries the apply button, the page-level resume input and the form React mounts: MUI text fields,
+      the native `user.phoneCountry` dial-code select beside the phone, the react-select country (`role="combobox"`
+      with its `.Select-value-label`), the "(required)"-only state label and the SMS opt-in checkbox that the
+      board enables and checks once a phone number is typed.
+    -->
+    <input class="dz-hidden-input" type="file" />
+
     <main>
-      <h1>Sample Role</h1>
+      <h1>Sample PT Driver</h1>
       <p>Sample City, ST</p>
       <button type="button" id="apply-for-this-position">
         Apply for this position
       </button>
-      <div id="application-form-container"></div>
+      <div id="application-form-container">
+        <form id="job-application-form">
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.first_name">First Name (required)</label>
+            <input id="user.first_name" name="user.first_name" type="text" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.last_name">Last Name (required)</label>
+            <input id="user.last_name" name="user.last_name" type="text" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.preferred_name">Preferred Name</label>
+            <input id="user.preferred_name" name="user.preferred_name" type="text" />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.email">Email Address (required)</label>
+            <input id="user.email" name="user.email" type="email" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.phone">Phone (required)</label>
+            <div class="phone-input">
+              <select id="user.phoneCountry" name="user.phoneCountry">
+                <option value="">International</option>
+                <option value="US" selected>United States</option>
+                <option value="CA">Canada</option>
+                <option value="GB">United Kingdom</option>
+              </select>
+              <input id="user.phone" name="user.phone" type="tel" required />
+            </div>
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.address1">Address 1: (required)</label>
+            <input id="user.address1" name="user.address1" type="text" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.address2">Address 2:</label>
+            <input id="user.address2" name="user.address2" type="text" />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.city">City: (required)</label>
+            <input id="user.city" name="user.city" type="text" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.state" id="user.state_label" tabindex="-1"> (required)</label>
+            <input id="user.state" name="user.state" type="text" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.zip">Zip/Postal Code: (required)</label>
+            <input id="user.zip" name="user.zip" type="text" required />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.country">Country: (required)</label>
+            <div class="Select">
+              <div class="Select-control">
+                <div class="Select-multi-value-wrapper" id="react-select-2--value">
+                  <div class="Select-value">
+                    <span class="Select-value-label" role="option" aria-selected="true"
+                      >United States</span
+                    >
+                  </div>
+                  <div class="Select-input">
+                    <input
+                      id="user.country"
+                      role="combobox"
+                      aria-expanded="false"
+                      aria-haspopup="false"
+                      aria-owns=""
+                      type="text"
+                      value=""
+                    />
+                  </div>
+                </div>
+              </div>
+              <div class="Select-menu" role="listbox" hidden></div>
+            </div>
+          </div>
+          <div class="ob form-group contact-preference">
+            <label class="form-group-label">Opt-In Text Messaging</label>
+            <div class="ob form-control checkbox form-field-input">
+              <label>
+                <input
+                  type="checkbox"
+                  name="user.contact_preference"
+                  id="user.contact_preference"
+                  disabled
+                  value=""
+                />
+                <span class="ob typography body2 normal neutral"
+                  >I agree to receive text message updates about my application</span
+                >
+              </label>
+            </div>
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="user.linkedin_url">LinkedIn URL</label>
+            <input id="user.linkedin_url" name="user.linkedin_url" type="text" />
+          </div>
+          <div class="ob deprecated-form-group vertical">
+            <label for="app.where_from">Where did you hear about us? (required)</label>
+            <input id="app.where_from" name="app.where_from" type="text" required />
+          </div>
+          <div class="ob form-group disclosure">
+            <div class="ob form-control checkbox form-field-input">
+              <label>
+                <input type="checkbox" name="disclosure_agree" id="disclosure_agree" value="" />
+                <span
+                  >I confirm that I have read, understand and agree to the above statement.</span
+                >
+              </label>
+            </div>
+          </div>
+          <div class="ob form-group subscribe">
+            <div class="ob form-control checkbox form-field-input">
+              <label>
+                <input type="checkbox" name="subscribe" id="subscribe" value="" />
+                <span>Subscribe! Please notify me of new opportunities as they are posted.</span>
+              </label>
+            </div>
+          </div>
+          <button type="submit">Submit Application</button>
+        </form>
+      </div>
       <form id="job-alert">
         <label for="alert-email">Enter your email address</label>
         <input id="alert-email" name="user[email]" type="email" />
         <button type="submit">send</button>
       </form>
     </main>
+    <script>
+      // The live board enables and checks its SMS opt-in once the applicant types a phone number.
+      const phone = document.getElementById("user.phone");
+      const contact = document.getElementById("user.contact_preference");
+
+      phone.addEventListener("input", () => {
+        if (phone.value.trim() === "") {
+          return;
+        }
+
+        contact.disabled = false;
+        contact.checked = true;
+      });
+
+      // react-select v1's country widget: the chosen label lives in `.Select-value-label`, the input is only the
+      // search box, and the option menu renders on input.
+      const wrapper = document.querySelector(".Select");
+      const input = wrapper.querySelector("input");
+      const shown = wrapper.querySelector(".Select-value-label");
+      const menu = wrapper.querySelector("[role='listbox']");
+      const all = ["United States", "Canada", "Mexico", "United Kingdom"];
+
+      const render = () => {
+        const query = input.value.trim().toLowerCase();
+        menu.replaceChildren(
+          ...all
+            .filter((option) => option.toLowerCase().includes(query))
+            .map((option) => {
+              const node = document.createElement("div");
+              node.setAttribute("role", "option");
+              node.textContent = option;
+              node.addEventListener("mousedown", (event) => {
+                event.preventDefault();
+                shown.textContent = option;
+                input.value = "";
+                menu.hidden = true;
+              });
+              return node;
+            }),
+        );
+        menu.hidden = false;
+      };
+
+      input.addEventListener("focus", () => {
+        input.value = shown.textContent;
+      });
+      input.addEventListener("input", render);
+      input.addEventListener("blur", () => {
+        input.value = "";
+        menu.hidden = true;
+      });
+    </script>
   </body>
 </html>
