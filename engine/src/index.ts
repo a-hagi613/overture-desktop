@@ -30,6 +30,7 @@ import { browserOpenerFromEnvironment } from "./auth/browser.ts";
 import { createSignInService } from "./auth/service.ts";
 import { createEncryptedTokenStore } from "./auth/token-store.ts";
 import { createEncryptedRelayPairingStore } from "./relay/pairing-store.ts";
+import { createPairingController } from "./relay/pairing-controller.ts";
 import { createRelayClient } from "./relay/relay-client.ts";
 import {
   engineLoopbackFetch,
@@ -260,8 +261,17 @@ async function startFromStdin(): Promise<void> {
     },
   });
 
+  const pairing = createPairingController({
+    fetchImpl: async (url, init) => await fetch(url, init),
+    holder: relayPairings,
+    serverOrigin: config.serverOrigin,
+    store: relayPairingStore,
+    tokens: tokenStore,
+  });
+
   const server = startEngineServer({
     auth,
+    pairing,
     database,
     applications,
     store,

@@ -18,6 +18,9 @@ import {
   ApplicationDetailSchema,
   AuthSignInResponseSchema,
   AuthSignOutResponseSchema,
+  PairingConfirmRequestSchema,
+  PairingStartResponseSchema,
+  PairingStatusResponseSchema,
   ApplicationStateSchema,
   ApplicationSummarySchema,
   ApproveRequestSchema,
@@ -54,6 +57,7 @@ import { BillingError } from "../auth/service.ts";
 import { ROLE_CATEGORIES } from "@overture/shared/freehire-role-data";
 import type { AiClient } from "../ai/client.ts";
 import type { SignInService } from "../auth/service.ts";
+import type { PairingController } from "../relay/pairing-controller.ts";
 import type { MailAccountStore } from "../mail/account.ts";
 import type { MailTestResult } from "../mail/connection-test.ts";
 import { parseMailHost } from "../mail/host.ts";
@@ -154,6 +158,8 @@ export interface EngineApiDependencies {
   recovery?: RecoveryDependencies;
   /** Desktop sign-in and the server calls that need the device token (`§11.1`); omitted in a unit test. */
   auth?: SignInService;
+  /** The phone pairing the Settings screen drives (`§13`); omitted in a unit test. */
+  pairing?: PairingController;
   /** The user's mailbox (`§12`); omitted in a unit test that does not exercise it. */
   mail?: MailApiDependencies | undefined;
 }
@@ -393,6 +399,56 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
         502,
       );
     }
+  });
+
+  app.get("/api/v1/pairing", async (context) => {
+    if (dependencies.pairing === undefined) {
+      return context.json({ error: "unavailable" }, 503);
+    }
+
+    try {
+      return context.json(
+        PairingStatusResponseSchema.parse(await dependencies.pairing.status()),
+      );
+    } catch {
+      return context.json({ error: "unavailable" }, 409);
+    }
+  });
+
+  app.post("/api/v1/pairing/start", async (context) => {
+    if (dependencies.pairing === undefined) {
+      return context.json({ error: "unavailable" }, 503);
+    }
+
+    try {
+      return context.json(
+        PairingStartResponseSchema.parse(await dependencies.pairing.start()),
+      );
+    } catch {
+      return context.json({ error: "unavailable" }, 409);
+    }
+  });
+
+  app.post("/api/v1/pairing/confirm", async (context) => {
+    const parsed = PairingConfirmRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+
+    if (dependencies.pairing === undefined || !parsed.success) {
+      return context.json({ error: "invalid" }, 422);
+    }
+
+    const kept = await dependencies.pairing.confirm(parsed.data.code);
+
+    return kept
+      ? context.json({ ok: true })
+      : context.json({ error: "code_mismatch" }, 409);
+  });
+
+  app.post("/api/v1/pairing/forget", (context) => {
+    dependencies.pairing?.forget();
+
+    return context.json({ ok: true });
   });
 
   app.post("/api/v1/auth/sign-out", (context) => {
