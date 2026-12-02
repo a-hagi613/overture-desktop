@@ -1,0 +1,257 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  answerFrame,
+  createRelayClient,
+} from "@overture/engine/relay/relay-client";
+import type {
+  LocalAnswer,
+  RelaySocket,
+} from "@overture/engine/relay/relay-client";
+import {
+  deriveRelayKey,
+  generatePhoneKeyPair,
+  openRelayEnvelope,
+  sealRelayEnvelope,
+} from "@overture/shared/phone-crypto";
+import { generatePairingSecret } from "@overture/shared/pairing";
+import { RelayEnvelopeSchema } from "@overture/shared/relay";
+
+const RELAY_ID = "relay_engine_0001";
+
+/**
+ * Builds a desktop-side pairing and the phone's key that opens the desktop's answers.
+ * @returns The desktop key for the engine, the phone key for the test, and the phone's sealing function.
+ */
+async function pairing() {
+  const desktop = await generatePhoneKeyPair();
+  const phone = await generatePhoneKeyPair();
+  const secret = generatePairingSecret();
+
+  const desktopKey = await deriveRelayKey(
+    desktop.privateKey,
+    phone.publicKey,
+    RELAY_ID,
+    secret,
+  );
+
+  const phoneKey = await deriveRelayKey(
+    phone.privateKey,
+    desktop.publicKey,
+    RELAY_ID,
+    secret,
+  );
+
+  return { desktopKey, phoneKey };
+}
+
+/**
+ * A phone request sealed as the phone would send it.
+ * @param phoneKey The phone's relay key.
+ * @param id The frame id.
+ * @param counter The phone's counter.
+ * @param request The request payload.
+ * @returns The envelope's JSON text.
+ */
+async function phoneFrame(
+  phoneKey: CryptoKey,
+  id: string,
+  counter: number,
+  request: { method: "GET"; path: string },
+): Promise<string> {
+  const envelope = await sealRelayEnvelope(
+    phoneKey,
+    { sender: "phone", relayId: RELAY_ID, id, kind: "request", counter },
+    request,
+  );
+
+  return JSON.stringify(envelope);
+}
+
+describe("§13 engine answers only the phone allow-list", () => {
+  test("an allowed GET is answered with a response sealed to the phone", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const text = await phoneFrame(phoneKey, "req_1", 1, {
+      method: "GET",
+      path: "/api/v1/today",
+    });
+
+    const reply = await answerFrame(text, {
+      key: desktopKey,
+      relayId: RELAY_ID,
+      lastPhoneCounter: 0,
+      nextDesktopCounter: 1,
+      answer: async () => answered({ status: 200, body: '{"ready":3}' }),
+    });
+
+    expect(reply.kind).toBe("reply");
+
+    if (reply.kind !== "reply") {
+      return;
+    }
+
+    const opened = await openRelayEnvelope(
+      phoneKey,
+      RelayEnvelopeSchema.parse(JSON.parse(reply.text)),
+      0,
+      "desktop",
+    );
+
+    expect(opened).toEqual({
+      ok: true,
+      counter: 1,
+      plaintext: { status: 200, body: '{"ready":3}' },
+    });
+  });
+
+  test("a route outside the allow-list is refused with 403 and never reaches the handler", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const text = await phoneFrame(phoneKey, "req_2", 1, {
+      method: "GET",
+      path: "/api/v1/settings",
+    });
+
+    let reached = false;
+
+    const reply = await answerFrame(text, {
+      key: desktopKey,
+      relayId: RELAY_ID,
+      lastPhoneCounter: 0,
+      nextDesktopCounter: 1,
+      answer: async () => {
+        reached = true;
+
+        return answered({ status: 200, body: "{}" });
+      },
+    });
+
+    expect(reached).toBe(false);
+    expect(reply.kind).toBe("reply");
+
+    if (reply.kind !== "reply") {
+      return;
+    }
+
+    const opened = await openRelayEnvelope(
+      phoneKey,
+      RelayEnvelopeSchema.parse(JSON.parse(reply.text)),
+      0,
+      "desktop",
+    );
+
+    expect(opened).toMatchObject({ ok: true, plaintext: { status: 403 } });
+  });
+
+  test("a replayed phone frame is ignored and the handler is not called", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const text = await phoneFrame(phoneKey, "req_3", 4, {
+      method: "GET",
+      path: "/api/v1/health",
+    });
+
+    const reply = await answerFrame(text, {
+      key: desktopKey,
+      relayId: RELAY_ID,
+      lastPhoneCounter: 4,
+      nextDesktopCounter: 1,
+      answer: async () => answered({ status: 200, body: "{}" }),
+    });
+
+    expect(reply).toEqual({ kind: "ignored", reason: "replay" });
+  });
+
+  test("a frame that does not open with this pairing's key is ignored", async () => {
+    const { desktopKey } = await pairing();
+    const stranger = await pairing();
+
+    const text = await phoneFrame(stranger.phoneKey, "req_4", 1, {
+      method: "GET",
+      path: "/api/v1/health",
+    });
+
+    const reply = await answerFrame(text, {
+      key: desktopKey,
+      relayId: RELAY_ID,
+      lastPhoneCounter: 0,
+      nextDesktopCounter: 1,
+      answer: async () => answered({ status: 200, body: "{}" }),
+    });
+
+    expect(reply).toEqual({ kind: "ignored", reason: "authentication" });
+  });
+});
+
+describe("§13 engine relay connection", () => {
+  test("with no device token the relay stays disconnected and never connects", () => {
+    let connects = 0;
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => null },
+      pairing: () => null,
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: () => {
+        connects += 1;
+
+        return fakeSocket();
+      },
+    });
+
+    expect(client.connect()).toBe("signed_out");
+    expect(connects).toBe(0);
+  });
+
+  test("the device token is read at each connect, never cached, and sent as a bearer", async () => {
+    const { desktopKey } = await pairing();
+    let token: string | null = "tok_one";
+    const seen: string[] = [];
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => token },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => answered({ status: 200, body: "{}" }),
+      connect: (url, headers) => {
+        seen.push(`${url} ${headers.authorization ?? ""}`);
+
+        return fakeSocket();
+      },
+    });
+
+    expect(client.connect()).toBe("connected");
+
+    token = null;
+
+    expect(client.connect()).toBe("signed_out");
+    expect(seen).toEqual([
+      "wss://overture-next.example.test/v1/relay?role=desktop&relayId=relay_engine_0001 Bearer tok_one",
+    ]);
+  });
+});
+
+/**
+ * A local handler that answers with the given value.
+ * @param value The answer.
+ * @returns The handler's answer, as a promise.
+ */
+async function answered(value: LocalAnswer): Promise<LocalAnswer> {
+  return new Promise<LocalAnswer>((resolve) => {
+    resolve(value);
+  });
+}
+
+/**
+ * A socket that records what is sent and does nothing else.
+ * @returns A fake socket.
+ */
+function fakeSocket(): RelaySocket {
+  return {
+    send: () => undefined,
+    close: () => undefined,
+    onMessage: () => undefined,
+    onClose: () => undefined,
+  };
+}
