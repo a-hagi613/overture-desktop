@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 
+import { fromBase64Url, toBase64Url } from "./base64url.ts";
 import {
   RELAY_PROTOCOL_VERSION,
   RelayEnvelopeSchema,
@@ -22,6 +23,21 @@ import {
 import type { RelayEnvelope, RelayRequest, RelayResponse } from "./relay.ts";
 
 const encoder = new TextEncoder();
+
+/**
+ * The pairing secret as the bytes HKDF mixes in. It must decode to 32 bytes, so a short or malformed secret is refused.
+ * @param pairingSecret The base64url secret from the QR code.
+ * @returns Its 32 decoded bytes.
+ */
+function pairingSecretBytes(pairingSecret: string): Uint8Array<ArrayBuffer> {
+  const bytes = fromBase64Url(pairingSecret);
+
+  if (bytes.length !== 32) {
+    throw new Error("pairing secret must be 32 bytes");
+  }
+
+  return bytes;
+}
 
 /** The frame kinds a header may carry. */
 type RelayFrameKind = RelayEnvelope["kind"];
@@ -37,46 +53,6 @@ export type RelaySender = "phone" | "desktop";
 export type RelayPayload = RelayRequest | RelayResponse;
 
 const RelayPayloadSchema = z.union([RelayRequestSchema, RelayResponseSchema]);
-
-/**
- * Encodes bytes as unpadded base64url. Written by hand because `shared` also runs in the browser, where `Buffer`
- * does not exist.
- * @param bytes The bytes to encode.
- * @returns The base64url text.
- */
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-
-  for (const byte of bytes) {
-    binary += String.fromCodePoint(byte);
-  }
-
-  return btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/[=]+$/u, "");
-}
-
-/**
- * Decodes unpadded base64url. Text that is not base64url yields an empty array, so the caller's length check refuses it.
- * @param text The base64url text.
- * @returns The decoded bytes.
- */
-function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
-  if (!/^[A-Za-z0-9_-]*$/u.test(text)) {
-    return new Uint8Array(0);
-  }
-
-  const padded = text.replaceAll("-", "+").replaceAll("_", "/");
-  const binary = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
-  const bytes = new Uint8Array(binary.length);
-
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.codePointAt(index) ?? 0;
-  }
-
-  return bytes;
-}
 
 /** HKDF `info` label: binds the derived key to this protocol and version. */
 const HKDF_INFO = encoder.encode(`overture-relay-v${RELAY_PROTOCOL_VERSION}`);
@@ -150,12 +126,15 @@ export async function generatePhoneKeyPair(): Promise<PhoneKeyPair> {
  * @param privateKey Our ECDH private key.
  * @param peerPublicKey The peer's base64url public point.
  * @param relayId The pairing's relay id.
+ * @param pairingSecret The one-time secret from the QR code. It is mixed into the key material, so only the device
+ *   that scanned the QR can derive the key, even if the server relayed both public keys.
  * @returns A non-extractable AES-GCM key usable for encrypt and decrypt.
  */
 export async function deriveRelayKey(
   privateKey: CryptoKey,
   peerPublicKey: string,
   relayId: string,
+  pairingSecret: string,
 ): Promise<CryptoKey> {
   const peerRaw = publicKeySchema.parse(peerPublicKey);
 
@@ -173,9 +152,20 @@ export async function deriveRelayKey(
     256,
   );
 
-  const hkdfKey = await crypto.subtle.importKey("raw", shared, "HKDF", false, [
-    "deriveKey",
-  ]);
+  const keyMaterial = new Uint8Array(
+    shared.byteLength + pairingSecretBytes(pairingSecret).length,
+  );
+
+  keyMaterial.set(new Uint8Array(shared), 0);
+  keyMaterial.set(pairingSecretBytes(pairingSecret), shared.byteLength);
+
+  const hkdfKey = await crypto.subtle.importKey(
+    "raw",
+    keyMaterial,
+    "HKDF",
+    false,
+    ["deriveKey"],
+  );
 
   return crypto.subtle.deriveKey(
     {

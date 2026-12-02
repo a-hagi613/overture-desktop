@@ -431,16 +431,14 @@ describe("§15 server routes and bodies", () => {
       PairFinishRequestSchema.safeParse({
         relayId: "relay_1",
         phonePublicKey: "key",
-        pairingSecret: "s".repeat(20),
-        code: "123456",
+        authKey: "a".repeat(43),
       }).success,
     ).toBe(true);
     expect(
       PairFinishRequestSchema.safeParse({
         relayId: "relay_1",
         phonePublicKey: "key",
-        pairingSecret: "s".repeat(20),
-        code: "12345",
+        authKey: "a".repeat(20),
       }).success,
     ).toBe(false);
   });
