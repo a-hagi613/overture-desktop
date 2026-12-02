@@ -8,12 +8,16 @@ import { LoadingNote } from "../onboarding/loading-note.tsx";
 import { Card } from "../ui/card.tsx";
 import { FactRow } from "./fact-row.tsx";
 
-/** The details every application asks for, in Overture's order (`src/shared/key-details.ts`). */
+/** The details the profile always shows, in Overture's order (`src/shared/key-details.ts`). */
 const KEY_DETAIL_KEYS: readonly FactKey[] = [
   "legal_name",
   "email",
   "phone",
+  "street_address_line1",
+  "street_address_line2",
   "current_city",
+  "state_region",
+  "postal_code",
   "current_country",
   "work_auth",
   "sponsorship_required",

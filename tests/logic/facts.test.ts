@@ -44,6 +44,22 @@ describe("§8 fact keys", () => {
     expect(isTier2FactKey("legal_name")).toBe(false);
   });
 
+  test("keeps the optional address facts in the second tier", () => {
+    const addressKeys = [
+      "street_address_line1",
+      "street_address_line2",
+      "postal_code",
+      "state_region",
+    ] as const;
+
+    for (const key of addressKeys) {
+      expect(TIER_2_FACT_KEYS).toContain(key);
+      expect(TIER_1_FACT_KEYS).not.toContain(key);
+      expect(isTier2FactKey(key)).toBe(true);
+      expect(factLabelFor(key)).not.toBeNull();
+    }
+  });
+
   test("recognises a fact key and its scopes", () => {
     expect(isFactKey("legal_name")).toBe(true);
     expect(isFactKey("favourite_colour")).toBe(false);

@@ -245,7 +245,7 @@ export const copy = {
     factsIntro:
       "The facts every application uses. Change one here and every later answer uses the new value.",
     factsKeyDetails: "Key details",
-    factsKeyDetailsNote: "The details every application asks for.",
+    factsKeyDetailsNote: "The details most applications ask for.",
     factsOther: "Other details",
     factsFromResume: "From your resume",
     factsTyped: "You typed this",

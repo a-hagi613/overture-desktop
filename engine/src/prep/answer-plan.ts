@@ -26,6 +26,7 @@ import type { AiClient } from "../ai/client.ts";
 import { isOptionField, isProseField } from "./form.ts";
 import type { FormField } from "./form.ts";
 import {
+  isStateOrRegionQuestion,
   isTemplateLeftover,
   lookupCatalog,
   mapQuestionByRules,
@@ -554,6 +555,24 @@ export function createAiQuestionMapper(ai: AiClient): QuestionMapper {
 }
 
 /**
+ * Keeps a state or region question off the country fact, even when a model or the bank names the country.
+ * A state is not the country: the field either takes the saved region or goes to Needs you.
+ * @param field The question's field.
+ * @param mapping What the mapper decided.
+ * @returns The mapping, with `current_country` replaced by `state_region` for a region question.
+ */
+function withoutCountryForRegion(
+  field: FormField,
+  mapping: QuestionMapping,
+): QuestionMapping {
+  return mapping.kind === "fact" &&
+    mapping.factKey === "current_country" &&
+    isStateOrRegionQuestion(field.label)
+    ? { factKey: "state_region", kind: "fact" }
+    : mapping;
+}
+
+/**
  * Plans every field of one form.
  *
  * @param input The form, the saved facts, the bank, the optional mapper and the job's country.
@@ -653,15 +672,17 @@ export async function answerPlan(input: AnswerPlanInput): Promise<AnswerPlan> {
   const needsWriting: WritingRequest[] = [];
 
   for (const decision of decisions) {
+    const mapping = withoutCountryForRegion(decision.field, decision.mapping);
+
     const plannedField = answerField(
       decision.field,
-      decision.mapping,
+      mapping,
       decision.mapper,
       input,
     );
 
     if (
-      decision.mapping.kind === "open_text" &&
+      mapping.kind === "open_text" &&
       isProseField(decision.field.fieldType)
     ) {
       needsWriting.push({

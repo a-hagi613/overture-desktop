@@ -16,6 +16,19 @@ describe("the gaps screen starts from what the resume found (SPEC §7.0 step 3)"
     }
   });
 
+  test("the optional address facts are never asked in the gaps step", () => {
+    const addressKeys = [
+      "street_address_line1",
+      "street_address_line2",
+      "postal_code",
+      "state_region",
+    ] as const;
+
+    for (const key of addressKeys) {
+      expect(GAP_FACT_KEYS).not.toContain(key);
+    }
+  });
+
   test("covers contact, links, work authorization, salary, start, relocation and EEO", () => {
     const expected: FactKey[] = [
       "legal_name",

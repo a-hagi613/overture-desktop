@@ -135,6 +135,73 @@ describe("§7.0 step 2: extract grounded facts and resume lines", () => {
     }
   });
 
+  test("keeps the address facts the resume states plainly", async () => {
+    const text = [
+      "JORDAN AVERY",
+      "123 Sample Street, Suite 400",
+      "Ottawa, ON K1A 0B1",
+      "Canada",
+    ].join("\n");
+
+    const result = await readResume({
+      ai: clientReturning([
+        JSON.stringify({
+          ...extracted,
+          addressLine1: "123 Sample Street",
+          addressLine2: "Suite 400",
+          postalCode: "K1A 0B1",
+          stateRegion: "ON",
+        }),
+      ]),
+      identity: { name: "Jordan Avery", email: "jordan.avery@example.test" },
+      text,
+    });
+
+    const values = new Map(result.facts.map((fact) => [fact.key, fact.value]));
+
+    expect(values.get("street_address_line1")).toBe("123 Sample Street");
+    expect(values.get("street_address_line2")).toBe("Suite 400");
+    expect(values.get("postal_code")).toBe("K1A 0B1");
+    expect(values.get("state_region")).toBe("ON");
+  });
+
+  test("drops an address fact the resume does not spell out", async () => {
+    const result = await readResume({
+      ai: clientReturning([
+        JSON.stringify({
+          ...extracted,
+          addressLine1: "99 Invented Road",
+          addressLine2: "Suite 1",
+          postalCode: "K1A 0B1",
+          stateRegion: "ON",
+        }),
+      ]),
+      identity: { name: "Jordan Avery", email: "jordan.avery@example.test" },
+      text: "JORDAN AVERY\nWorked on payments in Ottawa, Canada.",
+    });
+
+    const values = new Map(result.facts.map((fact) => [fact.key, fact.value]));
+
+    expect(values.has("street_address_line1")).toBe(false);
+    expect(values.has("street_address_line2")).toBe(false);
+    expect(values.has("postal_code")).toBe(false);
+    expect(values.has("state_region")).toBe(false);
+  });
+
+  test("a short region is only kept when the resume writes it as that token", async () => {
+    const result = await readResume({
+      ai: clientReturning([
+        JSON.stringify({ ...extracted, stateRegion: "ON" }),
+      ]),
+      identity: { name: "Jordan Avery", email: "jordan.avery@example.test" },
+      text: "JORDAN AVERY\nBuilt a payments system based on Go and Postgres.",
+    });
+
+    const values = new Map(result.facts.map((fact) => [fact.key, fact.value]));
+
+    expect(values.has("state_region")).toBe(false);
+  });
+
   test("numbers the resume lines a cover letter can cite", async () => {
     const read = await extractResumeText(
       new Uint8Array(await Bun.file(pdfPath).arrayBuffer()),

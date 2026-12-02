@@ -78,6 +78,12 @@ const RESUME_FACTS = {
   email: "alex@example.test",
   phone: "+1 555 0100",
   current_job_title: "Platform engineer",
+  current_city: "Toronto",
+  current_country: "Canada",
+  street_address_line1: "123 Sample Street",
+  street_address_line2: "Suite 400",
+  postal_code: "M5V 2T6",
+  state_region: "ON",
 };
 
 const RESUME_LINES = [
@@ -818,6 +824,32 @@ test.describe("onboarding and settings", () => {
     await expect(page.getByText("Alex Updated")).toBeVisible();
   });
 
+  test("Settings shows the optional address facts and saves an edit", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    seed.signedIn = true;
+    seed.resumeUploaded = true;
+    seed.facts = { ...RESUME_FACTS };
+
+    await mockEngine(page, seed);
+    await page.goto("/settings");
+
+    await expect(page.getByText("123 Sample Street")).toBeVisible();
+    await expect(page.getByText("Suite 400")).toBeVisible();
+    await expect(page.getByText("M5V 2T6")).toBeVisible();
+    await expect(page.getByText("ON", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Postal / ZIP code" }).click();
+    await page.getByLabel("Postal / ZIP code").fill("M5V 3A8");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect.poll(() => seed.facts.postal_code).toBe("M5V 3A8");
+    expect(seed.userFactKeys).toContain("postal_code");
+    await expect(page.getByText("M5V 3A8")).toBeVisible();
+  });
+
   test("a fresh user completes onboarding Steps 1–6, then changes Settings", async ({
     page,
   }) => {
@@ -1037,6 +1069,8 @@ test.describe("onboarding and settings", () => {
           ),
           fullPage: true,
         });
+
+        seed.facts = { ...RESUME_FACTS };
 
         await page.goto("/settings");
 
