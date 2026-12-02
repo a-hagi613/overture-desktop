@@ -334,6 +334,13 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
 
   const blankQuestion = "What is your favourite testing framework, and why?";
 
+  // With a drafted cover letter the saved answers show four at first; open the rest to reach the blank question.
+  const showMore = drawer.getByRole("button", { name: /Show more/u });
+
+  if (await showMore.isVisible()) {
+    await showMore.click();
+  }
+
   await drawer
     .getByRole("button", { name: `Edit answer: ${blankQuestion}` })
     .click();
