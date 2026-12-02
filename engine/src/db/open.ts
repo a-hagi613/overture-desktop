@@ -31,6 +31,7 @@ import {
   questions,
   searchProfiles,
   settings,
+  userResumes,
 } from "@overture/shared/db/desktop-schema";
 
 const desktopSchema = {
@@ -50,6 +51,7 @@ const desktopSchema = {
   questions,
   searchProfiles,
   settings,
+  userResumes,
 };
 
 export type EngineSchema = typeof desktopSchema;

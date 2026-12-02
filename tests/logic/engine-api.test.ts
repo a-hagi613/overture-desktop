@@ -47,6 +47,7 @@ function startApi(
     version: "0.1.0",
     security: security ?? { token: TOKEN, allowedOrigins: [SHELL_ORIGIN] },
     bus: engine.bus,
+    vault: engine.vault,
   });
 
   servers.push(server);

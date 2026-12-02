@@ -331,6 +331,39 @@ export function flattenGreenhouseQuestions(
 }
 
 /**
+ * Fetches one posting's description, returning null when the posting is gone.
+ *
+ * @param boardToken The board token, for example `sampleco`.
+ * @param jobId The Greenhouse posting id.
+ * @param fetcher The HTTP reader; tests pass a fixture-backed one.
+ * @param origin The API origin; defaults to `GREENHOUSE_API_ORIGIN`.
+ * @returns The posting with its HTML content, or null for a 404.
+ */
+export async function fetchGreenhouseJobContent(
+  boardToken: string,
+  jobId: string,
+  fetcher: GreenhouseFetcher = defaultFetcher,
+  origin: string = GREENHOUSE_API_ORIGIN,
+): Promise<GreenhouseJobContent | null> {
+  const token = encodeURIComponent(boardToken);
+  const id = encodeURIComponent(jobId);
+
+  const response = await fetcher(`${origin}/v1/boards/${token}/jobs/${id}`);
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (response.status !== 200) {
+    throw new Error(
+      `Greenhouse job request failed with ${String(response.status)}`,
+    );
+  }
+
+  return parseGreenhouseJobContent(response.json);
+}
+
+/**
  * Fetches a posting's question metadata, returning null when the posting is gone.
  *
  * @param boardToken The board token, for example `sampleco`.

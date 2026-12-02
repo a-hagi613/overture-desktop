@@ -511,7 +511,12 @@ describe("the change feed asks for re-checks, never closes (§6, §7.1)", () => 
 
     await search.changes();
 
-    expect(fake.changeCalls[0]?.since).toBe(NOW - 30 * DAY);
+    // FreeHire answers `400 since is more than 30 days back` for a `since` exactly 30 days old, so the first read
+    // must stay inside that bound (a fresh install used to open the feed and get a 400 every time).
+    const firstSince = fake.changeCalls[0]?.since ?? 0;
+
+    expect(firstSince).toBeGreaterThan(NOW - 30 * DAY);
+    expect(firstSince).toBeLessThan(NOW);
     expect(fake.changeCalls[0]?.cursor).toBeNull();
     expect(fake.changeCalls[1]?.cursor).toBe("cursor-1");
     expect(fake.changeCalls[1]?.since).toBeNull();

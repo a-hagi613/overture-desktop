@@ -57,6 +57,28 @@ enum EngineEvent {
     Ready { port: u16, url: String },
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(tag = "event")]
+enum RecoveryEvent {
+    #[serde(rename = "recovery.imported")]
+    Imported { key: String },
+}
+
+/// Reads a recovered master key the engine proved and hands it back to the shell.
+fn parse_recovery_line(line: &str) -> Option<String> {
+    let event: RecoveryEvent = serde_json::from_str(line.trim()).ok()?;
+
+    match event {
+        RecoveryEvent::Imported { key } => {
+            if crate::keychain::is_valid_key(&key) {
+                Some(key)
+            } else {
+                None
+            }
+        }
+    }
+}
+
 /// Reads one `engine.ready` line; other stdout lines are engine logs.
 fn parse_ready_line(line: &str) -> Option<EngineEvent> {
     let event: EngineEvent = serde_json::from_str(line.trim()).ok()?;
@@ -258,6 +280,47 @@ fn poll_health(port: u16, token: &str, timeout: Duration) -> Option<u16> {
     }
 }
 
+fn parse_content_type(head: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(head).ok()?;
+
+    text.split("\r\n").skip(1).find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+
+        if name.eq_ignore_ascii_case("content-type") {
+            Some(value.trim().to_string())
+        } else {
+            None
+        }
+    })
+}
+
+/// Probes the unauthenticated `GET /` the webview loads, proving the bundled UI is served and not a 404.
+fn probe_ui(port: u16) -> Option<(u16, String)> {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
+
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .ok()?;
+
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
+    );
+
+    stream.write_all(request.as_bytes()).ok()?;
+
+    let mut buffer = [0u8; 2048];
+    let read = stream.read(&mut buffer).ok()?;
+    let head = &buffer[..read];
+    let status = parse_status(head)?;
+    let content_type = parse_content_type(head).unwrap_or_default();
+
+    Some((status, content_type))
+}
+
+/// How long the main thread has to create the window and start loading the engine.
+const WINDOW_LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+
 fn create_and_load(
     app: &AppHandle,
     url: &str,
@@ -281,7 +344,7 @@ fn create_and_load(
     .map_err(|error| format!("could not reach the main thread: {error}"))?;
 
     receiver
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(WINDOW_LOAD_TIMEOUT)
         .map_err(|error| format!("the window did not load the engine: {error}"))?
 }
 
@@ -413,14 +476,35 @@ pub fn launch(app: AppHandle) {
     }
 }
 
+fn watch_recovery(app: AppHandle, receiver: Receiver<String>) {
+    std::thread::spawn(move || {
+        for line in receiver {
+            let Some(key) = parse_recovery_line(&line) else {
+                continue;
+            };
+
+            if let Err(error) = crate::keychain::store(&key) {
+                eprintln!("overture: {error}");
+
+                continue;
+            }
+
+            app.restart();
+        }
+    });
+}
+
 fn launch_inner(app: &AppHandle, smoke_report: Option<&Path>) -> Result<(), String> {
     let data = data_directory(app)?;
     let db_path = data.join("overture.sqlite");
 
-    let db_key = match crate::keychain::load_or_create() {
-        crate::keychain::KeyOutcome::Ready(key) => key,
+    let (db_key, recovery_mode) = match crate::keychain::load_or_create() {
+        crate::keychain::KeyOutcome::Ready(key) => (key, false),
         crate::keychain::KeyOutcome::Lost(reason) => {
-            return Err(format!("the database key is unreadable: {reason}"));
+            // The engine still starts so Settings → "Import recovery file" can prove the passphrase and hand the
+            // recovered key back over stdout; the temporary key never reaches disk and is never used for storage.
+            eprintln!("overture: the database key is unreadable ({reason}); offering recovery");
+            (crate::keychain::temporary_key()?, true)
         }
         crate::keychain::KeyOutcome::Unavailable(reason) => {
             return Err(format!("the OS keychain is unavailable: {reason}"));
@@ -461,7 +545,30 @@ fn launch_inner(app: &AppHandle, smoke_report: Option<&Path>) -> Result<(), Stri
     } else {
         engine_url
     };
-    create_and_load(app, &url, &token, smoke_report.is_none())?;
+
+    let (ui_status, ui_content_type) = match probe_ui(port) {
+        Some((status, content_type)) => (status, content_type),
+        None => (0, String::new()),
+    };
+
+    if ui_status != 200 || !ui_content_type.to_ascii_lowercase().contains("text/html") {
+        return Err(format!(
+            "the engine UI route answered {ui_status} ({ui_content_type}) instead of a 200 text/html page"
+        ));
+    }
+
+    let start_url = if recovery_mode && smoke_report.is_none() {
+        format!("{url}/onboarding/key-missing")
+    } else {
+        url.clone()
+    };
+
+    create_and_load(app, &start_url, &token, smoke_report.is_none())?;
+
+    if recovery_mode {
+        watch_recovery(app.clone(), receiver);
+    }
+
     let tray_ok = app
         .state::<crate::ShellRuntime>()
         .tray_ok
@@ -479,6 +586,8 @@ fn launch_inner(app: &AppHandle, smoke_report: Option<&Path>) -> Result<(), Stri
                 pid,
                 authenticated_status,
                 unauthenticated_status,
+                ui_status,
+                ui_content_type,
             }),
             migrations: Some(migrations_report()),
             tray: Some(tray_ok),
@@ -534,7 +643,28 @@ pub fn shutdown(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_ready_line, parse_status};
+    use super::{parse_content_type, parse_ready_line, parse_recovery_line, parse_status};
+
+    #[test]
+    fn reads_the_ui_content_type_and_smoke_key_event() {
+        let head = b"HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\nx-content-type-options: nosniff\r\n\r\n";
+
+        assert_eq!(parse_status(head), Some(200));
+        assert_eq!(
+            parse_content_type(head),
+            Some("text/html; charset=utf-8".to_string())
+        );
+
+        let key = base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            [7u8; 32],
+        );
+        let line = format!(r#"{{"event":"recovery.imported","key":"{key}"}}"#);
+
+        assert_eq!(parse_recovery_line(&line), Some(key));
+        assert!(parse_recovery_line(r#"{"event":"recovery.imported","key":"short"}"#).is_none());
+        assert!(parse_recovery_line("a log line").is_none());
+    }
 
     #[test]
     fn parses_the_engine_ready_line_and_rejects_impossible_ports() {
