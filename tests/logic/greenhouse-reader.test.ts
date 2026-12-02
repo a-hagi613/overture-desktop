@@ -269,6 +269,5 @@ describe("§21 adapter registry", () => {
     expect(adapterFor("greenhouse")).toBe(greenhouseAdapter);
     expect(adapterFor("lever")?.ats).toBe("lever");
     expect(adapterFor("bamboohr")?.ats).toBe("bamboohr");
-    expect(adapterFor("workday")).toBeNull();
   });
 });

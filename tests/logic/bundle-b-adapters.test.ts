@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { BUNDLE_B_ATS } from "@overture/shared/ats";
+import { ATS_VALUES, BUNDLE_B_ATS } from "@overture/shared/ats";
 import { adapterFor, ATS_ADAPTERS } from "@overture/engine/ats";
 import { bamboohrAdapter } from "@overture/engine/ats/bamboohr/adapter";
 import { breezyAdapter } from "@overture/engine/ats/breezy/adapter";
@@ -35,7 +35,7 @@ describe("§21 bundle B adapter registry", () => {
     expect(adapterFor("pinpoint")).toBe(pinpointAdapter);
     expect(adapterFor("rippling")).toBe(ripplingAdapter);
     expect(adapterFor("gem")).toBe(gemAdapter);
-    expect(adapterFor("workday")).toBeNull();
+    expect(ATS_ADAPTERS.size).toBe(ATS_VALUES.length);
   });
 
   test("gives every bundle B family a distinct form selector", () => {
