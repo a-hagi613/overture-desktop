@@ -193,9 +193,15 @@ describe("§20 the deploy workflow", () => {
     "utf8",
   );
 
-  test("deploys only on main changes to server/** or on demand", () => {
+  test("deploys on main changes that affect the Worker or the phone app, or on demand", () => {
     expect(workflow).toContain("branches: [main]");
     expect(workflow).toContain('- "server/**"');
+    expect(workflow).toContain('- "web/phone/**"');
+    expect(workflow).toContain('- "web/src/phone/**"');
+    expect(workflow).toContain('- "web/vite.phone.config.ts"');
+    expect(workflow).toContain('- "shared/**"');
+    expect(workflow).toContain('- "package.json"');
+    expect(workflow).toContain('- "bun.lock"');
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toContain("wrangler deploy");
   });
