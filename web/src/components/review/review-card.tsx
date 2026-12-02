@@ -100,6 +100,31 @@ export function ReviewCard(props: ReviewCardProps) {
         </dl>
       </header>
 
+      {detail.flags === undefined || detail.flags.length === 0 ? null : (
+        <section aria-label={reviewCopy.review.knockout} className="space-y-2">
+          <h3 className="text-sm font-medium text-need">
+            {reviewCopy.review.knockout}
+          </h3>
+          <ul className="space-y-2">
+            {detail.flags.map((flag) => (
+              <li
+                className="rounded-md border border-need p-3 text-sm"
+                data-testid="knockout-flag"
+                key={`${flag.kind}-${flag.quote}`}
+              >
+                <p className="text-muted-foreground">
+                  {reviewCopy.review.knockoutKinds[flag.kind]}
+                </p>
+                <p>{flag.reason}</p>
+                <blockquote className="mt-1 border-l-2 border-need pl-3 text-muted-foreground">
+                  {flag.quote}
+                </blockquote>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {sections.attention.length === 0 ? null : (
         <AnswerZone
           answers={sections.attention}

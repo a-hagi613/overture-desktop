@@ -18,10 +18,12 @@ import {
   applicationAnswers,
   documents,
   facts,
+  questions,
 } from "@overture/shared/db/desktop-schema";
 
 import type { Vault } from "../db/crypto.ts";
 import type { EngineDatabase } from "../db/open.ts";
+import { normaliseQuestionText } from "../prep/question-bank.ts";
 import type { Clock } from "./clock.ts";
 
 /** The collaborators an answer repository needs. */
@@ -244,24 +246,41 @@ export function patchAnswers(
           .run();
       }
 
-      if (edit.remember === true) {
-        const factId = edit.fieldId;
+      if (edit.remember === true && edit.value.trim() !== "") {
+        // "Remember" answers this question on every later card (§8). The label is personal text, so the bank
+        // keys on its HMAC and the value lives under a key derived from that HMAC, never under the label.
+        const label = existing?.label ?? edit.fieldId;
+
+        const fingerprint = dependencies.vault.fingerprint(
+          normaliseQuestionText(label),
+        );
+
+        const factKey = `remembered_${fingerprint}`;
 
         dependencies.database.db
           .insert(facts)
           .values({
-            key: factId,
-            value: dependencies.vault.seal("facts", factId, edit.value),
+            key: factKey,
+            value: dependencies.vault.seal("facts", factKey, edit.value),
             source: "user",
             updatedAt: now,
           })
           .onConflictDoUpdate({
             target: facts.key,
             set: {
-              value: dependencies.vault.seal("facts", factId, edit.value),
+              value: dependencies.vault.seal("facts", factKey, edit.value),
               source: "user",
               updatedAt: now,
             },
+          })
+          .run();
+
+        dependencies.database.db
+          .insert(questions)
+          .values({ factKey, kind: "fact", textHmac: fingerprint })
+          .onConflictDoUpdate({
+            set: { factKey, kind: "fact" },
+            target: questions.textHmac,
           })
           .run();
       }

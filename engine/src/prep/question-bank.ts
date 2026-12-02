@@ -7,6 +7,13 @@
  * implementation fills, plus an in-memory version for tests and the browser preview.
  */
 
+import { eq } from "drizzle-orm";
+
+import { questions } from "@overture/shared/db/desktop-schema";
+
+import type { EngineDatabase } from "../db/open.ts";
+import type { Vault } from "../db/crypto.ts";
+import { MODEL_ANSWER_KINDS } from "./mapping.ts";
 import type { QuestionMapping } from "./mapping.ts";
 
 /** One remembered mapping. */
@@ -50,6 +57,64 @@ export function memoryQuestionBank(): QuestionBank {
         kind: mapping.kind,
         factKey: mapping.factKey,
       });
+    },
+  };
+}
+
+/** What the database-backed bank needs. */
+export interface DatabaseQuestionBankOptions {
+  database: EngineDatabase;
+  vault: Vault;
+}
+
+function kindOf(value: string): BankEntry["kind"] | null {
+  return MODEL_ANSWER_KINDS.find((kind) => kind === value) ?? null;
+}
+
+/**
+ * The bank the engine uses: `questions` keyed by an HMAC of the folded label, never by the label itself (§16).
+ *
+ * "Remember" on a review card writes the same rows through `patchAnswers`, so a question the user answered once
+ * is answered from their own words on the next card instead of reaching the mapping call again.
+ *
+ * @param options The database and the vault's lookup fingerprint.
+ * @returns The database-backed bank.
+ */
+export function databaseQuestionBank(
+  options: DatabaseQuestionBankOptions,
+): QuestionBank {
+  return {
+    lookup: (label) => {
+      const row = options.database.db
+        .select()
+        .from(questions)
+        .where(
+          eq(
+            questions.textHmac,
+            options.vault.fingerprint(normaliseQuestionText(label)),
+          ),
+        )
+        .get();
+
+      if (row === undefined) {
+        return null;
+      }
+
+      const kind = kindOf(row.kind);
+
+      return kind === null ? null : { factKey: row.factKey, kind };
+    },
+    remember: (label, mapping) => {
+      const textHmac = options.vault.fingerprint(normaliseQuestionText(label));
+
+      options.database.db
+        .insert(questions)
+        .values({ factKey: mapping.factKey, kind: mapping.kind, textHmac })
+        .onConflictDoUpdate({
+          set: { factKey: mapping.factKey, kind: mapping.kind },
+          target: questions.textHmac,
+        })
+        .run();
     },
   };
 }
