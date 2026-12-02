@@ -2,6 +2,7 @@
   "version": 1,
   "seconds": {
     "tests/e2e/greenhouse-fixture.e2e.ts": 27.0,
+    "tests/e2e/submit-live-captcha.e2e.ts": 51.0,
     "tests/logic/accounts.test.ts": 19.6,
     "tests/logic/applicantpro-fixture.test.ts": 88.2,
     "tests/logic/ashby-filler.test.ts": 99.0,
@@ -22,6 +23,7 @@
     "tests/logic/recruitee-filler.test.ts": 124.0,
     "tests/logic/smartrecruiters-filler.test.ts": 98.0,
     "tests/logic/softgarden-fixture.test.ts": 171.0,
+    "tests/logic/submit-crash-recovery.test.ts": 240.0,
     "tests/logic/successfactors-filler.test.ts": 68.4,
     "tests/logic/teamtailor-filler.test.ts": 95.0,
     "tests/logic/workable-filler.test.ts": 97.0,

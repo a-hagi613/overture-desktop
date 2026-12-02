@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Job Application for Sample Data Analyst at Sample Company</title>
+  </head>
+  <body>
+    <main class="main job-post">
+      <form
+        method="post"
+        action="/sampleco/jobs/7006005010/application"
+        id="application-form"
+        class="application--form"
+      >
+        <div class="application--questions">
+          <div class="field-wrapper">
+            <label for="first_name" class="label"
+              >First Name<span aria-hidden="true">*</span></label
+            >
+            <input id="first_name" name="first_name" type="text" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <label for="email" class="label">Email<span aria-hidden="true">*</span></label>
+            <input id="email" name="email" type="email" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <div class="h-captcha" data-sitekey="10000000-ffff-ffff-ffff-000000000001">
+              <p>Please verify that you are human</p>
+              <!--
+                Fixture only: a real hCaptcha renders its own checkbox. This one is a large target at the centre of
+                the page so the Live view's scaled click lands on it, and it removes the challenge when clicked.
+              -->
+              <button
+                type="button"
+                id="solve-captcha"
+                style="position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 360px; height: 140px; z-index: 10; font-size: 24px"
+              >
+                I am human
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="application--submit">
+          <button type="submit" class="btn">Submit application</button>
+        </div>
+      </form>
+    </main>
+    <p id="captcha-clock" aria-hidden="true">Verification 0</p>
+    <script>
+      const challenge = document.querySelector(".h-captcha");
+      const solve = document.getElementById("solve-captcha");
+
+      if (solve !== null) {
+        solve.addEventListener("click", () => {
+          if (challenge !== null) {
+            challenge.remove();
+          }
+        });
+      }
+
+      // Real challenge widgets animate while they wait. The clock keeps the page changing so a Live panel that
+      // opens later still sees fresh frames, exactly as it does against the real hCaptcha frame.
+      let ticks = 0;
+      setInterval(() => {
+        ticks += 1;
+        const clock = document.getElementById("captcha-clock");
+
+        if (clock !== null) {
+          clock.textContent = `Verification ${ticks}`;
+        }
+      }, 500);
+    </script>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

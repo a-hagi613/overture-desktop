@@ -35,6 +35,7 @@ const POSTINGS = new Map([
   ["7006005007", "upload-error.html"],
   ["7006005008", "captcha-badge.html"],
   ["7006005003", "captcha-recaptcha.html"],
+  ["7006005010", "captcha-solvable.html"],
 ]);
 
 /** A fixture posting that serves a job description with an Apply link instead of the form. */
