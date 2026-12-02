@@ -85,12 +85,23 @@ export const ApplicationSummarySchema = z.object({
 export type ApplicationSummary = z.infer<typeof ApplicationSummarySchema>;
 
 /** One application on the review screen, with every answer and document the desktop holds. */
+/** One knockout screen the posting states, as the card shows it (`docs/SPEC.md` §8 step 3, §9). */
+export const ApplicationFlagSchema = z.object({
+  kind: z.enum(["citizenship", "security_clearance", "relocation", "licence"]),
+  reason: z.string().min(1),
+  quote: z.string().min(1),
+});
+
+export type ApplicationFlag = z.infer<typeof ApplicationFlagSchema>;
+
 export const ApplicationDetailSchema = ApplicationSummarySchema.extend({
   applyUrl: z.string().min(1),
   approvedHash: z.string().nullable(),
   answers: z.array(ApplicationAnswerSchema),
   documents: z.array(ApplicationDocumentSchema),
   timeline: z.array(TimelineEventSchema),
+  /** ⚠️ screens the prep scan found on the posting; absent on an older record. */
+  flags: z.array(ApplicationFlagSchema).optional(),
 });
 
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;

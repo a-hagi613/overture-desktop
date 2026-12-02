@@ -7,15 +7,19 @@
  * and implements the startup recovery rules for interrupted fills and submits.
  */
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import type {
   ApplicationDetail,
+  ApplicationFlag,
   ApplicationSummary,
   TimelineEvent,
 } from "@overture/shared/api";
-import { ApplicationStateSchema } from "@overture/shared/api";
+import {
+  ApplicationFlagSchema,
+  ApplicationStateSchema,
+} from "@overture/shared/api";
 import {
   applications,
   companies,
@@ -255,12 +259,15 @@ function timeline(
     .orderBy(asc(events.id))
     .all();
 
-  return rows.map((row) => ({
-    id: String(row.id),
-    at: row.at,
-    kind: row.kind,
-    summary: parseEventData(row.data)?.summary ?? null,
-  }));
+  // `prep.card` carries the card's knockout flags for this application; it is not a step the user took.
+  return rows
+    .filter((row) => row.kind !== "prep.card")
+    .map((row) => ({
+      id: String(row.id),
+      at: row.at,
+      kind: row.kind,
+      summary: parseEventData(row.data)?.summary ?? null,
+    }));
 }
 
 function detailOf(
@@ -277,7 +284,49 @@ function detailOf(
     answers: readAnswers(dependencies, row.id),
     documents: readDocuments(dependencies, row.id),
     timeline: timeline(dependencies, row.id),
+    flags: prepFlags(dependencies, row.id),
   };
+}
+
+const PrepCardEventSchema = z.object({
+  flags: z.array(ApplicationFlagSchema).optional(),
+});
+
+/**
+ * Reads the knockout flags the prep seam recorded for one application.
+ * @param dependencies The database.
+ * @param applicationId The application.
+ * @returns The flags, or an empty list when prep recorded none.
+ */
+function prepFlags(
+  dependencies: ApplicationDependencies,
+  applicationId: string,
+): ApplicationFlag[] {
+  const row = dependencies.database.db
+    .select()
+    .from(events)
+    .where(
+      and(
+        eq(events.applicationId, applicationId),
+        eq(events.kind, "prep.card"),
+      ),
+    )
+    .orderBy(desc(events.id))
+    .get();
+
+  if (row === undefined) {
+    return [];
+  }
+
+  try {
+    return PrepCardEventSchema.parse(JSON.parse(row.data)).flags ?? [];
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof z.ZodError) {
+      return [];
+    }
+
+    throw error;
+  }
 }
 
 function recordEvent(
@@ -449,11 +498,18 @@ export function createApplicationService(
               .where(eq(applications.state, state))
               .all();
 
-      return rows
-        .map((row) => summaryOf(dependencies, row))
-        .toSorted((left, right) =>
-          right.stateChangedAt.localeCompare(left.stateChangedAt),
-        );
+      const sorted =
+        state === "ready"
+          ? rows.toSorted(
+              (left, right) =>
+                (right.score ?? -1) - (left.score ?? -1) ||
+                right.stateChangedAt.localeCompare(left.stateChangedAt),
+            )
+          : rows.toSorted((left, right) =>
+              right.stateChangedAt.localeCompare(left.stateChangedAt),
+            );
+
+      return sorted.map((row) => summaryOf(dependencies, row));
     },
 
     detail: (id) => detailOf(dependencies, selectRow(dependencies, id)),
@@ -480,9 +536,10 @@ export function createApplicationService(
       });
     },
 
-    reject: (id, _reason) => {
+    reject: (id, reason) => {
       const row = selectRow(dependencies, id);
       const from = applicationState(row.state);
+      const trimmed = reason?.trim() ?? "";
 
       const priorState =
         from === "needs_you" ? priorStateOf(dependencies, id) : null;
@@ -491,7 +548,10 @@ export function createApplicationService(
         to: "rejected",
         kind: "state",
         context: priorState === null ? {} : { priorState },
-        summary: `${from} -> rejected`,
+        summary:
+          trimmed === ""
+            ? `${from} -> rejected`
+            : `${from} -> rejected: ${trimmed.slice(0, 180)}`,
       });
     },
 

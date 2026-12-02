@@ -96,7 +96,8 @@ export function useReject() {
   const refresh = useRefreshApplications();
 
   return useMutation({
-    mutationFn: async (id: string) => rejectApplication(id),
+    mutationFn: async (input: { id: string; reason: string }) =>
+      rejectApplication(input.id, input.reason),
     onSettled: () => {
       refresh();
     },
