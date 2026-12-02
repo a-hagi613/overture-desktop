@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 
-import { ATS_VALUES } from "./ats.ts";
+import { ATS_BUNDLE_VALUES, ATS_VALUES } from "./ats.ts";
 import { PointerOrKeyEventSchema } from "./browser-driver.ts";
 import { FACT_KEYS, FACT_SOURCE_VALUES } from "./facts.ts";
 import { APPLICATION_STATES, NEEDS_YOU_REASONS } from "./state-machine.ts";
@@ -194,6 +194,177 @@ export const TodaySummarySchema = z.object({
 });
 
 export type TodaySummary = z.infer<typeof TodaySummarySchema>;
+
+/** The onboarding steps that gate sending (`§7.0`), in the order the engine resumes them. */
+export const DASHBOARD_SETUP_STEPS = [
+  "sign-in",
+  "resume",
+  "gaps",
+  "preferences",
+  "plan",
+] as const;
+
+export const DashboardSetupStepSchema = z.enum(DASHBOARD_SETUP_STEPS);
+
+export type DashboardSetupStep = z.infer<typeof DashboardSetupStepSchema>;
+
+/** Why the engine is not sending: setup is unfinished, or today's limit is spent. */
+export const DASHBOARD_PAUSE_REASONS = ["setup", "daily_limit"] as const;
+
+export const DashboardPauseReasonSchema = z.enum(DASHBOARD_PAUSE_REASONS);
+
+export type DashboardPauseReason = z.infer<typeof DashboardPauseReasonSchema>;
+
+/** One day of the Home chart, keyed by the person's own calendar day so the evening never lands on tomorrow. */
+export const DashboardDayPointSchema = z.object({
+  /** The local calendar day, `YYYY-MM-DD`. */
+  day: z.iso.date(),
+  confirmed: z.number().int().nonnegative(),
+  sent: z.number().int().nonnegative(),
+});
+
+export type DashboardDayPoint = z.infer<typeof DashboardDayPointSchema>;
+
+/** The three ranges the Home chart switches between (`§9`). */
+export const DASHBOARD_RANGE_KEYS = ["7D", "30D", "90D"] as const;
+
+export const DashboardRangeKeySchema = z.enum(DASHBOARD_RANGE_KEYS);
+
+export type DashboardRangeKey = z.infer<typeof DashboardRangeKeySchema>;
+
+/** One chart range: a local day for every day it covers, oldest first. */
+export const DashboardRangeSchema = z.object({
+  days: z.number().int().positive(),
+  points: z.array(DashboardDayPointSchema),
+});
+
+export type DashboardRange = z.infer<typeof DashboardRangeSchema>;
+
+/** `GET /api/v1/dashboard`: what Home shows before it lists cards (`§9`). */
+export const DashboardResponseSchema = z.object({
+  now: IsoDateTimeSchema,
+  /** The zone the days are bucketed in, so the chart's labels match the greeting's clock. */
+  timeZone: z.string().min(1),
+  setup: z.object({
+    /** True once every onboarding step is done, so a card can be prepared and sent. */
+    readyToSend: z.boolean(),
+    /** The steps still to finish, in onboarding order; empty when ready. */
+    missing: z.array(DashboardSetupStepSchema),
+  }),
+  sending: z.object({
+    running: z.boolean(),
+    pauseReason: DashboardPauseReasonSchema.nullable(),
+  }),
+  today: z.object({
+    sent: z.number().int().nonnegative(),
+    confirmed: z.number().int().nonnegative(),
+    ready: z.number().int().nonnegative(),
+    needsYou: z.number().int().nonnegative(),
+    inProgress: z.number().int().nonnegative(),
+    /** The effective day cap; null when the limit is off. */
+    dailyCap: z.number().int().positive().nullable(),
+    /** How many may still be sent today; null when the limit is off. */
+    remaining: z.number().int().nonnegative().nullable(),
+  }),
+  ranges: z.object({
+    "7D": DashboardRangeSchema,
+    "30D": DashboardRangeSchema,
+    "90D": DashboardRangeSchema,
+  }),
+});
+
+export type DashboardResponse = z.infer<typeof DashboardResponseSchema>;
+
+/** The band the stored score falls in, using Overture's Strong · Good · Possible thresholds. */
+export const MatchBandSchema = z.enum(["strong", "good", "possible"]);
+
+export type MatchBand = z.infer<typeof MatchBandSchema>;
+
+/** The adapter bundle a job's family belongs to (`§7.3`), used by the Matches family filter. */
+export const MatchFamilySchema = z.enum(ATS_BUNDLE_VALUES);
+
+export type MatchFamily = z.infer<typeof MatchFamilySchema>;
+
+/** A job's state: its application's state, or `discovered` while no card exists. */
+export const MatchStateSchema = z.union([
+  ApplicationStateSchema,
+  z.literal("discovered"),
+]);
+
+export type MatchState = z.infer<typeof MatchStateSchema>;
+
+/** The four sub-scores the scorer adds up; the stored total may also carry the work-mode adjustment. */
+export const MatchScoreBreakdownSchema = z.object({
+  roleFit: z.number().int().min(0).max(40),
+  skills: z.number().int().min(0).max(30),
+  level: z.number().int().min(0).max(20),
+  logistics: z.number().int().min(0).max(10),
+});
+
+export type MatchScoreBreakdown = z.infer<typeof MatchScoreBreakdownSchema>;
+
+/** One row of the Matches table: a discovered job, or a job with the card prepared for it. */
+export const MatchRowSchema = z.object({
+  /** The job id; stable across the card's whole life. */
+  id: IdSchema,
+  applicationId: IdSchema.nullable(),
+  company: z.string().min(1),
+  title: z.string().min(1),
+  location: z.string().nullable(),
+  workMode: z.enum(["remote", "hybrid", "onsite"]).nullable(),
+  postedAt: IsoDateTimeSchema.nullable(),
+  /** The employer's ATS family (`greenhouse`, `lever`, …). */
+  ats: AtsSchema,
+  family: MatchFamilySchema,
+  /** The stored 0–100 score; null while the card is unscored or when no card exists yet. */
+  score: z.number().int().min(0).max(100).nullable(),
+  band: MatchBandSchema.nullable(),
+  /** The four sub-scores behind the total, when the engine stored them. */
+  breakdown: MatchScoreBreakdownSchema.nullable(),
+  state: MatchStateSchema,
+  stateChangedAt: IsoDateTimeSchema.nullable(),
+});
+
+export type MatchRow = z.infer<typeof MatchRowSchema>;
+
+/** `GET /api/v1/matches` sorts: highest score, newest posting, or employer A–Z. */
+export const MATCH_SORTS = ["score", "posted", "company"] as const;
+
+export const MatchSortSchema = z.enum(MATCH_SORTS);
+
+export type MatchSort = z.infer<typeof MatchSortSchema>;
+
+/** `GET /api/v1/matches`: one cursor-paged screen of the Matches table. */
+export const MatchesResponseSchema = z.object({
+  items: z.array(MatchRowSchema),
+  sort: MatchSortSchema,
+  /** The opaque cursor for the next screen; null on the last one. */
+  nextCursor: z.string().nullable(),
+  /** Matching jobs across every screen, with the same filters applied. */
+  total: z.number().int().nonnegative(),
+});
+
+export type MatchesResponse = z.infer<typeof MatchesResponseSchema>;
+
+/**
+ * `GET /api/v1/matches` query: server-side sort, filters and cursor paging. Every field is optional so the UI's
+ * initial request is the plain `GET /api/v1/matches`.
+ *
+ * Sort directions are fixed so a cursor means one thing: `score` is highest first with unscored jobs last,
+ * `posted` is newest posting first with undated jobs last, and `company` is employer A–Z. The job id breaks every
+ * tie. A cursor belongs to the sort that produced it; reusing it with another sort is a 400, never a skipped row.
+ */
+export const MatchesQuerySchema = z.object({
+  sort: MatchSortSchema.default("score"),
+  family: MatchFamilySchema.optional(),
+  workMode: z.enum(["remote", "hybrid", "onsite"]).optional(),
+  minScore: z.coerce.number().int().min(0).max(100).optional(),
+  state: MatchStateSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  cursor: z.string().min(1).max(1024).optional(),
+});
+
+export type MatchesQuery = z.infer<typeof MatchesQuerySchema>;
 
 /** Why a posting was dropped (`§7.2`), the keys of `dropsByReason`. */
 export const DropReasonSchema = z.enum([
@@ -602,6 +773,16 @@ export const ONBOARDING_ENGINE_ROUTES = [
   { method: "GET", path: "/api/v1/recovery/status" },
   { method: "POST", path: "/api/v1/recovery/export" },
   { method: "POST", path: "/api/v1/recovery/import" },
+] as const;
+
+/**
+ * The Home dashboard and the Matches list (`§9`, issue #203), kept beside the onboarding list so the engine and the
+ * UI share one declaration. `GET /api/v1/matches/preview` stays in the onboarding list: it is the last onboarding
+ * step, not the Matches screen.
+ */
+export const DASHBOARD_ENGINE_ROUTES = [
+  { method: "GET", path: "/api/v1/dashboard" },
+  { method: "GET", path: "/api/v1/matches" },
 ] as const;
 
 /** `POST /api/v1/auth/sign-in` on the engine: the system browser was opened at this URL (`§11.1`). */

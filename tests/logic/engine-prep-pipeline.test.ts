@@ -606,6 +606,20 @@ describe("§8 step 6: a failed score is asked again on the next pass", () => {
 
     expect(scored?.id).toBe(unscored?.id);
     expect(scored?.score).toBe(100);
+
+    const breakdown = engine.database.sqlite
+      .query<{ data: string }, [string]>(
+        "select data from events where application_id = ? and kind = 'prep.score'",
+      )
+      .all(scored?.id ?? "");
+
+    expect(breakdown).toHaveLength(1);
+    expect(JSON.parse(breakdown[0]?.data ?? "{}")).toEqual({
+      level: 20,
+      logistics: 10,
+      roleFit: 40,
+      skills: 30,
+    });
   });
 
   test("the retry scores with the posting copy the first pass had", async () => {

@@ -14,9 +14,10 @@ import type { QuestionBank } from "./question-bank.ts";
 import { databaseQuestionBank } from "./question-bank.ts";
 import {
   SCORE_RETRIES_PER_PASS,
-  scoreCards,
+  scoreCardsDetailed,
   scoreTargetsLine,
 } from "./score.ts";
+import type { ScoreBreakdown } from "./score.ts";
 import { createScoreAllowance } from "./score-allowance.ts";
 import type { ScoreAllowance } from "./score-allowance.ts";
 import type { DiscoveryQueue } from "./discovery.ts";
@@ -253,6 +254,32 @@ function guessesOf(store: EngineStore): Record<GuessKey, boolean> {
 }
 
 /**
+ * Records a card's four sub-scores beside its total (`§8` step 6).
+ *
+ * The Matches table reads them without a second scoring call. The event holds numbers only; it never carries an
+ * answer, a resume line or a prompt, so the timeline and the diagnostics bundle stay value-free.
+ *
+ * @param dependencies The database and clock.
+ * @param applicationId The card the score belongs to.
+ * @param breakdown The four sub-scores the model returned.
+ */
+function recordScoreBreakdown(
+  dependencies: Pick<PrepServiceDependencies, "clock" | "database">,
+  applicationId: string,
+  breakdown: ScoreBreakdown,
+): void {
+  dependencies.database.db
+    .insert(events)
+    .values({
+      applicationId,
+      at: dependencies.clock.now().toISOString(),
+      data: JSON.stringify(breakdown),
+      kind: "prep.score",
+    })
+    .run();
+}
+
+/**
  * Builds the preparation seam over the engine's database and ports.
  * @param dependencies The database, services and ports.
  * @returns The `prepare(applicationId)` operation the scheduler uses.
@@ -469,6 +496,10 @@ export function createPrepService(
         .set({ score: Math.round(card.score) })
         .where(eq(applications.id, applicationId))
         .run();
+
+      if (card.scoreBreakdown !== undefined && card.scoreBreakdown !== null) {
+        recordScoreBreakdown(dependencies, applicationId, card.scoreBreakdown);
+      }
     }
 
     if (card.outcome === "closed") {
@@ -583,7 +614,7 @@ export function createPrepService(
       ];
     });
 
-    const scores = await scoreCards({
+    const scores = await scoreCardsDetailed({
       ai: dependencies.ai,
       candidate: { resume: resumeText(), targets: scorePrefs.targets },
       claim: () => scoreAllowance.claim(),
@@ -592,17 +623,19 @@ export function createPrepService(
     });
 
     for (const entry of scoreInputs) {
-      const score = scores.get(entry.id);
+      const detail = scores.get(entry.id);
 
-      if (score === undefined) {
+      if (detail === undefined) {
         continue;
       }
 
       dependencies.database.db
         .update(applications)
-        .set({ score: Math.round(score) })
+        .set({ score: Math.round(detail.score) })
         .where(eq(applications.id, entry.id))
         .run();
+
+      recordScoreBreakdown(dependencies, entry.id, detail.breakdown);
     }
 
     return scores.size;

@@ -79,6 +79,16 @@ export const ATS_BUNDLES = {
 
 export type AtsBundle = keyof typeof ATS_BUNDLES;
 
+/** Every bundle name, in package order, so a Zod enum can name the same set without a cast. */
+export const ATS_BUNDLE_VALUES = [
+  "greenhouse",
+  "bundle_a",
+  "bundle_b",
+  "bundle_c",
+  "bundle_d",
+  "accounts",
+] as const satisfies readonly AtsBundle[];
+
 /** The work package that ships each bundle (§21). */
 export const BUNDLE_PACKAGE = {
   greenhouse: "P8",
