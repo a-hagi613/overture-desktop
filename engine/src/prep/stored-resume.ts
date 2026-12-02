@@ -39,7 +39,11 @@ export function readStoredResume(dependencies: {
   }
 
   return {
-    filename: row.filename,
+    filename: dependencies.vault.openIfSealed(
+      "user_resumes",
+      row.id,
+      row.filename,
+    ),
     lines: StoredLinesSchema.parse(
       JSON.parse(
         dependencies.vault.open("user_resumes", row.id, row.linesJson),

@@ -58,6 +58,7 @@ import {
   parseStartupConfig,
 } from "./config.ts";
 import { createVault, decodeMasterKey, encodeMasterKey } from "./db/crypto.ts";
+import { sealPlaintextPersonalData } from "./db/personal-data.ts";
 import { migrateEngineDatabase } from "./db/migrations.ts";
 import { openEngineDatabase } from "./db/open.ts";
 import { resolveWebDistDir } from "./api/static.ts";
@@ -99,6 +100,22 @@ async function startFromStdin(): Promise<void> {
     directory: config.logsDir ?? join(dirname(config.dbPath), "logs"),
     clock,
   });
+
+  try {
+    const backfill = sealPlaintextPersonalData(
+      { database, vault },
+      { recoveryMode: config.recoveryMode },
+    );
+
+    if (backfill.rows > 0) {
+      logger.info("personal_data.sealed", { rows: backfill.rows });
+    }
+  } catch (error) {
+    // A partial pass leaves those rows readable through the store's plaintext-compat path; the next start retries.
+    logger.error("personal_data.backfill_failed", {
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
 
   const applications = createApplicationService({
     database,

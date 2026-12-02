@@ -276,6 +276,11 @@ export const ENCRYPTED_COLUMNS = [
   { table: "documents", column: "body", reason: "cover letters and dossiers" },
   {
     table: "ats_accounts",
+    column: "email",
+    reason: "the ATS tenant account's email address",
+  },
+  {
+    table: "ats_accounts",
     column: "password",
     reason: "generated ATS account passwords",
   },
@@ -285,9 +290,24 @@ export const ENCRYPTED_COLUMNS = [
     reason: "mailbox app password",
   },
   {
+    table: "mail_account",
+    column: "host",
+    reason: "the mailbox server the user connected",
+  },
+  {
+    table: "mail_account",
+    column: "user",
+    reason: "the user's mailbox address",
+  },
+  {
     table: "user_resumes",
     column: "extracted_text",
     reason: "resume text, which holds personal history",
+  },
+  {
+    table: "user_resumes",
+    column: "filename",
+    reason: "the uploaded resume's file name",
   },
   {
     table: "user_resumes",

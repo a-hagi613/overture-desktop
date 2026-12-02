@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createImapServer } from "node:tls";
@@ -33,7 +34,7 @@ const MAILBOX = "alex@example.test";
 const EngineReady = /"event":"engine\.ready"[^\n]*"url":"(?<url>[^"]+)"/u;
 
 interface Stoppable {
-  stop: () => void;
+  stop: () => Promise<void> | void;
 }
 
 interface ImapFixture extends Stoppable {
@@ -263,9 +264,27 @@ async function startEngine(freehireOrigin: string): Promise<EngineProcess> {
       if (ready?.groups?.["url"] !== undefined) {
         clearTimeout(timer);
         resolve({
-          stop: () => {
-            child.kill();
-            rmSync(dataDir, { force: true, recursive: true });
+          stop: async () => {
+            // The engine closes SQLite and its log files on SIGTERM. Wait for it to exit before deleting the
+            // data directory, or the recursive remove races the writes and fails with ENOTEMPTY.
+            if (child.exitCode === null && child.signalCode === null) {
+              const exited = once(child, "exit");
+
+              const killTimer = setTimeout(() => {
+                child.kill("SIGKILL");
+              }, 10_000);
+
+              child.kill();
+              await exited;
+              clearTimeout(killTimer);
+            }
+
+            rmSync(dataDir, {
+              force: true,
+              maxRetries: 10,
+              recursive: true,
+              retryDelay: 100,
+            });
           },
           url: ready.groups["url"],
         });
@@ -376,10 +395,10 @@ test.describe("verification mail in Settings", () => {
     engine = { token: TOKEN, url: engineProcess.url };
   });
 
-  test.afterAll(() => {
-    engineProcess?.stop();
-    freehire?.stop();
-    imap?.stop();
+  test.afterAll(async () => {
+    await engineProcess?.stop();
+    await freehire?.stop();
+    await imap?.stop();
   });
 
   test("connects a mailbox, checks it, refuses a wrong app password and disconnects", async ({
