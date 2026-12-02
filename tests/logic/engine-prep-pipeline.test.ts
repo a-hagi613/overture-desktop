@@ -541,6 +541,16 @@ describe("§7.3/§8: a stored job becomes a card", () => {
     expect(letter.body).toBe(
       "I built a payments API in Go and Postgres that handled 4 million requests a day.",
     );
+
+    // Every sentence keeps the resume line it was cited to, so the card and the dossier can show the evidence.
+    expect(letter.citations).toEqual([
+      {
+        sentence:
+          "I built a payments API in Go and Postgres that handled 4 million requests a day.",
+        resumeLineIds: ["L3"],
+      },
+    ]);
+    expect(RESUME_LINES[2]).toContain("payments API in Go and Postgres");
   });
 });
 

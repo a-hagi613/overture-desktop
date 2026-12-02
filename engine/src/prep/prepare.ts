@@ -425,6 +425,10 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
       documents.push({
         kind: outcome.document.kind,
         body: outcome.document.body,
+        citations: outcome.document.citations.map((citation) => ({
+          resumeLineIds: [...citation.resumeLineIds],
+          sentence: citation.sentence,
+        })),
       });
       timeline.push(`wrote the ${outcome.document.kind.replaceAll("_", " ")}`);
     }
