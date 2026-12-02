@@ -751,6 +751,11 @@ export function createSubmitExecutor(
     }
 
     if (!clicked) {
+      log?.warn("submit.click_missing", {
+        applicationId: live.applicationId,
+        ats: live.job.ats,
+      });
+
       await dependencies.quota.release(live.applicationId);
 
       try {

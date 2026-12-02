@@ -28,6 +28,8 @@ export interface AtsFixtureRoute {
   method?: string | undefined;
   /** The response status; defaults to 200. */
   status?: number | undefined;
+  /** A redirect target; when set, the status defaults to 303 and the body is empty. */
+  location?: string | undefined;
 }
 
 /** What the fixture board observed while a test ran. */
@@ -135,6 +137,15 @@ export async function startAtsFixtureBoard(
     ) {
       if (request.method === "POST") {
         state.lastSubmission = body;
+      }
+
+      if (route.location !== undefined) {
+        response.writeHead(route.status ?? 303, {
+          location: route.location,
+        });
+        response.end();
+
+        return;
       }
 
       send(
