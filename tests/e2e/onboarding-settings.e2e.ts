@@ -506,6 +506,18 @@ test.describe("onboarding and settings", () => {
   }) => {
     const seed = freshSeed();
 
+    page.on("console", (message) => {
+      console.log(`CONSOLE ${message.type()}: ${message.text()}`);
+    });
+    page.on("pageerror", (error) => {
+      console.log(`PAGEERROR: ${error.message}`);
+    });
+    page.on("requestfailed", (request) => {
+      console.log(
+        `REQFAILED: ${request.url()} ${request.failure()?.errorText ?? ""}`,
+      );
+    });
+
     await useTheme(page, "light");
     await mockEngine(page, seed);
     await page.goto("/");
@@ -620,6 +632,13 @@ test.describe("onboarding and settings", () => {
     await expect(
       page.getByRole("heading", { name: "Settings", level: 1 }),
     ).toBeVisible();
+
+    const settingsText = await page
+      .locator("main")
+      .innerText()
+      .catch((error: unknown) => `main text failed: ${String(error)}`);
+
+    console.log(`SETTINGS MAIN TEXT: ${settingsText.slice(0, 600)}`);
 
     await page
       .getByRole("switch", {
