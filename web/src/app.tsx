@@ -65,8 +65,24 @@ export const reviewAndBoardRoutes: RouteObject[] = [
   },
 ];
 
+/** Dev-only gallery of the shared page primitives. Registered only in development, so production builds exclude it. */
+const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: "/__primitives",
+        lazy: async () => {
+          const { PrimitivesGalleryRoute } =
+            await import("./routes/primitives-gallery.tsx");
+
+          return { Component: PrimitivesGalleryRoute };
+        },
+      },
+    ]
+  : [];
+
 /** The whole desktop route table. Onboarding and Settings belong to P6; everything else is `reviewAndBoardRoutes`. */
 export const appRoutes: RouteObject[] = [
+  ...devOnlyRoutes,
   {
     element: <AppFrame />,
     HydrateFallback: () => <LoadingNote label={copy.home.checking} />,
