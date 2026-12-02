@@ -13,6 +13,7 @@ import { z } from "zod";
 import { pairings } from "@overture/shared/db/server-schema";
 
 import {
+  bearerToken,
   fail,
   readAccount,
   readJson,
@@ -20,7 +21,7 @@ import {
 } from "../account-context.ts";
 import type { AccountContext } from "../account-context.ts";
 import type { ServerEnv } from "../env.ts";
-import { admitRelay } from "../relay-rules.ts";
+import { admitRelay, credentialRole } from "../relay-rules.ts";
 
 const RelayAdmitRequestSchema = z.object({
   relayId: z.string().min(1).max(128),
@@ -53,6 +54,14 @@ export function relayAdmitRoutes(context: AccountContext): Hono<{
 
     if (!body.ok) {
       return body.response;
+    }
+
+    const expectedRole = credentialRole({
+      hasDeviceToken: bearerToken(c.req.raw) !== null,
+    });
+
+    if (body.data.role !== expectedRole) {
+      return fail(c, 403, "role_mismatch");
     }
 
     const pairing = context.db

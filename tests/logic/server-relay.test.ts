@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { admitRelay, routeFrame } from "@overture/server/relay-rules";
+import {
+  admitRelay,
+  credentialRole,
+  routeFrame,
+} from "@overture/server/relay-rules";
 import type { RelayEnvelope } from "@overture/shared/relay";
 
 const NOW = Date.UTC(2026, 11, 2, 9, 0, 0);
@@ -63,6 +67,13 @@ describe("§13 relay admission", () => {
       status: 403,
       error: "pairing_revoked",
     });
+  });
+});
+
+describe("§13 relay role is bound to the credential", () => {
+  test("a device token connects as the desktop and a browser session as the phone", () => {
+    expect(credentialRole({ hasDeviceToken: true })).toBe("desktop");
+    expect(credentialRole({ hasDeviceToken: false })).toBe("phone");
   });
 });
 
