@@ -90,7 +90,7 @@ export function ApplicationDetailRoute() {
         )}
       </section>
 
-      <LiveViewPanel />
+      <LiveViewPanel applicationId={detail.data.id} />
     </div>
   );
 }

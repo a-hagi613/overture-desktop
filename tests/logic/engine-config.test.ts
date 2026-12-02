@@ -38,9 +38,22 @@ describe("§4.1 shell → engine handshake", () => {
 
     expect(config.port).toBe(0);
     expect(config.serverOrigin).toBe("http://127.0.0.1:8787");
+    // A handshake that omits the flag is a development build, so real ATS hosts stay refused (§2 rule 8).
+    expect(config.packaged).toBe(false);
 
     expect(() => parseStartupConfig("{}")).toThrow();
     expect(() => parseStartupConfig("not json")).toThrow();
+  });
+
+  test("accepts the shell's packaged flag for a release build", () => {
+    const config = StartupConfigSchema.parse({
+      apiToken: "a".repeat(32),
+      dbKey: "k".repeat(44),
+      dbPath: "/tmp/engine.db",
+      packaged: true,
+    });
+
+    expect(config.packaged).toBe(true);
   });
 });
 

@@ -40,6 +40,7 @@ import type { EngineDatabase } from "../db/open.ts";
 import { resumeLines } from "../prep/grounding.ts";
 import { extractResumeText, readResume } from "../prep/resume.ts";
 import type { ResumeRead, ResumeTextRead } from "../prep/resume.ts";
+import { storeResumeFile } from "../prep/resume-file.ts";
 
 export { readStoredResume } from "../prep/stored-resume.ts";
 
@@ -349,6 +350,17 @@ export async function readAndStoreResume(
         uploadedAt: at,
       })
       .run();
+
+    // §10.2: submitting must upload the real PDF, so the bytes are kept beside the extracted text. The one
+    // resume is replaced atomically with its text and lines.
+    storeResumeFile(
+      {
+        clock: dependencies.clock,
+        database: dependencies.database,
+        vault: dependencies.vault,
+      },
+      { bytes, filename },
+    );
 
     for (const fact of read.facts) {
       upsertFact(

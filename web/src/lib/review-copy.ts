@@ -120,7 +120,15 @@ export const reviewCopy = {
     heading: "Live view",
     waiting:
       "Waiting for the browser. Frames appear when an application fills.",
-    viewOnly: "View only. Take-over arrives in a later update.",
+    hint: "If the page needs you, take the wheel. The engine waits until you hand it back.",
+    takeOver: "Take over",
+    handBack: "Hand back",
+    holding:
+      "You have the wheel. Click the page, type, then hand back to continue.",
+    clickLabel: "Click in the live page",
+    typeLabel: "Type into the page",
+    typePlaceholder: "Type, then press Enter…",
+    sendText: "Send",
     offline: "Live view is closed.",
   },
   common: {

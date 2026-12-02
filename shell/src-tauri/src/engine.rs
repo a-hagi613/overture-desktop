@@ -49,6 +49,8 @@ struct LaunchPayload<'a> {
     parent_pid: u32,
     server_origin: &'a str,
     version: &'a str,
+    /// A release build on the user's machine may submit; a debug build and CI may only use fixture hosts.
+    packaged: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -166,6 +168,7 @@ fn spawn_sidecar(
         parent_pid: std::process::id(),
         server_origin: &server_origin,
         version: env!("CARGO_PKG_VERSION"),
+        packaged: !cfg!(debug_assertions),
     };
     let line = serde_json::to_string(&payload)
         .map_err(|error| format!("could not encode the launch payload: {error}"))?;

@@ -24,6 +24,12 @@ export const StartupConfigSchema = z.object({
   timeZone: z.string().min(1).optional(),
   /** The engine version shown by Health. */
   version: z.string().min(1).default("0.1.0"),
+  /**
+   * Whether the shell is a packaged release build (`cfg!(not(debug_assertions))`). Only such a build may submit
+   * to a real ATS host; every development build and CI run is limited to fixture hosts (`§2` rule 8, `§20`).
+   * The engine run directly from source defaults to false, so forgetting the flag fails safe.
+   */
+  packaged: z.boolean().default(false),
   /** The shell's process id; defaults to the real parent. */
   parentPid: z.number().int().positive().optional(),
   /** Where NDJSON logs live; defaults to `logs` beside the database. */

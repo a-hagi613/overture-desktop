@@ -175,6 +175,18 @@ async function handleRequest(
     state.submissions += 1;
     state.lastContentType = request.headers["content-type"] ?? null;
     state.lastValues = await recordBody(request);
+
+    // A real Greenhouse form navigates to its confirmation page. A plain browser form post (urlencoded or
+    // multipart) gets the same 303 here, while a test posting JSON still receives a JSON receipt.
+    if (state.lastContentType?.includes("json") !== true) {
+      const confirmation = path.replace(/\/application$/u, "/confirmation");
+
+      response.writeHead(303, { location: confirmation });
+      response.end();
+
+      return;
+    }
+
     json(response, { ok: true, path: `${path}/confirmation` });
 
     return;

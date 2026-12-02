@@ -12,6 +12,7 @@ import { startParentWatchdog } from "./core/watchdog.ts";
 import { createApplicationService } from "./core/applications.ts";
 import { systemClock } from "./core/clock.ts";
 import { createEventBus } from "./core/event-bus.ts";
+import { createPacingService } from "./core/pacing.ts";
 import { createScheduler } from "./core/scheduler.ts";
 import { createServices } from "./core/services.ts";
 import { createStore } from "./core/store.ts";
@@ -39,6 +40,7 @@ import {
   restoreRelayPairing,
 } from "./relay/relay-wiring.ts";
 import { createPrepService } from "./prep/prep-service.ts";
+import { readResumeFile } from "./prep/resume-file.ts";
 import {
   aiClientFromConfig,
   aiConfigFromEnvironment,
@@ -58,6 +60,14 @@ import { startEngineServer } from "./api/server.ts";
 import type { ApiSecurityConfig } from "./api/security.ts";
 import { createHealthService } from "./obs/health.ts";
 import { createLogger } from "./obs/logger.ts";
+import { CamoufoxDriver } from "./browser/camoufox-driver.ts";
+import { adapterFor } from "./ats/index.ts";
+import { createArtifactStore } from "./submit/artifacts.ts";
+import { createDossierWriter } from "./submit/dossier.ts";
+import { createSubmitExecutor } from "./submit/executor.ts";
+import { createLiveViewHub } from "./submit/live-view.ts";
+import { createHttpQuotaClient } from "./submit/quota.ts";
+import { createSubmitSafety } from "./submit/safety.ts";
 import { APPLICATION_STATES, overtureUserAgent } from "@overture/shared";
 
 export const ENGINE_PACKAGE = "P2";
@@ -238,7 +248,48 @@ async function startFromStdin(): Promise<void> {
     vault,
   });
 
-  applications.recoverInterrupted();
+  // §10.2–§10.7: the one apply browser, the submit executor, its hard fixture guard and the Live view hub.
+  const browserProfile = join(dirname(config.dbPath), "browser-profile");
+
+  const driver = new CamoufoxDriver({
+    headless:
+      process.platform === "linux" && (Bun.env["DISPLAY"] ?? "") === ""
+        ? "virtual"
+        : false,
+    os: null,
+    profileDir: browserProfile,
+    windowSize: [1280, 900],
+  });
+
+  const live = createLiveViewHub({ clock });
+  const artifacts = createArtifactStore({ database, vault });
+  const dossiers = createDossierWriter({ database, vault });
+
+  const submit = createSubmitExecutor({
+    adapters: adapterFor,
+    applications,
+    artifacts,
+    browser: driver,
+    clock,
+    database,
+    dossiers,
+    health,
+    live,
+    logger,
+    pacing: createPacingService(database),
+    quota: createHttpQuotaClient({
+      send: async (url, init) => await fetch(url, init),
+      serverOrigin: config.serverOrigin,
+      token: () => tokenStore.get(),
+    }),
+    resume: () => readResumeFile({ database, vault }),
+    safety: createSubmitSafety({ packaged: config.packaged }),
+    store,
+    vault,
+  });
+
+  // §6: recovery must release a quota claim whose submit was never clicked before it requeues anything.
+  await submit.recover();
 
   const scheduler = createScheduler({
     services: createServices({
@@ -251,6 +302,7 @@ async function startFromStdin(): Promise<void> {
           health.recordPoll(result, at);
         },
       }),
+      submit,
     }),
     clock,
     onError: (error) => {
@@ -271,6 +323,7 @@ async function startFromStdin(): Promise<void> {
     version: config.version,
     security,
     bus,
+    live,
     vault,
     ai,
     matchCount,
@@ -357,6 +410,7 @@ async function startFromStdin(): Promise<void> {
     scheduler.stop();
     watchdog.stop();
     relay.stop();
+    await driver.close().catch(() => undefined);
     await server.stop();
     database.close();
     logger.info("engine.stopped");

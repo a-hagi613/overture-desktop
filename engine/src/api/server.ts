@@ -11,6 +11,7 @@ import type { ServerWebSocket } from "bun";
 import { LiveClientMessageSchema } from "@overture/shared/api";
 
 import type { EventBus } from "../core/event-bus.ts";
+import type { LiveViewHub } from "../submit/live-view.ts";
 import { createEngineApp } from "./app.ts";
 import type { EngineApiDependencies } from "./app.ts";
 import { authorizeRequest } from "./security.ts";
@@ -23,6 +24,26 @@ interface SocketData {
 /** Bun owns the connection once `upgrade` succeeds, and the fetch handler returns this. */
 const UPGRADED_SOCKET = undefined;
 
+/**
+ * Applies one Live view input, swallowing a driver error so a stale pointer event cannot crash the socket.
+ * @param live The hub, when this build has one.
+ * @param event The user's input.
+ */
+async function applyLiveInput(
+  live: LiveViewHub | undefined,
+  event: Parameters<LiveViewHub["input"]>[0],
+): Promise<void> {
+  if (live === undefined) {
+    return;
+  }
+
+  try {
+    await live.input(event);
+  } catch {
+    // A closed page ignores the event; the next frame or hand-back still arrives.
+  }
+}
+
 /** Everything `startEngineServer` needs. */
 export interface EngineServerOptions extends EngineApiDependencies {
   /** The port; 0 asks the kernel for an ephemeral one. */
@@ -31,6 +52,8 @@ export interface EngineServerOptions extends EngineApiDependencies {
   hostname?: string;
   /** The bus the application service publishes into. */
   bus: EventBus;
+  /** The Live view transport (`§10.6`); omitted by a test that does not exercise the panel. */
+  live?: LiveViewHub;
 }
 
 /** The running server. */
@@ -56,6 +79,7 @@ export function startEngineServer(
 
   const app = createEngineApp(options);
   const eventsSockets = new Set<ServerWebSocket<SocketData>>();
+  const liveSubscriptions = new Map<ServerWebSocket<SocketData>, () => void>();
 
   const unsubscribe = options.bus.subscribe((message) => {
     const serialized = JSON.stringify(message);
@@ -127,6 +151,17 @@ export function startEngineServer(
             }),
           );
         }
+
+        if (socket.data.kind === "live" && options.live !== undefined) {
+          liveSubscriptions.set(
+            socket,
+            options.live.subscribe((message) => {
+              if (socket.readyState === 1) {
+                socket.send(JSON.stringify(message));
+              }
+            }),
+          );
+        }
       },
       message: (socket, raw) => {
         if (socket.data.kind !== "live") {
@@ -157,10 +192,27 @@ export function startEngineServer(
 
         if (!parsed.success) {
           socket.send(JSON.stringify({ type: "ended", reason: "error" }));
+
+          return;
+        }
+
+        // §10.6: the user holds the wheel while a take-over is active; the executor only reads frames and waits.
+        if (parsed.data.type === "take-over") {
+          options.live?.takeOver(parsed.data.applicationId);
+        }
+
+        if (parsed.data.type === "hand-back") {
+          options.live?.handBack(parsed.data.applicationId);
+        }
+
+        if (parsed.data.type === "input") {
+          void applyLiveInput(options.live, parsed.data.event);
         }
       },
       close: (socket) => {
         eventsSockets.delete(socket);
+        liveSubscriptions.get(socket)?.();
+        liveSubscriptions.delete(socket);
       },
     },
   });
