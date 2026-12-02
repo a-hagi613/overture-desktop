@@ -13,11 +13,21 @@ export interface NavDestination {
   to: string;
 }
 
-/** The Applications group: Overture's Tracker → Board, Ready → Review, Review → Needs you. */
+/** Home, the row above the Applications group (Overture's Home). */
+export const NAV_HOME: NavDestination = {
+  key: "home",
+  label: copy.nav.home,
+  to: "/home",
+};
+
+/**
+ * The Applications group, in Overture's order: Tracker → Board, Ready → Review, Review → Needs you, then Matches.
+ */
 export const NAV_APPLICATIONS: readonly NavDestination[] = [
   { key: "board", label: copy.nav.board, to: "/board" },
   { key: "review", label: copy.nav.review, to: "/review" },
   { key: "needs-you", label: copy.nav.needsYou, to: "/needs-you" },
+  { key: "matches", label: copy.nav.matches, to: "/matches" },
 ];
 
 /**
@@ -58,6 +68,7 @@ export const NAV_SETTINGS: NavDestination = {
  * reachable through the avatar.
  */
 export const NAV_TABS: readonly NavDestination[] = [
+  NAV_HOME,
   { key: "board", label: copy.nav.board, to: "/board" },
   { key: "review", label: copy.nav.review, to: "/review" },
   { key: "needs-you", label: copy.nav.needsYou, to: "/needs-you" },
@@ -121,6 +132,7 @@ export function isNavActive(
  */
 export function navTitleForPath(pathname: string, hash: string): string {
   const match = [
+    NAV_HOME,
     ...NAV_APPLICATIONS,
     ...NAV_PROFILE,
     ...NAV_ACCOUNT_EXTRAS,

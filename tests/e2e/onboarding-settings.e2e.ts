@@ -959,7 +959,7 @@ test.describe("onboarding and settings", () => {
 
     await page.getByTestId("finish-onboarding").click();
 
-    await expect(page).toHaveURL(/\/review$/u);
+    await expect(page).toHaveURL(/\/home$/u);
 
     // Settings: change the keep-awake and daily-limit controls, then save.
     await page.goto("/settings");

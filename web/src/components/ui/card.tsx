@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import { cn } from "./cn.ts";
 
 export interface CardProps {
-  ariaLabelledBy?: string;
+  ariaLabelledBy?: string | undefined;
   children: ReactNode;
-  className?: string;
-  testId?: string;
+  className?: string | undefined;
+  testId?: string | undefined;
 }
 
 /**

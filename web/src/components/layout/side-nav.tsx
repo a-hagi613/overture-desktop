@@ -5,18 +5,21 @@ import {
   Columns3,
   Files,
   FileText,
+  Home,
   ListChecks,
   Settings,
   SlidersHorizontal,
+  Target,
   UserSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { copy } from "../../lib/copy.ts";
 import {
   isNavActive,
   NAV_APPLICATIONS,
+  NAV_HOME,
   NAV_PROFILE,
 } from "../../lib/nav-model.ts";
 import type { NavCounts, NavDestination } from "../../lib/nav-model.ts";
@@ -25,11 +28,20 @@ import { Separator } from "../ui/separator.tsx";
 import { SidebarNavGroup } from "./sidebar-nav-group.tsx";
 import type { SidebarGroupItem } from "./sidebar-nav-group.tsx";
 
+/** Overture's row classes for the sidebar's single links (Home), as Overture's side-nav draws them. */
+const ROW_CLASS =
+  "relative flex min-h-8 items-center gap-3 rounded-md border px-2.5 text-sm font-medium transition";
+
+const ROW_IDLE = "border-transparent text-foreground hover:bg-muted";
+const ROW_ACTIVE = "border-border bg-card text-foreground";
+
 /** Overture's icon for each destination, by key. */
 export const NAV_ICONS = new Map<string, LucideIcon>([
+  ["home", Home],
   ["board", Columns3],
   ["review", ListChecks],
   ["needs-you", CircleHelp],
+  ["matches", Target],
   ["resume", FileText],
   ["preferences", SlidersHorizontal],
   ["details", ClipboardList],
@@ -57,6 +69,8 @@ export function SideNav({
 }) {
   const { pathname, hash } = useLocation();
   const active = (to: string) => isNavActive(to, pathname, hash);
+
+  const homeActive = active(NAV_HOME.to);
 
   const toItem = (
     destination: NavDestination,
@@ -99,6 +113,30 @@ export function SideNav({
 
   return (
     <nav aria-label={copy.nav.main} className="flex w-full flex-col gap-0.5">
+      <Link
+        aria-current={homeActive ? "page" : undefined}
+        className={`${ROW_CLASS} ${homeActive ? ROW_ACTIVE : ROW_IDLE} ${showLabels ? "" : "justify-center"}`}
+        onClick={onNavigate}
+        to={NAV_HOME.to}
+      >
+        {homeActive ? (
+          <span
+            aria-hidden="true"
+            className="absolute -left-px bottom-1.5 top-1.5 w-0.5 rounded-full bg-signal"
+          />
+        ) : null}
+        <Home aria-hidden="true" className="shrink-0" size={18} />
+        {showLabels ? (
+          <span aria-hidden="true" className="whitespace-nowrap">
+            {NAV_HOME.label}
+          </span>
+        ) : (
+          <span className="sr-only">{NAV_HOME.label}</span>
+        )}
+      </Link>
+
+      <Separator className="my-2.5" />
+
       <SidebarNavGroup
         badgeClass={applicationsBadgeClass}
         badgeCount={readyCount + needsYouCount}

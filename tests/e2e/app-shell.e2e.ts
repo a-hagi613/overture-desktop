@@ -216,7 +216,8 @@ test.describe("app shell (#182)", () => {
     await sidebar.getByRole("button", { name: "Account menu" }).click();
     await expect(page.getByRole("menuitem", { name: "Health" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(sidebar.getByText("Matches")).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Matches" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
     await expect(sidebar.getByText("Inbox")).toHaveCount(0);
     await expect(sidebar.getByText("Calendar")).toHaveCount(0);
 

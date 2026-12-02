@@ -88,6 +88,22 @@ export const appRoutes: RouteObject[] = [
     HydrateFallback: () => <LoadingNote label={copy.home.checking} />,
     children: [
       { index: true, element: <HomeRedirect /> },
+      {
+        path: "home",
+        lazy: async () => {
+          const { HomeRoute } = await import("./routes/home.tsx");
+
+          return { Component: HomeRoute };
+        },
+      },
+      {
+        path: "matches",
+        lazy: async () => {
+          const { MatchesRoute } = await import("./routes/matches.tsx");
+
+          return { Component: MatchesRoute };
+        },
+      },
       { path: "onboarding", element: <HomeRedirect /> },
       {
         path: "onboarding/:step",

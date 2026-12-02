@@ -952,7 +952,7 @@ test.describe("a fresh user against a real engine", () => {
         });
 
         await page.getByTestId("finish-onboarding").click();
-        await expect(page).toHaveURL(/\/review$/u);
+        await expect(page).toHaveURL(/\/home$/u);
       },
 
       // Settings writes through the real settings route.

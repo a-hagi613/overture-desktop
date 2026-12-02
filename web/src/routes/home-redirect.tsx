@@ -15,6 +15,8 @@ import { applicationKeys } from "../lib/review-queries.ts";
 /**
  * Sends the user to the step they left off on, or into the app once onboarding has started (`docs/SPEC.md` §7.0).
  *
+ * Once onboarding is done the app opens on Home, as Overture does after sign-in.
+ *
  * The review queue is prefetched while the onboarding check is in flight. After onboarding the redirect and the
  * first card therefore share one round trip instead of waiting for the progress answer before asking for cards.
  * @returns A redirect, or a short loading note while the engine answers.
@@ -49,9 +51,6 @@ export function HomeRedirect() {
   const next = resumeStepFor(progressOrDefault(progress.data));
 
   return (
-    <Navigate
-      replace
-      to={next === "done" ? "/review" : `/onboarding/${next}`}
-    />
+    <Navigate replace to={next === "done" ? "/home" : `/onboarding/${next}`} />
   );
 }
