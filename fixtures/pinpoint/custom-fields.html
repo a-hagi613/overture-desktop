@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="posting">
+      <form id="new_application" class="application-form" method="post" action="/en/postings/def-456/applications">
+        <div class="form-field">
+          <label for="first_name">First name</label>
+          <input id="first_name" name="application_form[application][first_name]" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="relocate">Will you relocate for this role?</label>
+          <select id="relocate" name="application_form[application][answers][148301]">
+            <option value="">Please choose</option>
+            <option value="Yes">Yes</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <fieldset class="form-field">
+          <legend>Which tools do you use?</legend>
+          <label for="skills_ts"><input id="skills_ts" name="application_form[application][answers][148302]" type="checkbox" value="TypeScript" />TypeScript</label>
+          <label for="skills_sql"><input id="skills_sql" name="application_form[application][answers][148302]" type="checkbox" value="SQL" />SQL</label>
+          <label for="skills_figma"><input id="skills_figma" name="application_form[application][answers][148302]" type="checkbox" value="Figma" />Figma</label>
+        </fieldset>
+        <div class="form-field" data-show-when="application_form[application][answers][148301]:Yes" hidden>
+          <label for="relocate_to">Where would you relocate to?</label>
+          <input id="relocate_to" name="application_form[application][answers][148303]" type="text" />
+        </div>
+        <div class="form-field">
+          <label for="application_form_application_cv">Resume</label>
+          <input id="application_form_application_cv" name="application_form[application][cv]" type="file" required />
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

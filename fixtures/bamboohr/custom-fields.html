@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Data Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="careers">
+      <h1>Sample Data Analyst</h1>
+      <form id="applicationForm" class="BambooHR-ATS-Form" method="post" action="/careers/103/apply">
+        <div class="form-group">
+          <label for="firstName">First Name<span aria-hidden="true">*</span></label>
+          <input id="firstName" name="firstName" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="education">Highest completed education<span aria-hidden="true">*</span></label>
+          <select id="education" name="customQuestionAnswers.dropdown_501" required>
+            <option value="">Please select</option>
+            <option value="College Diploma">College Diploma</option>
+            <option value="Bachelor's Degree">Bachelor's Degree</option>
+            <option value="Master's Degree">Master's Degree</option>
+          </select>
+        </div>
+        <fieldset class="form-group">
+          <legend>Which tools do you use?</legend>
+          <label for="skills_ts"><input id="skills_ts" name="customQuestionAnswers.multiselect_502" type="checkbox" value="TypeScript" />TypeScript</label>
+          <label for="skills_sql"><input id="skills_sql" name="customQuestionAnswers.multiselect_502" type="checkbox" value="SQL" />SQL</label>
+          <label for="skills_figma"><input id="skills_figma" name="customQuestionAnswers.multiselect_502" type="checkbox" value="Figma" />Figma</label>
+        </fieldset>
+        <div class="form-group" data-show-when="customQuestionAnswers.dropdown_501:Bachelor's Degree" hidden>
+          <label for="degree_field">Which field was your bachelor's degree in?</label>
+          <input id="degree_field" name="customQuestionAnswers.short_503" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="resumeFileId">Resume<span aria-hidden="true">*</span></label>
+          <input id="resumeFileId" name="resumeFileId" type="file" required />
+        </div>
+        <button type="submit">Submit Application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

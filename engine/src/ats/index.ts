@@ -12,6 +12,14 @@ import { teamtailorAdapter } from "./teamtailor/adapter.ts";
 import { workableAdapter } from "./workable/adapter.ts";
 import { workdayAdapter } from "./workday/adapter.ts";
 
+import { bamboohrAdapter } from "./bamboohr/adapter.ts";
+import { breezyAdapter } from "./breezy/adapter.ts";
+import { gemAdapter } from "./gem/adapter.ts";
+import { jazzhrAdapter } from "./jazzhr/adapter.ts";
+import { jobviteAdapter } from "./jobvite/adapter.ts";
+import { pinpointAdapter } from "./pinpoint/adapter.ts";
+import { ripplingAdapter } from "./rippling/adapter.ts";
+
 import type { QuestionFieldType } from "./greenhouse/forms/types.ts";
 import { applicantproAdapter } from "./applicantpro/adapter.ts";
 import { careerplugAdapter } from "./careerplug/adapter.ts";
@@ -172,6 +180,13 @@ export const ATS_ADAPTERS: ReadonlyMap<Ats, AtsAdapter> = new Map<
   ["catsone", catsoneAdapter],
   ["onlyfy", onlyfyAdapter],
   ["herp", herpAdapter],
+  ["bamboohr", bamboohrAdapter],
+  ["breezy", breezyAdapter],
+  ["jazzhr", jazzhrAdapter],
+  ["pinpoint", pinpointAdapter],
+  ["rippling", ripplingAdapter],
+  ["gem", gemAdapter],
+  ["jobvite", jobviteAdapter],
   ["successfactors", successFactorsAdapter],
   ["workday", workdayAdapter],
 ]);

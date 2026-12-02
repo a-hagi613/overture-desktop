@@ -351,8 +351,14 @@ describe("packaging workflows", () => {
     expect(desktop).toContain("bundles: dmg");
     expect(desktop).toMatch(/--bundles \$\{\{ matrix\.bundles \}\}/u);
     expect(desktop).toContain(
-      "cargo test --manifest-path shell/src-tauri/Cargo.toml --lib",
+      "cargo test --manifest-path shell/src-tauri/Cargo.toml --release --lib",
     );
+    // The Rust build is cached from the same pinned action everywhere, and only main/the nightly run may write it.
+    expect(desktop).toContain(
+      "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+    );
+    expect(desktop).toContain("workspaces: shell/src-tauri");
+    expect(desktop).toContain("github.ref == 'refs/heads/main'");
     expect(desktop).toContain("workflow_call");
     expect(desktop).toContain("workflow_dispatch");
     expect(desktop).toContain("schedule");
@@ -361,6 +367,11 @@ describe("packaging workflows", () => {
     expect(ci).toContain(
       "contains(github.event.pull_request.labels.*.name, 'desktop-build')",
     );
+    // Both suites read the one plan the gate computed, so a delta can never be read differently by each job.
+    expect(ci).toContain("scripts/e2e-ci.ts plan");
+    expect(ci).toContain("fromJSON(needs.gate.outputs.e2e_matrix)");
+    expect(ci).toContain("fromJSON(needs.gate.outputs.browser_matrix)");
+    expect(ci).toContain("download-artifact@v4");
   });
 
   test("a tag release workflow produces updater metadata only when signing secrets exist", () => {
