@@ -4,6 +4,7 @@ import { Outlet, useLocation } from "react-router";
 import { copy } from "../../lib/copy.ts";
 import { useMediaQuery } from "../../lib/media-query.ts";
 import { useNavCounts } from "../../lib/nav-counts.ts";
+import { UpdateBanner } from "../updates/update-banner.tsx";
 import { readRailCollapsed, writeRailCollapsed } from "../../lib/rail-state.ts";
 import { cn } from "../ui/cn.ts";
 import { SidebarContent } from "./sidebar-content.tsx";
@@ -176,6 +177,7 @@ export function RootLayout() {
                 board && "max-w-none",
               )}
             >
+              <UpdateBanner />
               <Outlet />
             </div>
           </main>
