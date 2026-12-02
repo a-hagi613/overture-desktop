@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 
 import {
   FRESH_BUDGET,
@@ -117,6 +118,11 @@ describe("§13 relay frame routing", () => {
 describe("§13 per-socket frame budget survives hibernation", () => {
   const LIMITS = { maxFrames: 3, windowMs: 1000 } as const;
 
+  const StoredBudgetSchema = z.object({
+    windowStart: z.number().nullable(),
+    taken: z.number().int().nonnegative(),
+  });
+
   test("a socket may send up to its budget in a window, then is refused until the window ends", () => {
     let state = FRESH_BUDGET;
     const decisions: boolean[] = [];
@@ -137,7 +143,11 @@ describe("§13 per-socket frame budget survives hibernation", () => {
     const decisions: boolean[] = [];
 
     for (const at of [0, 10, 20, 30]) {
-      const step = takeFrame(JSON.parse(stored), at, LIMITS);
+      const step = takeFrame(
+        StoredBudgetSchema.parse(JSON.parse(stored)),
+        at,
+        LIMITS,
+      );
 
       decisions.push(step.allowed);
       stored = JSON.stringify(step.next);

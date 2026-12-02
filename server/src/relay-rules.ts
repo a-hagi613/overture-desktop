@@ -105,6 +105,18 @@ export interface BudgetState {
 /** The budget of a socket that has not sent a frame yet. */
 export const FRESH_BUDGET: BudgetState = { windowStart: null, taken: 0 };
 
+/** The frames a socket may send in one window, and the window's length in milliseconds. */
+export interface FrameLimits {
+  maxFrames: number;
+  windowMs: number;
+}
+
+/** The outcome of one frame against the budget: whether it passes, and the state to store afterwards. */
+export interface BudgetStep {
+  allowed: boolean;
+  next: BudgetState;
+}
+
 /**
  * Decides whether one more frame may pass, and returns the budget to store afterwards.
  * @param state The stored budget.
@@ -115,10 +127,11 @@ export const FRESH_BUDGET: BudgetState = { windowStart: null, taken: 0 };
 export function takeFrame(
   state: BudgetState,
   nowMs: number,
-  limits: { maxFrames: number; windowMs: number },
-): { allowed: boolean; next: BudgetState } {
+  limits: FrameLimits,
+): BudgetStep {
   const windowOpen =
     state.windowStart !== null && nowMs - state.windowStart < limits.windowMs;
+
   const current: BudgetState = windowOpen
     ? state
     : { windowStart: nowMs, taken: 0 };
