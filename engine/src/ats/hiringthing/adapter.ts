@@ -8,10 +8,11 @@
 import type { AtsAdapter } from "../index.ts";
 import { createPortalAdapter } from "../portal/adapter.ts";
 
-import { HIRINGTHING_FORM_SELECTOR } from "./reader.ts";
+import { HIRINGTHING_FORM_SELECTOR, openHiringthingForm } from "./reader.ts";
 
 export {
   HIRINGTHING_FORM_SELECTOR,
+  openHiringthingForm,
   readHiringthingFormHtml,
 } from "./reader.ts";
 
@@ -19,4 +20,14 @@ export {
 export const hiringthingAdapter: AtsAdapter = createPortalAdapter({
   ats: "hiringthing",
   formSelector: HIRINGTHING_FORM_SELECTOR,
+  pageResumeSelector: "input.dz-hidden-input",
+  prepare: openHiringthingForm,
+  resumeShown: async (page, filename) => {
+    const text = await page
+      .locator("body")
+      .textContent()
+      .catch(() => null);
+
+    return (text ?? "").includes(filename);
+  },
 });

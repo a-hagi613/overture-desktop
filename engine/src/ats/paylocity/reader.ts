@@ -9,12 +9,39 @@
 
 import { createPortalHtmlReader } from "../portal/reader.ts";
 
-/** The one Paylocity application form; a sign-in gate never matches it. */
-export const PAYLOCITY_FORM_SELECTOR =
-  "form#applicationForm, form[data-testid='apply-form'], form#application-form";
+/** The one Paylocity application container; a sign-in gate never matches it. */
+export const PAYLOCITY_FORM_SELECTOR = "#appDetailDiv";
 
 /** Paylocity's HTTP form read, keyed by its own path. */
 export const paylocityReader = createPortalHtmlReader({ path: "paylocity" });
+
+/**
+ * Turns a Paylocity posting URL into its application route.
+ *
+ * @param url A details or apply URL.
+ * @returns The apply URL, or null when the URL is not a Paylocity posting.
+ */
+export function paylocityApplyUrl(url: string) {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+
+  const match = /^\/Recruiting\/Jobs\/(?:Details|Apply)\/(?<id>[^/]+)/u.exec(
+    parsed.pathname,
+  );
+
+  const id = match?.groups?.["id"];
+
+  if (id === undefined) {
+    return null;
+  }
+
+  return `${parsed.origin}/Recruiting/Jobs/Apply/${encodeURIComponent(id)}`;
+}
 
 /**
  * Reads a Paylocity apply page's form from its first HTML response.
