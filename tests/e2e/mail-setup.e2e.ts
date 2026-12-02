@@ -417,7 +417,7 @@ test.describe("verification mail in Settings", () => {
 
     await page.goto(`${engine.url}/profile/account/mail`);
     await expect(
-      page.getByRole("heading", { name: "Account settings", level: 1 }),
+      page.getByRole("heading", { name: "Account Settings", level: 1 }),
     ).toBeVisible();
     await expect(page.getByTestId("mail-status")).toHaveText(
       "No mailbox connected yet.",

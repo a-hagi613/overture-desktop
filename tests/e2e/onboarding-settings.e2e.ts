@@ -18,27 +18,30 @@ import { ACCOUNT_TABS } from "../../web/src/components/settings/account-tabs.ts"
 
 /** The Profile hub's sub-pages, each opened from the hub in its own test. */
 const PROFILE_PAGE_TESTS = [
-  { label: "Your details", path: "/profile/details", heading: "Your details" },
   {
-    label: "Preferences",
-    path: "/profile/preferences",
-    heading: "Preferences",
+    label: "Resume & Cover Letter",
+    path: "/profile/resume",
+    heading: "Resume & Cover Letter",
   },
-  { label: "Resume", path: "/profile/resume", heading: "Resume" },
+  {
+    label: "Job Preferences",
+    path: "/profile/preferences",
+    heading: "Job Preferences",
+  },
   {
     label: "Saved answers",
     path: "/profile/answers",
     heading: "Saved answers",
   },
   {
-    label: "Account and plan",
+    label: "Plan & Billing",
     path: "/profile/billing",
-    heading: "Account and plan",
+    heading: "Plan & Billing",
   },
   {
-    label: "Account settings",
+    label: "Account Settings",
     path: "/profile/account",
-    heading: "Account settings",
+    heading: "Account Settings",
   },
 ] as const;
 
@@ -552,10 +555,10 @@ test.describe("onboarding and settings", () => {
       },
     );
 
-    await page.goto("/profile/details");
+    await page.goto("/profile/answers");
 
     await expect(
-      page.getByRole("heading", { name: "Your details", level: 1 }),
+      page.getByRole("heading", { name: "Saved answers", level: 1 }),
     ).toBeVisible({ timeout: 2500 });
   });
 
@@ -779,7 +782,7 @@ test.describe("onboarding and settings", () => {
     await expect(role).toHaveCount(0);
   });
 
-  test("the Profile hub opens Your details, and Account settings tabs are their own pages", async ({
+  test("the Profile hub, Your details and Account Settings groups are their own pages", async ({
     page,
   }) => {
     const seed = freshSeed();
@@ -791,27 +794,23 @@ test.describe("onboarding and settings", () => {
     await mockEngine(page, seed);
     await page.goto("/settings");
 
-    await expect(page).toHaveURL(/\/profile\/details$/u);
+    await expect(page).toHaveURL(/\/profile\/answers$/u);
     await expect(
-      page.getByRole("heading", { name: "Your details", level: 1 }),
+      page.getByRole("heading", { name: "Saved answers", level: 1 }),
     ).toBeVisible();
 
     await page.goto("/profile/account");
 
-    await expect(page).toHaveURL(/\/profile\/account\/limits$/u);
-
-    const nav = page.getByRole("navigation", {
-      name: "Account settings tabs",
-    });
-
-    await nav.getByRole("link", { name: "Mail" }).click();
-
     await expect(page).toHaveURL(/\/profile\/account\/mail$/u);
-    await expect(nav.getByRole("link", { name: "Mail" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await expect(page.getByText("No mailbox connected yet.")).toBeVisible();
+
+    const groups = page.getByRole("group", { name: "Account settings tabs" });
+
+    await groups.getByRole("button", { name: "Security & sessions" }).click();
+
+    await expect(page).toHaveURL(/\/profile\/account\/security$/u);
+    await expect(
+      groups.getByRole("button", { name: "Security & sessions" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   for (const hubPage of PROFILE_PAGE_TESTS) {
@@ -824,6 +823,7 @@ test.describe("onboarding and settings", () => {
       seed.resumeUploaded = true;
       seed.facts = { ...RESUME_FACTS };
 
+      await page.setViewportSize({ height: 844, width: 390 });
       await mockEngine(page, seed);
       await page.goto("/profile");
 
@@ -840,7 +840,7 @@ test.describe("onboarding and settings", () => {
   }
 
   for (const tab of ACCOUNT_TABS) {
-    test(`Account settings ${tab.label} opens from its tab at /profile/account/${tab.slug}`, async ({
+    test(`Account Settings group ${tab.label} opens from its button at /profile/account/${tab.slug}`, async ({
       page,
     }) => {
       const seed = freshSeed();
@@ -852,18 +852,18 @@ test.describe("onboarding and settings", () => {
       await mockEngine(page, seed);
       await page.goto("/profile/account");
 
-      const nav = page.getByRole("navigation", {
-        name: "Account settings tabs",
-      });
+      const groups = page.getByRole("group", { name: "Account settings tabs" });
 
-      await nav.getByRole("link", { name: tab.label, exact: true }).click();
+      await groups
+        .getByRole("button", { name: tab.label, exact: true })
+        .click();
 
       const pattern = new RegExp(`/profile/account/${tab.slug}$`, "u");
 
       await expect(page).toHaveURL(pattern);
       await expect(
-        nav.getByRole("link", { name: tab.label, exact: true }),
-      ).toHaveAttribute("aria-current", "page");
+        groups.getByRole("button", { name: tab.label, exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
 
       await page.reload();
       await expect(page).toHaveURL(pattern);
@@ -910,7 +910,7 @@ test.describe("onboarding and settings", () => {
     await page.goto("/settings");
 
     await expect(
-      page.getByRole("heading", { name: "Your details", level: 2 }),
+      page.getByRole("heading", { name: "Your saved answers", level: 2 }),
     ).toBeVisible();
     await expect(page.getByText("Alex Example")).toBeVisible();
     await expect(page.getByText("From your resume").first()).toBeVisible();
@@ -1090,11 +1090,12 @@ test.describe("onboarding and settings", () => {
 
     await expect(page).toHaveURL(/\/review$/u);
 
-    // Settings: the saved place is on Preferences; keep-awake and the daily limit are on Account settings → Limits.
+    // Settings: the saved place is on Job Preferences; the daily limit is on Account Settings → Mail & applications,
+    // and keep-awake is on Account Settings → Preferences & feeds. Each change saves as it is made.
     await page.goto("/profile/preferences");
 
     await expect(
-      page.getByRole("heading", { name: "Preferences", level: 1 }),
+      page.getByRole("heading", { name: "Job Preferences", level: 1 }),
     ).toBeVisible();
 
     // A saved place id is shown by the name a person picked, never the raw FreeHire id.
@@ -1102,26 +1103,30 @@ test.describe("onboarding and settings", () => {
       page.getByRole("button", { name: "Remove Berlin" }),
     ).toBeVisible();
 
-    await page.goto("/profile/account/limits");
+    await page.goto("/profile/account/mail");
 
     await expect(
-      page.getByRole("heading", { name: "Account settings", level: 1 }),
+      page.getByRole("heading", { name: "Account Settings", level: 1 }),
     ).toBeVisible();
+
+    await page.getByLabel("Applications a day").fill("50");
+    await page.getByLabel("Applications a day").press("Tab");
+
+    await expect
+      .poll(() => seed.settingsPutBodies.at(-1)?.dailyLimit)
+      .toBeLessThanOrEqual(10);
+
+    await page.goto("/profile/account/preferences");
 
     const keepAwake = page.getByRole("switch", {
       name: "Keep this computer awake while it is plugged in",
     });
 
     await keepAwake.click();
-    await page.getByLabel("Applications a day").fill("50");
-    await page.getByTestId("settings-save").click();
 
-    await expect.poll(() => seed.settingsPutBodies.length).toBe(1);
-
-    const [saved] = seed.settingsPutBodies;
-
-    expect(saved?.keepAwake).toBe(true);
-    expect(saved?.dailyLimit).toBeLessThanOrEqual(10);
+    await expect
+      .poll(() => seed.settingsPutBodies.at(-1)?.keepAwake)
+      .toBe(true);
   });
 
   for (const theme of ["light", "dark"] as const) {
@@ -1181,7 +1186,7 @@ test.describe("onboarding and settings", () => {
         await page.goto("/settings");
 
         await expect(
-          page.getByRole("heading", { name: "Your details", level: 2 }),
+          page.getByRole("heading", { name: "Your saved answers", level: 2 }),
         ).toBeVisible();
         await expectNoHorizontalOverflow(page);
 

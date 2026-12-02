@@ -1,17 +1,18 @@
-import { copy } from "../lib/copy.ts";
+import { PageHeader } from "../components/page-header.tsx";
 import { PreferencesSection } from "../components/settings/preferences-section.tsx";
+import { copy } from "../lib/copy.ts";
 
 /**
- * `/profile/preferences`: the job search pickers.
+ * `/profile/preferences`: Overture's Job Preferences page.
  * @returns The preferences page.
  */
 export function ProfilePreferencesRoute() {
   return (
-    <div className="space-y-6">
-      <h1 className="text-workspace-title">
-        {copy.settings.sectionPreferences}
-      </h1>
-      <PreferencesSection collapsible />
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
+      <PageHeader titleNode={copy.settings.preferencesTitle} />
+      <div className="min-w-0 max-w-4xl">
+        <PreferencesSection collapsible />
+      </div>
     </div>
   );
 }

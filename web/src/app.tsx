@@ -100,7 +100,8 @@ function lazyRoute(
  */
 const profileRoutes: RouteObject[] = [
   lazyRoute("profile", async () => ({
-    Component: (await import("./routes/profile-hub.tsx")).ProfileHubRoute,
+    Component: (await import("./routes/profile-landing.tsx"))
+      .ProfileLandingRoute,
   })),
   lazyRoute("profile/details", async () => ({
     Component: (await import("./routes/profile-details.tsx"))
@@ -132,24 +133,16 @@ const profileRoutes: RouteObject[] = [
         index: true,
         element: <Navigate replace to={ACCOUNT_DEFAULT_TAB} />,
       },
-      lazyRoute("limits", async () => ({
-        Component: (await import("./routes/account-limits.tsx"))
-          .AccountLimitsRoute,
-      })),
       lazyRoute("mail", async () => ({
         Component: (await import("./routes/account-mail.tsx")).AccountMailRoute,
       })),
-      lazyRoute("phone", async () => ({
-        Component: (await import("./routes/account-phone.tsx"))
-          .AccountPhoneRoute,
+      lazyRoute("preferences", async () => ({
+        Component: (await import("./routes/account-preferences.tsx"))
+          .AccountPreferencesRoute,
       })),
-      lazyRoute("recovery", async () => ({
-        Component: (await import("./routes/account-recovery.tsx"))
-          .AccountRecoveryRoute,
-      })),
-      lazyRoute("diagnostics", async () => ({
-        Component: (await import("./routes/account-diagnostics.tsx"))
-          .AccountDiagnosticsRoute,
+      lazyRoute("security", async () => ({
+        Component: (await import("./routes/account-security.tsx"))
+          .AccountSecurityRoute,
       })),
     ],
   },
@@ -173,7 +166,7 @@ const profileRoutes: RouteObject[] = [
   },
   {
     path: "settings/limits",
-    element: <Navigate replace to="/profile/account/limits" />,
+    element: <Navigate replace to="/profile/account/mail" />,
   },
   {
     path: "settings/mail",
@@ -181,15 +174,15 @@ const profileRoutes: RouteObject[] = [
   },
   {
     path: "settings/phone",
-    element: <Navigate replace to="/profile/account/phone" />,
+    element: <Navigate replace to="/profile/account/preferences" />,
   },
   {
     path: "settings/recovery",
-    element: <Navigate replace to="/profile/account/recovery" />,
+    element: <Navigate replace to="/profile/account/security" />,
   },
   {
     path: "settings/diagnostics",
-    element: <Navigate replace to="/profile/account/diagnostics" />,
+    element: <Navigate replace to="/profile/account/security" />,
   },
 ];
 

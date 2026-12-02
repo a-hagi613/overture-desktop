@@ -299,9 +299,48 @@ export const copy = {
     sectionMail: "Mail",
     sectionBank: "Question bank",
     accountTabsLabel: "Account settings tabs",
+    tabMailApplications: "Mail & applications",
+    tabPreferencesFeeds: "Preferences & feeds",
+    tabSecuritySessions: "Security & sessions",
+    resumeTitle: "Resume & Cover Letter",
+    resumeSub:
+      "Your resume is read once, and the facts it gives you are used on every application.",
+    resumeNoFileLabel: "No resume on file",
+    resumeOnFile: "Resume on file",
+    resumeHelp:
+      "Upload a PDF to fill your details. You can replace it at any time.",
+    resumeUploadPdf: "Upload PDF",
+    resumePreviewEmpty:
+      "Your resume preview appears here once a PDF is on file.",
+    preferencesTitle: "Job Preferences",
+    billingTitle: "Plan & Billing",
+    accountTitle: "Account Settings",
+    profileGroupLabel: "Profile",
+    accountGroupLabel: "Account",
+    darkMode: "Dark mode",
+    savedAnswersCardTitle: "Your saved answers",
+    savedAnswersCardIntro:
+      "Answers Overture uses to fill out application forms. Questions not covered here go to Review.",
+    strengthenHeading: "Strengthen your profile",
+    strengthenCaughtUp: "You're all caught up.",
+    strengthenBody:
+      "Optional questions appear here when they can unblock queued applications.",
+    learnedHeading: "Learned from Reviews",
+    learnedBody:
+      "Answers you save in Review are reused automatically on future applications.",
+    legendNote: "Every saved answer synced to your account is shown above.",
+    balanceHeading: "Balance",
+    balanceUnlimited: "No daily limit on this plan",
+    balanceLeft: (count: number) => `${String(count)} applications left today`,
+    sendingLimitsHeading: "Sending limits",
+    sendingLimitsIntro:
+      "How many applications Overture may send, and which answers it may guess.",
+    keepAwakeHeading: "Keep awake",
+    keepAwakeIntro:
+      "Keep this computer awake while it is plugged in, so applications go out on time.",
     profileHeading: "Profile",
     profileHubLabel: "Profile pages",
-    accountPageHeading: "Account settings",
+    accountPageHeading: "Account Settings",
     savedAnswersHeading: "Saved answers",
     resumeHeading: "Resume",
     resumeNote:

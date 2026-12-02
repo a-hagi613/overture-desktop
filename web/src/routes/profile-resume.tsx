@@ -1,19 +1,16 @@
+import { PageHeader } from "../components/page-header.tsx";
+import { ResumePanel } from "../components/profile/resume-panel.tsx";
 import { copy } from "../lib/copy.ts";
 
 /**
- * `/profile/resume`: the resume page. The desktop reads the resume during setup and shows its facts on Your details,
- * so this page says so and links there.
+ * `/profile/resume`: Overture's Resume & Cover Letter page.
  * @returns The resume page.
  */
 export function ProfileResumeRoute() {
   return (
-    <section aria-labelledby="resume-title" className="space-y-3">
-      <h1 className="text-workspace-title" id="resume-title">
-        {copy.settings.resumeHeading}
-      </h1>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        {copy.settings.resumeNote}
-      </p>
-    </section>
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
+      <PageHeader titleNode={copy.settings.resumeTitle} />
+      <ResumePanel />
+    </div>
   );
 }

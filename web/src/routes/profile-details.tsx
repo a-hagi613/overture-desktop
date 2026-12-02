@@ -1,15 +1,9 @@
-import { copy } from "../lib/copy.ts";
-import { FactsSection } from "../components/settings/facts-section.tsx";
+import { Navigate } from "react-router";
 
 /**
- * `/profile/details`: Your details, the confirmed facts and their edits.
- * @returns The details page.
+ * `/profile/details` is Overture's Saved answers page under another name, so the old path opens it.
+ * @returns A redirect to `/profile/answers`.
  */
 export function ProfileDetailsRoute() {
-  return (
-    <div className="space-y-6">
-      <h1 className="text-workspace-title">{copy.settings.sectionDetails}</h1>
-      <FactsSection />
-    </div>
-  );
+  return <Navigate replace to="/profile/answers" />;
 }

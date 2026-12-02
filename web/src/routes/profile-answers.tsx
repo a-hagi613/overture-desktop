@@ -1,17 +1,18 @@
-import { QuestionBankSection } from "../components/settings/question-bank-section.tsx";
+import { PageHeader } from "../components/page-header.tsx";
+import { SavedAnswers } from "../components/profile/saved-answers.tsx";
 import { copy } from "../lib/copy.ts";
 
 /**
- * `/profile/answers`: the saved answers an application uses.
+ * `/profile/answers`: Saved answers, Overture's page. Your details shows the same component.
  * @returns The saved answers page.
  */
 export function ProfileAnswersRoute() {
   return (
-    <section aria-labelledby="answers-title" className="space-y-6">
-      <h1 className="text-workspace-title" id="answers-title">
-        {copy.settings.savedAnswersHeading}
-      </h1>
-      <QuestionBankSection />
-    </section>
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
+      <PageHeader titleNode={copy.settings.savedAnswersHeading} />
+      <div className="min-w-0 max-w-4xl">
+        <SavedAnswers />
+      </div>
+    </div>
   );
 }

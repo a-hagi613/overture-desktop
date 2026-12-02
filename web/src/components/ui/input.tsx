@@ -1,6 +1,7 @@
 import { cn } from "./cn.ts";
 
 export interface InputProps {
+  onBlur?: () => void;
   ariaDescribedBy?: string;
   ariaLabel?: string;
   autoComplete?: string;
@@ -35,6 +36,7 @@ export interface InputProps {
  * @param props.type The input type.
  * @param props.value The current value.
  * @returns A native input.
+ * @param props.onBlur Called when the field loses focus.
  */
 export function Input({
   ariaDescribedBy,
@@ -46,6 +48,7 @@ export function Input({
   invalid = false,
   inputMode,
   name,
+  onBlur,
   onChange,
   placeholder,
   required,
@@ -67,6 +70,7 @@ export function Input({
       id={id}
       inputMode={inputMode}
       name={name}
+      onBlur={onBlur}
       onChange={(event) => onChange?.(event.target.value)}
       placeholder={placeholder}
       required={required}

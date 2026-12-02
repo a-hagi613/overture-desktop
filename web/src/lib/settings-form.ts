@@ -80,3 +80,21 @@ export function settingsFromForm(form: SettingsForm): Settings {
     timeZone: form.timeZone,
   });
 }
+
+/**
+ * Converts the engine's settings into the form's shape.
+ * @param settings The settings the engine holds.
+ * @returns The form values.
+ */
+export function formFromSettings(settings: Settings): SettingsForm {
+  return {
+    dailyLimitEnabled: settings.dailyLimitEnabled,
+    dailyLimit: settings.dailyLimit,
+    guessHowDidYouHear: settings.guessWhitelist.howDidYouHear,
+    guessPreferredName: settings.guessWhitelist.preferredName,
+    guessAge18Plus: settings.guessWhitelist.age18Plus,
+    keepAwake: settings.keepAwake,
+    scoreDailyLimit: settings.scoreDailyLimit,
+    timeZone: settings.timeZone,
+  };
+}
