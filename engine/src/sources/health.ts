@@ -16,6 +16,7 @@ export const SEARCH_DROP_REASONS = [
   "unsupported_ats",
   "identity_failed",
   "excluded_employer",
+  "place_mismatch",
   "duplicate",
   "closed",
 ] as const;
@@ -29,6 +30,7 @@ const dropCountersSchema = z.object({
   duplicate: z.number().int().min(0),
   excluded_employer: z.number().int().min(0),
   identity_failed: z.number().int().min(0),
+  place_mismatch: z.number().int().min(0),
   unsupported_ats: z.number().int().min(0),
 });
 
@@ -65,6 +67,7 @@ export function emptySearchHealth(): SearchHealth {
       duplicate: 0,
       excluded_employer: 0,
       identity_failed: 0,
+      place_mismatch: 0,
       unsupported_ats: 0,
     },
     lastPollFound: 0,
@@ -77,6 +80,7 @@ export function emptySearchHealth(): SearchHealth {
       duplicate: 0,
       excluded_employer: 0,
       identity_failed: 0,
+      place_mismatch: 0,
       unsupported_ats: 0,
     },
   };

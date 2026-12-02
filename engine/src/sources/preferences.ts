@@ -12,6 +12,7 @@ import { roleTargetsOf } from "@overture/shared/freehire-roles";
 import type { PlaceSearchFacets } from "@overture/shared/places";
 import { placeSearchFacets } from "@overture/shared/places";
 
+import { jobMatchesPlaces } from "./job-places.ts";
 import type { JobSearchQuery, JobSource } from "./source.ts";
 
 /** The `search_profiles` row (`SPEC` §14.1). */
@@ -36,6 +37,8 @@ export interface SearchPreferences {
   categories: readonly string[];
   titleWords: readonly string[];
   geography: PlaceSearchFacets;
+  /** The profile's canonical place ids; the widened pull is narrowed to these after the fetch. */
+  placeIds: readonly string[];
   excludedEmployers: readonly string[];
   backfillDays: number;
 }
@@ -60,6 +63,7 @@ export function preferencesFor(
       ...excludedEmployers,
     ],
     geography: placeSearchFacets(profile.places),
+    placeIds: profile.places,
     titleWords: roles.titleWords,
   };
 }
@@ -156,4 +160,78 @@ export async function liveMatchCount(
   });
 
   return { ignored: page.ignored.params, total: page.total };
+}
+
+/** The most cards the matches preview shows (`SPEC` §7.0 step 5). */
+export const MATCH_PREVIEW_LIMIT = 10;
+
+/** The most FreeHire pages the preview walks to fill those cards. */
+export const MATCH_PREVIEW_MAX_PAGES = 5;
+
+/**
+ * The first matches, in FreeHire's order, with the widened pull narrowed to the saved places (ADR 0048).
+ *
+ * The preview walks past postings outside the saved places, so a city preference still fills ten cards where the
+ * first page happens to hold few of them. Closed postings are left out here as they are in the poll.
+ * @param source The job source.
+ * @param preferences The profile's search.
+ * @param limit The most matches to return.
+ * @param maxPages The most source pages to read.
+ * @returns The matching postings, in the source's order.
+ */
+export async function previewMatches(
+  source: JobSource,
+  preferences: SearchPreferences,
+  limit = MATCH_PREVIEW_LIMIT,
+  maxPages = MATCH_PREVIEW_MAX_PAGES,
+): Promise<readonly FreehireJobRecord[]> {
+  const pageSize = 100;
+  const matches: FreehireJobRecord[] = [];
+
+  /**
+   * Reads one page and appends its matches.
+   * @param pageIndex The zero-based source page.
+   * @returns Nothing; the matches array is the result.
+   */
+  const readPage = async (pageIndex: number): Promise<void> => {
+    if (pageIndex >= maxPages) {
+      return;
+    }
+
+    const page = await source.search({
+      ...searchQueryFor(preferences),
+      limit: pageSize,
+      offset: pageIndex * pageSize,
+    });
+
+    if (page.exhausted) {
+      return;
+    }
+
+    for (const job of page.jobs) {
+      if (job.closed_at !== null) {
+        continue;
+      }
+
+      if (!jobMatchesPlaces(job, preferences.placeIds)) {
+        continue;
+      }
+
+      matches.push(job);
+
+      if (matches.length >= limit) {
+        return;
+      }
+    }
+
+    if (page.jobs.length < pageSize) {
+      return;
+    }
+
+    await readPage(pageIndex + 1);
+  };
+
+  await readPage(0);
+
+  return matches.slice(0, limit);
 }

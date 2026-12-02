@@ -20,6 +20,7 @@ import {
 import { walkHeadRedirects } from "./http.ts";
 import type { JobIdentityOutcome } from "./identity.ts";
 import { resolveJobIdentity } from "./identity.ts";
+import { jobMatchesPlaces } from "./job-places.ts";
 import type { SearchPreferences, SearchProfile } from "./preferences.ts";
 import {
   DEFAULT_BACKFILL_DAYS,
@@ -74,6 +75,7 @@ function emptyDrops(): SearchDropCounters {
     duplicate: 0,
     excluded_employer: 0,
     identity_failed: 0,
+    place_mismatch: 0,
     unsupported_ats: 0,
   };
 }
@@ -190,6 +192,7 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     job: FreehireJobRecord,
     report: SearchPollReport,
     excluded: ReadonlySet<string>,
+    placeIds: readonly string[],
   ): Promise<void> {
     const now = clock.now();
 
@@ -203,6 +206,12 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
 
     if (isExcludedEmployer(job, excluded)) {
       report.dropped.excluded_employer += 1;
+
+      return;
+    }
+
+    if (!jobMatchesPlaces(job, placeIds)) {
+      report.dropped.place_mismatch += 1;
 
       return;
     }
@@ -253,11 +262,13 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
    * @param jobs The page's postings.
    * @param report The poll counters.
    * @param excluded The folded employer exclusions.
+   * @param placeIds The profile's saved place ids.
    */
   async function processJobs(
     jobs: readonly FreehireJobRecord[],
     report: SearchPollReport,
     excluded: ReadonlySet<string>,
+    placeIds: readonly string[],
   ): Promise<void> {
     let next = 0;
 
@@ -269,7 +280,7 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
       }
 
       next += 1;
-      await processJob(job, report, excluded);
+      await processJob(job, report, excluded, placeIds);
       await worker();
     };
 
@@ -307,7 +318,7 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
 
     report.pages += 1;
 
-    await processJobs(page.jobs, report, excluded);
+    await processJobs(page.jobs, report, excluded, preferences.placeIds);
 
     const reachedBoundary =
       mode === "fresh" &&
