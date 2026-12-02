@@ -19,11 +19,10 @@ import {
 } from "@overture/engine/sources/preferences";
 import type { SearchProfile } from "@overture/engine/sources/preferences";
 import {
-  createSearchService,
-  SEARCH_POLL_INTERVAL_MS,
-  scheduleSearch,
-} from "@overture/engine/sources/search-service";
-import type { SearchService } from "@overture/engine/sources/search-service";
+  droppedCount,
+  createEngineSourceService,
+} from "@overture/engine/sources/engine-source-service";
+import { createSearchService } from "@overture/engine/sources/search-service";
 import {
   emptySearchHealth,
   readSearchHealth,
@@ -682,92 +681,83 @@ describe("re-checks verify the ATS page before closing (§6)", () => {
   });
 });
 
-describe("the 30-minute schedule (§7.1)", () => {
-  test("registers exactly 30 minutes and runs once at engine start", async () => {
-    const fake = fakeSource([page([])]);
-    const { service: search } = service(fake.source);
-    const intervals: number[] = [];
-    const tasks: (() => Promise<void>)[] = [];
+describe("the engine's SourceService seam (§21)", () => {
+  test("one poll returns what the search found and dropped", async () => {
+    const fake = fakeSource([page([job("ok", DAY), job("unreadable", DAY)])]);
 
-    const unsubscribe = scheduleSearch(search, {
-      register: (intervalMs, scheduled) => {
-        intervals.push(intervalMs);
-        tasks.push(scheduled);
+    const { service: search } = service(fake.source, {
+      identity: async (record) => {
+        await Promise.resolve();
 
-        return () => undefined;
+        return record.public_slug === "unreadable"
+          ? { kind: "identity_failed", reason: "unparseable_url" }
+          : identified(record.public_slug);
       },
+      pageSize: 100,
     });
 
-    expect(intervals).toEqual([SEARCH_POLL_INTERVAL_MS]);
-    expect(SEARCH_POLL_INTERVAL_MS).toBe(30 * 60_000);
+    const seam = createEngineSourceService(search);
 
-    const [task] = tasks;
+    const result = await seam.poll();
 
-    if (task === undefined) {
-      throw new Error("the schedule should register one task");
-    }
-
-    await task();
-
-    expect(fake.queries.length).toBe(2);
-
-    unsubscribe();
+    expect(result).toEqual({ dropped: 1, found: 2 });
   });
 
-  test("reports a failed tick and keeps the schedule", async () => {
-    const failing: SearchService = {
-      changes: async () => {
-        await Promise.resolve();
+  test("counts every drop reason in one number", async () => {
+    const fake = fakeSource([page([])]);
+    const { service: search } = service(fake.source);
 
-        throw new Error("offline");
-      },
-      health: () => {
-        throw new Error("unused");
-      },
-      poll: async () => {
-        await Promise.resolve();
+    await search.poll();
 
-        throw new Error("offline");
-      },
-      rechecks: async () => {
-        await Promise.resolve();
+    const report = await search.poll();
 
-        throw new Error("offline");
-      },
-      tick: async () => {
-        await Promise.resolve();
+    expect(droppedCount(report)).toBe(0);
+  });
 
-        throw new Error("offline");
-      },
-    };
-
-    const errors: Error[] = [];
-    const tasks: (() => Promise<void>)[] = [];
-
-    scheduleSearch(
-      failing,
-      {
-        register: (_intervalMs, scheduled) => {
-          tasks.push(scheduled);
-
-          return () => undefined;
-        },
-      },
-      (error) => errors.push(error),
+  test("maps a re-check to the seam's three answers", async () => {
+    const gone = await queuedJob(
+      respondWith([new Response(null, { status: 404 })]),
     );
 
-    const [task] = tasks;
+    const alive = await queuedJob(
+      respondWith([new Response(null, { status: 200 })]),
+    );
 
-    if (task === undefined) {
-      throw new Error("the schedule should register one task");
-    }
+    const unknown = await queuedJob(
+      respondWith([new Response(null, { status: 503 })]),
+    );
 
-    await task();
+    expect(
+      await createEngineSourceService(gone.search).recheck(gone.jobId),
+    ).toBe("closed");
+    expect(
+      await createEngineSourceService(alive.search).recheck(alive.jobId),
+    ).toBe("alive");
+    expect(
+      await createEngineSourceService(unknown.search).recheck(unknown.jobId),
+    ).toBe("unknown");
+  });
+});
 
-    expect(errors.map((error) => error.message)).toEqual([
-      "offline",
-      "offline",
-    ]);
+describe("re-checking one job on demand (§8 step 1)", () => {
+  test("closes a job whose ATS page is gone, and tells the state machine", async () => {
+    const { closed, jobId, search, store } = await queuedJob(
+      respondWith([new Response(null, { status: 404 })]),
+    );
+
+    expect(await search.recheckJob(jobId)).toBe("gone");
+    expect(closed).toEqual([jobId]);
+    expect(store.jobById(jobId)?.closedAt).toBe(new Date(NOW).toISOString());
+  });
+
+  test("keeps a live job open and never guesses about a missing one", async () => {
+    const { jobId, search, store } = await queuedJob(
+      respondWith([new Response(null, { status: 200 })]),
+    );
+
+    expect(await search.recheckJob(jobId)).toBe("alive");
+    expect(store.jobById(jobId)?.closedAt).toBeNull();
+    expect(await search.recheckJob("no-such-job")).toBe("retry");
   });
 });
 

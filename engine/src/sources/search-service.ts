@@ -33,9 +33,6 @@ import { createRecheckQueue } from "./rechecks.ts";
 import type { FetchLike, JobChange, JobSource } from "./source.ts";
 import type { SourceStore } from "./store.ts";
 
-/** The poll cadence `SPEC` §7.1 asks for: engine start, then every 30 minutes. */
-export const SEARCH_POLL_INTERVAL_MS = 30 * 60_000;
-
 /** How far back a fresh poll re-reads, so a posting indexed late is not missed. Duplicates are free. */
 export const SEARCH_POLL_OVERLAP_MS = 60 * 60_000;
 
@@ -103,12 +100,6 @@ export interface SearchTickReport {
   poll: SearchPollReport;
 }
 
-/** What the engine's scheduler needs; P2 supplies it, so search never starts a timer of its own. */
-export interface SearchScheduler {
-  /** Registers a repeating task; returns the unsubscribe function. */
-  register: (intervalMs: number, task: () => Promise<void>) => () => void;
-}
-
 export interface SearchServiceDeps {
   source: JobSource;
   store: SourceStore;
@@ -138,7 +129,10 @@ export interface SearchServiceDeps {
 export interface SearchService {
   poll: () => Promise<SearchPollReport>;
   changes: () => Promise<SearchChangesReport>;
+  /** Drains the queue: the changes feed's re-checks. */
   rechecks: () => Promise<SearchRecheckReport>;
+  /** Re-checks one job on demand, for `engine/src/core/services.ts` and the pre-prepare liveness check (§8). */
+  recheckJob: (jobId: string) => Promise<RecheckOutcome>;
   tick: () => Promise<SearchTickReport>;
   health: () => SearchHealth;
 }
@@ -621,36 +615,31 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
     };
   }
 
+  async function recheckJob(jobId: string): Promise<RecheckOutcome> {
+    const job = deps.store.jobById(jobId);
+
+    if (job === null) {
+      return "retry";
+    }
+
+    const nowIso = isoOf(clock.now());
+
+    return await checkOne({
+      applyUrl: job.applyUrl,
+      attempts: 0,
+      dueAt: nowIso,
+      jobId,
+      reason: "manual",
+      requestedAt: nowIso,
+    });
+  }
+
   return {
     changes,
     health: () => readSearchHealth(deps.store),
     poll,
+    recheckJob,
     rechecks,
     tick,
   };
-}
-
-/**
- * Registers the search tick with the engine's scheduler: once at engine start, then every 30 minutes (`SPEC` §7.1).
- * @param service The search service.
- * @param scheduler P2's scheduler port.
- * @param onError Called when a tick fails; the next tick still runs.
- * @returns The unsubscribe function.
- */
-export function scheduleSearch(
-  service: SearchService,
-  scheduler: SearchScheduler,
-  onError: (error: Error) => void = () => undefined,
-): () => void {
-  const run = async (): Promise<void> => {
-    try {
-      await service.tick();
-    } catch (error) {
-      onError(error instanceof Error ? error : new Error(String(error)));
-    }
-  };
-
-  void run();
-
-  return scheduler.register(SEARCH_POLL_INTERVAL_MS, run);
 }

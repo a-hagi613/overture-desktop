@@ -21,6 +21,8 @@ export interface SearchProfile {
   titles: readonly string[];
   /** Saved canonical place ids. */
   places: readonly string[];
+  /** Employers this profile never wants; the current employer is always written into this list. */
+  excludedEmployers?: readonly string[] | undefined;
   /** How many days the first run reaches back. */
   backfillDays: number;
   active: boolean;
@@ -53,7 +55,10 @@ export function preferencesFor(
   return {
     backfillDays: Math.max(1, profile.backfillDays),
     categories: roles.categories,
-    excludedEmployers,
+    excludedEmployers: [
+      ...(profile.excludedEmployers ?? []),
+      ...excludedEmployers,
+    ],
     geography: placeSearchFacets(profile.places),
     titleWords: roles.titleWords,
   };
