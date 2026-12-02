@@ -285,6 +285,27 @@ jobs:
           echo "files=${files}" >> "${GITHUB_OUTPUT}"
           echo "bun=${bun_files}" >> "${GITHUB_OUTPUT}"
           echo "playwright=${playwright_files}" >> "${GITHUB_OUTPUT}"
+      - name: Read the pinned Playwright version
+        id: playwright
+        if: steps.shard.outputs.playwright != ''
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.devDependencies["@playwright/test"]' package.json)
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: Cache the pinned Playwright browsers
+        if: steps.shard.outputs.playwright != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Install the pinned Chromium beside the Camoufox build
+        # A spec in this suite can drive both browsers at once: Playwright's Chromium runs the UI while the engine
+        # drives the pinned Camoufox page the person takes over. Without Chromium the spec fails inside
+        # `browserType.launch`, so this job installs both browsers whenever a Playwright file is in its shard.
+        if: steps.shard.outputs.playwright != ''
+        run: bunx playwright install --with-deps chromium
       - name: Cache the pinned Camoufox build
         if: steps.shard.outputs.files != ''
         uses: actions/cache@v4
@@ -320,6 +341,15 @@ jobs:
         run: >-
           xvfb-run -a bunx playwright test --config tests/e2e/playwright.config.ts
           ${PLAYWRIGHT_FILES}
+      - name: Upload the browser test failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report-${{ matrix.shard }}
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7
       - name: Nothing selected
         if: steps.shard.outputs.files == ''
         run: echo "::notice::no browser fixture is reachable from this change; this shard is a no-op"

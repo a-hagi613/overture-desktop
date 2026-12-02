@@ -13,11 +13,13 @@ import { join } from "node:path";
 import {
   findBunVersionDrift,
   findMainCancellationProblems,
+  findPlaywrightBrowserProblems,
   findScheduledSpendProblems,
   keepsRunningMainRun,
   readBunVersions,
   readCancelInProgress,
   SPEND_ALLOWLIST,
+  workflowJobs,
 } from "../../scripts/workflow-config-guard.ts";
 import {
   findOffScaleDesignToken,
@@ -382,6 +384,69 @@ describe("workflow-config-guard: main runs are never cancelled", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("cancels the running push run on main");
     expect(findMainCancellationProblems([])).toStrictEqual([]);
+  });
+});
+
+describe("workflow-config-guard: Playwright jobs install their browser", () => {
+  test("ci.yml installs Chromium in every job that runs the Playwright runner", () => {
+    const source = readFileSync(join(workflowDirectory, "ci.yml"), "utf8");
+
+    expect(
+      findPlaywrightBrowserProblems([{ path: "ci.yml", source }]),
+    ).toStrictEqual([]);
+  });
+
+  test("flags a job that runs playwright test without installing Chromium", () => {
+    const source = [
+      "jobs:",
+      "  browser:",
+      "    steps:",
+      "      - name: Fixture E2E",
+      "        run: bunx playwright test --config tests/e2e/playwright.config.ts",
+      "",
+      "  e2e:",
+      "    steps:",
+      "      - run: bunx playwright install --with-deps chromium",
+      "      - run: bunx playwright test --workers=1",
+    ].join("\n");
+
+    const problems = findPlaywrightBrowserProblems([
+      { path: "ci.yml", source },
+    ]);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("job browser");
+    expect(problems[0]).toContain("browserType.launch");
+  });
+
+  test("a job that installs Chromium elsewhere still fails the check", () => {
+    const source = [
+      "jobs:",
+      "  e2e:",
+      "    steps:",
+      "      - run: bunx playwright test --workers=1",
+      "  other:",
+      "    steps:",
+      "      - run: bunx playwright install --with-deps chromium",
+    ].join("\n");
+
+    expect(
+      findPlaywrightBrowserProblems([{ path: "ci.yml", source }]),
+    ).toHaveLength(1);
+  });
+
+  test("does not flag a job that never runs Playwright", () => {
+    const source = [
+      "jobs:",
+      "  gate:",
+      "    steps:",
+      "      - run: bun test",
+    ].join("\n");
+
+    expect(
+      findPlaywrightBrowserProblems([{ path: "ci.yml", source }]),
+    ).toStrictEqual([]);
+    expect(workflowJobs("name: CI\n")).toStrictEqual([]);
   });
 });
 

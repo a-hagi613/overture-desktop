@@ -351,6 +351,80 @@ export function findScheduledSpendProblems(
   return problems;
 }
 
+/**
+ * The `ci.yml` jobs by their top-level key, with the body lines below each header.
+ * @param source The workflow source.
+ * @returns One entry per job, in declaration order; empty when the workflow declares no jobs.
+ */
+export function workflowJobs(source: string): { name: string; body: string }[] {
+  const lines = source.split("\n");
+  const start = lines.findIndex((line) => /^jobs:\s*$/u.test(line));
+
+  if (start === -1) {
+    return [];
+  }
+
+  const jobs: { name: string; body: string }[] = [];
+  let current: { name: string; body: string[] } | null = null;
+
+  for (const line of lines.slice(start + 1)) {
+    const header = /^ {2}(?<name>[A-Za-z0-9_-]+):\s*$/u.exec(line);
+
+    if (header !== null) {
+      if (current !== null) {
+        jobs.push({ body: current.body.join("\n"), name: current.name });
+      }
+
+      current = { body: [], name: header.groups?.["name"] ?? "" };
+      continue;
+    }
+
+    // Any line at column zero closes the `jobs:` block.
+    if (/^\S/u.test(line)) {
+      break;
+    }
+
+    current?.body.push(line);
+  }
+
+  if (current !== null) {
+    jobs.push({ body: current.body.join("\n"), name: current.name });
+  }
+
+  return jobs;
+}
+
+/**
+ * Finds a job that runs the Playwright runner without installing the Chromium build that runner launches. The
+ * Camoufox fixture suite also holds Playwright specs, and one of them drives the UI in Chromium while the engine
+ * drives the pinned Camoufox page, so a job that skips the Playwright install fails inside `browserType.launch`
+ * before the first assertion.
+ * @param workflows Every workflow source.
+ * @returns One problem per job that runs Playwright without its browser.
+ */
+export function findPlaywrightBrowserProblems(
+  workflows: readonly WorkflowSource[],
+): string[] {
+  const problems: string[] = [];
+
+  for (const workflow of workflows) {
+    for (const job of workflowJobs(workflow.source)) {
+      const runsPlaywright = /\bplaywright\s+test\b/u.test(job.body);
+
+      const installsChromium =
+        /\bplaywright\s+install\b[^\n]*\bchromium\b/u.test(job.body);
+
+      if (runsPlaywright && !installsChromium) {
+        problems.push(
+          `.github/workflows/${workflow.path} job ${job.name} runs playwright test but never installs Chromium; add \`bunx playwright install --with-deps chromium\` so the spec does not fail inside browserType.launch`,
+        );
+      }
+    }
+  }
+
+  return problems;
+}
+
 if (import.meta.main) {
   const pinned = /"bun":\s*"(?<version>[^"]+)"/u.exec(
     readFileSync(join(process.cwd(), "package.json"), "utf8"),
@@ -380,6 +454,7 @@ if (import.meta.main) {
     }),
     ...findScheduledSpendProblems({ workflows, allow: SPEND_ALLOWLIST }),
     ...findMainCancellationProblems(workflows),
+    ...findPlaywrightBrowserProblems(workflows),
   ];
 
   for (const problem of problems) {
