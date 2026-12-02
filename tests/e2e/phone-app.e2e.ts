@@ -26,8 +26,13 @@ import type {
  */
 
 const PHONE = "http://127.0.0.1:5174/app/";
-const RELAY_ID = "relay_e2e_phone_0001";
-const PairBodySchema = z.object({ phonePublicKey: z.string() });
+
+const PairBodySchema = z.object({
+  relayId: z.string(),
+  phonePublicKey: z.string(),
+});
+
+const RelayFrameSchema = z.object({ relayId: z.string() });
 
 /**
  * A promise of a value, for fakes that answer asynchronously.
@@ -189,38 +194,70 @@ function answerFor(path: string) {
   return { status: 404, body: JSON.stringify({ error: "not_found" }) };
 }
 
+/** One fake desktop relay: its own keys, its pairing secret, and the counters for its frames. */
+interface FakeRelay {
+  desktop: { publicKey: string; privateKey: CryptoKey };
+  secret: string;
+  key: CryptoKey | null;
+  desktopCounter: number;
+  phoneCounter: number;
+}
+
 /**
- * A fake paired desktop: it adopts the phone's key from the pairing request, then answers every relay frame with the
- * engine's own handler. A paused desktop answers nothing, which the phone reads as offline.
+ * A fake desktop that can hold several pairings: each relay has its own keys, and each relay frame is answered with
+ * the engine's own handler using the key of the relay it names. A paused desktop answers nothing, which the phone
+ * reads as offline.
  * @param page The page whose relay WebSocket is faked.
- * @returns The desktop's pairing QR text, and a switch that makes the desktop go quiet.
+ * @returns The first pairing's QR text, a way to make another pairing code, and a switch that makes the desktop go quiet.
  */
 async function fakeDesktop(page: Page) {
   const control = { answering: true };
+  const relays = new Map<string, FakeRelay>();
+  let nextRelay = 1;
 
-  const desktop = await generatePhoneKeyPair();
-  const secret = generatePairingSecret();
+  /**
+   * Opens a new pairing on the fake desktop and returns its QR text.
+   * @returns The pairing code text the phone pastes.
+   */
+  async function newPairingCode(): Promise<string> {
+    const relayId = `relay_e2e_phone_${String(nextRelay).padStart(4, "0")}`;
 
-  const qr = encodePairingQr({
-    relayId: RELAY_ID,
-    desktopPublicKey: desktop.publicKey,
-    pairingSecret: secret,
-  });
+    nextRelay += 1;
 
-  let key: CryptoKey | null = null;
-  let desktopCounter = 1;
-  let phoneCounter = 0;
+    const desktop = await generatePhoneKeyPair();
+    const secret = generatePairingSecret();
+
+    relays.set(relayId, {
+      desktop,
+      secret,
+      key: null,
+      desktopCounter: 1,
+      phoneCounter: 0,
+    });
+
+    return encodePairingQr({
+      relayId,
+      desktopPublicKey: desktop.publicKey,
+      pairingSecret: secret,
+    });
+  }
+
+  const qr = await newPairingCode();
 
   await page.route("**/v1/pair/finish", async (route) => {
     const body: unknown = JSON.parse(route.request().postData() ?? "{}");
-    const { phonePublicKey } = PairBodySchema.parse(body);
+    const { relayId, phonePublicKey } = PairBodySchema.parse(body);
+    const relay = relays.get(relayId);
 
-    key = await deriveRelayKey(
-      desktop.privateKey,
-      phonePublicKey,
-      RELAY_ID,
-      secret,
-    );
+    if (relay !== undefined) {
+      relay.key = await deriveRelayKey(
+        relay.desktop.privateKey,
+        phonePublicKey,
+        relayId,
+        relay.secret,
+      );
+    }
+
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -232,29 +269,34 @@ async function fakeDesktop(page: Page) {
     socket.onMessage(async (message) => {
       const text = z.string().safeParse(message);
 
-      if (!control.answering || key === null || !text.success) {
+      if (!control.answering || !text.success) {
+        return;
+      }
+
+      const frame = RelayFrameSchema.safeParse(JSON.parse(text.data));
+      const relay = frame.success ? relays.get(frame.data.relayId) : undefined;
+
+      if (!relay?.key) {
         return;
       }
 
       const outcome = await answerFrame(text.data, {
-        key,
-        relayId: RELAY_ID,
-        lastPhoneCounter: phoneCounter,
-        nextDesktopCounter: desktopCounter,
+        key: relay.key,
+        relayId: frame.success ? frame.data.relayId : "",
+        lastPhoneCounter: relay.phoneCounter,
+        nextDesktopCounter: relay.desktopCounter,
         answer: async (_method, path) => settled(answerFor(path)),
       });
 
       if (outcome.kind === "reply") {
-        const { phoneCounter: seen, text: reply } = outcome;
-
-        phoneCounter = seen;
-        desktopCounter += 1;
-        socket.send(reply);
+        relay.phoneCounter = outcome.phoneCounter;
+        relay.desktopCounter += 1;
+        socket.send(outcome.text);
       }
     });
   });
 
-  return { qr, control };
+  return { qr, newPairingCode, control };
 }
 
 /**
@@ -325,6 +367,35 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
     await expect(page.locator("output").first()).toHaveText(code);
     await page.getByRole("button", { name: "The codes match" }).click();
     await expect(page.getByText("This phone is paired.")).toBeVisible();
+  });
+
+  test("cancelling a second pairing keeps the working desktop and its numbers", async ({
+    page,
+  }) => {
+    const { qr, newPairingCode } = await fakeDesktop(page);
+
+    await pairThroughTheScreen(page, qr);
+
+    // A second desktop is offered as a new code: its match is shown, and Cancel must leave the first pairing alone.
+    const second = await newPairingCode();
+
+    await page.getByRole("button", { name: "Pair another computer" }).click();
+    await page.getByLabel("Pairing code text").fill(second);
+    await page.getByRole("button", { name: "Pair", exact: true }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Compare this code with your computer",
+      }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText("This phone is paired.")).toBeVisible();
+
+    await page.goto(PHONE);
+    await expect(
+      page.getByRole("heading", { name: "Your numbers" }),
+    ).toBeVisible();
+    await expect(page.locator("dd").first()).toHaveText(String(TODAY.ready));
   });
 
   test("a paired phone shows today's numbers from the desktop", async ({
@@ -505,6 +576,24 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
       page.getByRole("navigation", { name: "Phone sections" }),
     ).toBeVisible();
   });
+
+  // The Pair screen in its paired state, which carries the "Pair another computer" action, at both sizes and schemes.
+  for (const scheme of ["light", "dark"] as const) {
+    for (const width of [390, 1280] as const) {
+      test(`pair screen screenshots at ${String(width)} px, ${scheme}`, async ({
+        page,
+      }) => {
+        const { qr } = await fakeDesktop(page);
+
+        await pairThroughTheScreen(page, qr);
+        await page.setViewportSize({ width, height: 844 });
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(`${PHONE}pair`);
+        await expect(page.getByText("This phone is paired.")).toBeVisible();
+        await shot(page, `pair-${String(width)}-${scheme}`);
+      });
+    }
+  }
 
   // One test per size and scheme: each captures the Today and Ready screens for the pull request.
   for (const scheme of ["light", "dark"] as const) {
