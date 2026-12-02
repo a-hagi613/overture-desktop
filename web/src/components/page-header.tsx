@@ -2,13 +2,14 @@ import { ArrowLeft } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router";
 
+import { HeaderControls } from "./header-controls.tsx";
 import { dsPageTitle } from "./ui/ds.ts";
 
 /**
  * The page header every workspace screen opens with (Overture `page-header.tsx`, `0f52307d`).
  *
- * Adapted: Overture's `HeaderControls` (theme and running switch) stays in the app frame here, so the header
- * renders only the title block, optional back link, lead text and actions.
+ * Overture's `HeaderControls` is rendered at the end of the right-hand group, as Overture does; in Overture 0f52307d
+ * it is an empty component, so it adds no markup today.
  * @param props The header's title, optional back link, lead text, actions and focus ref.
  * @param props.actions Optional right-aligned controls.
  * @param props.backLink Optional link above the title.
@@ -55,6 +56,7 @@ export function PageHeader({
           <p className="text-xs font-medium text-muted-foreground">{lead}</p>
         )}
         {actions === undefined ? null : actions}
+        <HeaderControls />
       </div>
     </header>
   );
