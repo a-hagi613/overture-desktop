@@ -180,8 +180,15 @@ export function usePlaceSearch(query: string) {
  * @returns The number of open jobs that match it right now (the live count on the Preferences step).
  */
 export function useMatchCount(profile: SearchProfile | null) {
+  // The count is the FreeHire query, which only reads the role and place facets. Work mode and excluded
+  // employers never narrow it (§7.1), so typing the current employer must not trigger another search.
+  const searchKey =
+    profile === null
+      ? null
+      : { places: [...profile.places], titles: [...profile.titles] };
+
   return useQuery({
-    queryKey: ["matches", "count", profile],
+    queryKey: ["matches", "count", searchKey],
     enabled: profile !== null,
     queryFn: async () =>
       engineClient().request(
