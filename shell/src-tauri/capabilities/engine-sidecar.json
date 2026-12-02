@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "engine-sidecar",
+  "description": "The only executable scope the shell plugin declares: the bundled engine sidecar, no arguments, spawned by Rust rather than by a webview. This capability targets no window, so the engine webview has zero shell permissions.",
+  "windows": [],
+  "permissions": [
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [{ "name": "overture-engine", "sidecar": true, "args": false }]
+    }
+  ]
+}

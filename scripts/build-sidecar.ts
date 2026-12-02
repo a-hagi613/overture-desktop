@@ -1,0 +1,172 @@
+/**
+ * Builds the Bun engine sidecar for one target (`docs/SPEC.md` §4.1, §20).
+ *
+ * Tauri's `externalBin` expects `<name>-<target-triple>[.exe]` next to `tauri.conf.json`. This script stages that
+ * file, and stages `engine/drizzle` as a bundled resource, before the Rust build reads the configuration. The
+ * committed placeholder stays if a checkout has no migrations yet; the real engine needs `meta/_journal.json`.
+ */
+
+import {
+  bunTargetFor,
+  ENGINE_ENTRY,
+  hostTriple,
+  SIDECAR_BINARIES_DIRECTORY,
+  sidecarBinaryRelativePath,
+  SIDECAR_NAME,
+} from "./sidecar-contract.ts";
+
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { join, relative } from "node:path";
+
+/** The resource directory the shell's config maps into `$RESOURCE/engine/drizzle`. */
+const STAGED_MIGRATIONS = "shell/src-tauri/resources/engine/drizzle";
+
+/** The placeholder that keeps the resource path valid before P2 ships migrations. */
+const MIGRATIONS_PLACEHOLDER = "README.md";
+
+/** The compiled engine entry (`docs/SPEC.md` §4.1). */
+const DEFAULT_ENTRY = ENGINE_ENTRY;
+
+/** A repository-relative path with the file count that was staged. */
+export interface StagedFiles {
+  readonly directory: string;
+  readonly files: number;
+}
+
+/** The sidecar file the Rust build expects. */
+export interface BuiltSidecar {
+  readonly path: string;
+  readonly bytes: number;
+  readonly triple: string;
+}
+
+function flagValue(args: readonly string[], name: string): string | null {
+  const index = args.indexOf(name);
+
+  return index === -1 ? null : (args[index + 1] ?? null);
+}
+
+function repositoryRoot(): string {
+  return join(import.meta.dir, "..");
+}
+
+/**
+ * Copies `engine/drizzle` into the Tauri resource directory, keeping the committed placeholder.
+ * @param root Repository root.
+ * @returns The staged directory and how many files were copied.
+ */
+export function stageMigrations(root: string): StagedFiles {
+  const source = join(root, "engine", "drizzle");
+  const target = join(root, STAGED_MIGRATIONS);
+
+  mkdirSync(target, { recursive: true });
+
+  for (const entry of readdirSync(target)) {
+    if (entry !== MIGRATIONS_PLACEHOLDER) {
+      rmSync(join(target, entry), { recursive: true, force: true });
+    }
+  }
+
+  if (!existsSync(source)) {
+    return {
+      directory: STAGED_MIGRATIONS,
+      files: readdirSync(target).length,
+    };
+  }
+
+  cpSync(source, target, { recursive: true });
+
+  return {
+    directory: STAGED_MIGRATIONS,
+    files: readdirSync(target).length,
+  };
+}
+
+/**
+ * Compiles the engine entry (`engine/src/index.ts`) with Bun for one Tauri triple.
+ * @param root Repository root.
+ * @param triple The Tauri target triple.
+ * @param entry Repository-relative entry point.
+ * @returns The staged sidecar path, its size and the triple.
+ */
+export function buildSidecar(
+  root: string,
+  triple: string,
+  entry: string,
+): BuiltSidecar {
+  const output = join(root, sidecarBinaryRelativePath(triple));
+  const entryPoint = join(root, entry);
+
+  mkdirSync(join(root, SIDECAR_BINARIES_DIRECTORY), { recursive: true });
+
+  const result = Bun.spawnSync({
+    cmd: [
+      "bun",
+      "build",
+      "--compile",
+      "--minify",
+      "--target",
+      bunTargetFor(triple),
+      "--no-compile-autoload-dotenv",
+      "--no-compile-autoload-bunfig",
+      "--outfile",
+      output,
+      entryPoint,
+    ],
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  if (result.exitCode !== 0 || !existsSync(output)) {
+    const stderr = new TextDecoder().decode(result.stderr);
+
+    throw new Error(`bun build --compile failed for ${triple}:\n${stderr}`);
+  }
+
+  if (process.platform !== "win32") {
+    chmodSync(output, 0o755);
+  }
+
+  return {
+    path: relative(root, output),
+    bytes: statSync(output).size,
+    triple,
+  };
+}
+
+function main(): void {
+  const root = repositoryRoot();
+  const args = process.argv.slice(2);
+
+  // Tauri passes the resolved target triple to hooks, so a cross-compiled build names the sidecar for its target.
+  const triple =
+    flagValue(args, "--target") ??
+    Bun.env["TAURI_ENV_TARGET_TRIPLE"] ??
+    hostTriple(process.platform, process.arch);
+
+  const entry = flagValue(args, "--entry") ?? DEFAULT_ENTRY;
+
+  const migrations = stageMigrations(root);
+  const sidecar = buildSidecar(root, triple, entry);
+
+  const summary = [
+    `sidecar: ${SIDECAR_NAME} ${sidecar.triple}`,
+    `  binary:     ${sidecar.path} (${String(sidecar.bytes)} bytes)`,
+    `  resources:  ${migrations.directory} (${String(migrations.files)} files)`,
+  ].join("\n");
+
+  process.stdout.write(`${summary}\n`);
+}
+
+if (import.meta.main) {
+  main();
+}
