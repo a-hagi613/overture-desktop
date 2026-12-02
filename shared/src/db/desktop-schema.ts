@@ -138,6 +138,7 @@ export const applicationAnswers = sqliteTable(
     value: text("value").notNull(),
     source: text("source").notNull(),
     flagged: integer("flagged", { mode: "boolean" }).notNull().default(false),
+    required: integer("required", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     uniqueIndex("application_answers_field_unique").on(
@@ -214,6 +215,19 @@ export const planCache = sqliteTable("plan_cache", {
   plan: text("plan").notNull(),
 });
 
+/**
+ * The user's uploaded resume: its file name, the extracted text, and the numbered lines cover letters cite.
+ * The text and lines are encrypted per value; the file name stays readable so the picker can list it, and it
+ * never leaves the desktop or enters the diagnostics bundle.
+ */
+export const userResumes = sqliteTable("user_resumes", {
+  id: text("id").primaryKey(),
+  filename: text("filename").notNull(),
+  extractedText: text("extracted_text").notNull(),
+  linesJson: text("lines_json").notNull(),
+  uploadedAt: text("uploaded_at").notNull(),
+});
+
 /** Every table of the desktop database, in creation order. */
 export const DESKTOP_TABLES = [
   settings,
@@ -232,6 +246,7 @@ export const DESKTOP_TABLES = [
   artifacts,
   pacing,
   planCache,
+  userResumes,
 ] as const;
 
 /** One encrypted column: the table it lives in and the column name. */
@@ -263,5 +278,15 @@ export const ENCRYPTED_COLUMNS = [
     table: "mail_account",
     column: "app_password",
     reason: "mailbox app password",
+  },
+  {
+    table: "user_resumes",
+    column: "extracted_text",
+    reason: "resume text, which holds personal history",
+  },
+  {
+    table: "user_resumes",
+    column: "lines_json",
+    reason: "resume lines cited in cover letters",
   },
 ] as const satisfies readonly EncryptedColumn[];
