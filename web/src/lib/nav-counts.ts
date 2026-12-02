@@ -3,6 +3,8 @@
  * the Board reads, so a card approved on one screen moves its count on the others.
  */
 
+import { useMemo } from "react";
+
 import { useAllApplications } from "./review-queries.ts";
 import { applicationCounts } from "./nav-model.ts";
 import type { NavCounts } from "./nav-model.ts";
@@ -12,8 +14,9 @@ import type { NavCounts } from "./nav-model.ts";
  */
 export function useNavCounts(): NavCounts {
   const applications = useAllApplications();
+  const list = applications.data;
 
-  return applicationCounts(applications.data ?? []);
+  return useMemo(() => applicationCounts(list ?? []), [list]);
 }
 
 /**
