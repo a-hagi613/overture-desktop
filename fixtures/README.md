@@ -1,0 +1,21 @@
+# Fixture boards
+
+Every file here is PII-free: fake people, fake companies, fake requisitions. No real name, email, phone number,
+address, resume or answer is included, and nothing here was captured from a live submission.
+
+The browser fixture suites (`tests/logic/<family>-fixture.test.ts`) serve these pages from a local `127.0.0.1`
+board (`tests/logic/portal-fixture-server.ts`) and drive them with Camoufox. No test ever contacts a real ATS; the
+only submit target is the fixture board's own `/api/submit` endpoint.
+
+| Fixture | Where the shape comes from |
+|---|---|
+| `manatal/apply.html`, `manatal/application-form.json` | Overture `0f52307d:test/e2e/fixtures/forms/manatal/` — the rendered apply page and the form API body, with the real employer name replaced by a sample one. |
+| `zoho-recruit/page.html`, `zoho-recruit/webform.json` | Modelled on Overture's recorded Zoho webform: the same section and field shape (`fields`, `attachmenttypes`, a `captcha` section, a `tabular` section), with invented ids, labels and an invented school. |
+| `careerplug/apply.html`, `hireology/apply.html`, `softgarden/apply.html`, `join-com/apply.html`, `hiringthing/apply.html` | The board's own form selector and control vocabulary from Overture's adapters and reader dictionaries, laid out as a representative server-rendered page. |
+| `hiringthing/apply.html` | Controls, labels, kinds and required flags match Overture `0f52307d:test/e2e/fixtures/batch4/hiringthing.form.json`. |
+
+`fixture-runtime.js` is the small shared script that makes a fixture form behave like a board: it posts the form
+to the fixture server and then shows the board's confirmation copy.
+
+The fidelity check for each family is the owner's one real submission per family on the laptop after P9; these
+fixtures prove the reader, filler, verifier, captcha signal and confirmation signal, not the live markup.

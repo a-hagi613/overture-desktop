@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Apply: Sample Feature Analyst | Sample Company</title>
+  </head>
+  <body>
+    <main>
+      <h1>Sample Feature Analyst</h1>
+      <p>Sample Company · Toronto, Ontario</p>
+      <form id="sign_in" action="/session" method="post">
+        <label for="sign_in_email">Email</label>
+        <input id="sign_in_email" name="email" type="email" />
+        <label for="sign_in_password">Password</label>
+        <input id="sign_in_password" name="password" type="password" />
+        <button type="submit">Sign in</button>
+      </form>
+      <form
+        id="application-form"
+        class="application-form"
+        action="/applications"
+        method="post"
+        enctype="multipart/form-data"
+        data-fixture-form
+        data-submit-url="/api/submit"
+      >
+        <input type="hidden" name="job_id" value="HIRE-1001" />
+        <input type="hidden" name="source" value="career-site" />
+        <div class="form-field">
+          <label for="first_name">First name<span aria-hidden="true">*</span></label>
+          <input id="first_name" name="first_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="last_name">Last name<span aria-hidden="true">*</span></label>
+          <input id="last_name" name="last_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span aria-hidden="true">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="city">City</label>
+          <input id="city" name="city" type="text" />
+        </div>
+        <div class="form-field">
+          <label for="state">State</label>
+          <select id="state" name="state">
+            <option value="">Please choose</option>
+            <option value="ON">Ontario</option>
+            <option value="QC">Quebec</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-field">
+          <label for="privacy_consent">
+            <input id="privacy_consent" name="privacy_consent" type="checkbox" value="yes" required />
+            I agree to the privacy notice and the processing of my personal data.
+          </label>
+        </div>
+        <p data-fixture-error role="alert"></p>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

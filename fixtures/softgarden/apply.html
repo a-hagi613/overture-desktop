@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Product Designer - Sample Company | softgarden</title>
+  </head>
+  <body>
+    <main class="job-detail">
+      <h1>Sample Product Designer</h1>
+      <p>Sample Company · Berlin</p>
+      <form id="newsletter" action="/newsletter" method="post">
+        <label for="newsletter_email">Email</label>
+        <input id="newsletter_email" name="email" type="email" />
+        <button type="submit">Subscribe</button>
+      </form>
+      <form
+        id="application-form"
+        class="application-form"
+        action="/job/SG-1001/apply"
+        method="post"
+        enctype="multipart/form-data"
+        data-fixture-form
+        data-submit-url="/api/submit"
+      >
+        <div class="form-field">
+          <label for="first_name">First name<span aria-hidden="true">*</span></label>
+          <input id="first_name" name="first_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="last_name">Last name<span aria-hidden="true">*</span></label>
+          <input id="last_name" name="last_name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span aria-hidden="true">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone_number" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="country">Country</label>
+          <select id="country" name="country">
+            <option value="">Please choose</option>
+            <option value="de">Germany</option>
+            <option value="ca">Canada</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-field">
+          <label for="message">Message</label>
+          <textarea id="message" name="message"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="privacy_consent">
+            <input id="privacy_consent" name="privacy_consent" type="checkbox" value="yes" required />
+            I agree to the privacy policy.
+          </label>
+        </div>
+        <p data-fixture-error role="alert"></p>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

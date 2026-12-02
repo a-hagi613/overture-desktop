@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Apply for Sample Support Lead at Sample Company</title>
+  </head>
+  <body>
+    <main class="job-application">
+      <h1>Sample Support Lead</h1>
+      <p>Sample Company · Remote</p>
+      <form id="job_search" action="/search" method="get">
+        <label for="search_keywords">Keywords</label>
+        <input id="search_keywords" name="keywords" type="search" />
+        <button type="submit">Search jobs</button>
+      </form>
+      <form
+        id="new_application"
+        class="new_application"
+        action="/api/submit"
+        method="post"
+        enctype="multipart/form-data"
+        data-fixture-form
+        data-submit-url="/api/submit"
+      >
+        <input type="hidden" name="authenticity_token" value="fixture-token" />
+        <div class="field">
+          <label for="application_first_name">First name<span aria-hidden="true">*</span></label>
+          <input id="application_first_name" name="first_name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="application_last_name">Last name<span aria-hidden="true">*</span></label>
+          <input id="application_last_name" name="last_name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="application_email">Email<span aria-hidden="true">*</span></label>
+          <input id="application_email" name="email" type="email" required />
+        </div>
+        <div class="field">
+          <label for="application_phone">Phone</label>
+          <input id="application_phone" name="phone" type="tel" />
+        </div>
+        <div class="field">
+          <label for="application_work_auth">Are you legally authorized to work in the United States?</label>
+          <select id="application_work_auth" name="work_auth" required>
+            <option value="">Please choose</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="application_resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="application_resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="field">
+          <label for="application_consent">
+            <input id="application_consent" name="privacy_consent" type="checkbox" value="yes" required />
+            I agree to the privacy notice and the processing of my personal data.
+          </label>
+        </div>
+        <p data-fixture-error role="alert"></p>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
