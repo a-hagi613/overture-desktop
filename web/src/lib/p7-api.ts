@@ -97,14 +97,15 @@ export async function approveApplication(id: string, answersHash: string) {
 /**
  * Rejects an application.
  * @param id The application id.
+ * @param reason The user's optional note, kept on this computer's timeline.
  * @returns The updated detail.
  */
-export async function rejectApplication(id: string) {
+export async function rejectApplication(id: string, reason?: string) {
   return engineClient().request(
     "POST",
     `/api/v1/applications/${encodeURIComponent(id)}/reject`,
     ApplicationDetailSchema,
-    { body: {} },
+    { body: reason === undefined || reason === "" ? {} : { reason } },
   );
 }
 

@@ -12,6 +12,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes } from "./routes/ai.ts";
 import { desktopAuthRoutes } from "./routes/desktop-auth.ts";
 import { meRoutes } from "./routes/me.ts";
+import { pairingRoutes } from "./routes/pairing.ts";
 import { quotaRoutes } from "./routes/quota.ts";
 import { crossSiteRefusal } from "./auth/origin.ts";
 import { originFor, readAccount, unauthorized } from "./account-context.ts";
@@ -44,16 +45,11 @@ export function createAccountApp(context: AccountContext): Hono<{
   app.route("/", meRoutes(context));
   app.route("/", quotaRoutes(context));
   app.route("/", aiRoutes(context));
+  app.route("/", pairingRoutes(context));
   app.route("/", adminRoutes(context));
 
-  // Phone relay and push are P14. They answer clearly instead of a misleading success.
-  for (const path of [
-    "/v1/push",
-    "/v1/push/subscribe",
-    "/v1/pair/start",
-    "/v1/pair/finish",
-    "/v1/relay",
-  ]) {
+  // Push and the relay socket are not built yet. They answer clearly instead of a misleading success.
+  for (const path of ["/v1/push", "/v1/push/subscribe", "/v1/relay"]) {
     app.all(path, async (c) => {
       const account = await readAccount(c, context);
 

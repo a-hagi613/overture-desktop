@@ -49,6 +49,9 @@ describe("devbox shell check", () => {
     expect(script).toContain("wmctrl -c");
     expect(script).toContain("survived the app exit");
     expect(script).toContain("second launch");
+    // The app starts outside the checkout, so the engine's development `web/dist` fallback cannot stand in for the
+    // staged resources: a build that forgot to stage the UI must fail this check instead of passing on the source tree.
+    expect(script).toContain('cd "$OUT"');
   });
 });
 

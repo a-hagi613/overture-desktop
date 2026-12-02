@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Backend Engineer at Sample Company | JOIN</title>
+  </head>
+  <body>
+    <main class="job">
+      <h1>Sample Backend Engineer</h1>
+      <p>Sample Company · Amsterdam</p>
+      <form
+        id="application-form"
+        class="application-form"
+        action="/companies/sample-company/JOIN-1001/apply"
+        method="post"
+        enctype="multipart/form-data"
+        data-fixture-form
+        data-submit-url="/api/submit"
+      >
+        <input type="hidden" name="recaptchaToken" value="fixture-token" />
+        <div class="form-field">
+          <label for="firstName">First name<span aria-hidden="true">*</span></label>
+          <input id="firstName" name="firstName" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="lastName">Last name<span aria-hidden="true">*</span></label>
+          <input id="lastName" name="lastName" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span aria-hidden="true">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phoneNumber" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="linkedin">LinkedIn</label>
+          <input id="linkedin" name="linkedinUrl" type="url" />
+        </div>
+        <div class="form-field" role="group" aria-labelledby="relocate_label">
+          <div id="relocate_label">Are you willing to relocate?</div>
+          <label for="relocate_yes"
+            ><input id="relocate_yes" name="relocate" type="radio" value="yes" /> Yes</label
+          >
+          <label for="relocate_no"
+            ><input id="relocate_no" name="relocate" type="radio" value="no" /> No</label
+          >
+        </div>
+        <div class="form-field">
+          <label for="resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-field">
+          <label for="coverLetter">Cover letter</label>
+          <textarea id="coverLetter" name="coverLetter"></textarea>
+        </div>
+        <p data-fixture-error role="alert"></p>
+        <button type="submit">Apply</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

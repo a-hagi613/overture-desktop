@@ -7,18 +7,19 @@
  * `ready` or `needs_you`.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
 
 import type { QuestionBank } from "./question-bank.ts";
-import { memoryQuestionBank } from "./question-bank.ts";
-import type { PlanCacheStore } from "./plan-cache.ts";
-import { memoryPlanCache } from "./plan-cache.ts";
+import { databaseQuestionBank } from "./question-bank.ts";
+import { SCORE_RETRIES_PER_PASS, scoreCards } from "./score.ts";
 import type { DiscoveryQueue } from "./discovery.ts";
 import { createDiscoveryQueue } from "./discovery.ts";
 import { readStoredResume } from "./stored-resume.ts";
+import type { PlanCacheStore } from "./plan-cache.ts";
+import { memoryPlanCache } from "./plan-cache.ts";
 import type { FormReader } from "./form.ts";
 import type { HttpSend } from "./http.ts";
-import { SCORE_RETRIES_PER_PASS, scoreCards } from "./score.ts";
 import { prepare } from "./prepare.ts";
 import type { PrepareInput } from "./prepare.ts";
 import { createFactSource } from "./answer-plan.ts";
@@ -34,8 +35,10 @@ import type { PrepService, PrepareResult } from "../core/services.ts";
 import {
   applications,
   companies,
+  events,
   facts,
   jobs,
+  postings,
 } from "@overture/shared/db/desktop-schema";
 import {
   isCountryScopedFactKey,
@@ -74,6 +77,72 @@ interface JobRow {
   companyId: string | null;
   title: string;
   place: string | null;
+}
+
+/** The posting copy prep reads from the stored FreeHire payload (`§8` step 3, 5 and 6). */
+const PostingCopySchema = z
+  .object({
+    countries: z.array(z.string()).nullish(),
+    description: z.string().nullish(),
+    enrichment: z
+      .object({ salary_currency: z.string().nullish() })
+      .loose()
+      .nullish(),
+    work_mode: z.enum(["remote", "hybrid", "onsite"]).nullish(),
+  })
+  .loose();
+
+interface PostingCopy {
+  countryCode: string | null;
+  currency: string | null;
+  description: string;
+  workplace: "remote" | "onsite" | "hybrid" | null;
+}
+
+/**
+ * Reads the newest stored posting for a job, so prep scores and scans the real copy.
+ * @param dependencies The database.
+ * @param jobId The job.
+ * @returns The description, workplace, country and currency, or empty defaults.
+ */
+function postingCopyOf(
+  dependencies: PrepServiceDependencies,
+  jobId: string,
+): PostingCopy {
+  const row = dependencies.database.db
+    .select()
+    .from(postings)
+    .where(eq(postings.jobId, jobId))
+    .orderBy(desc(postings.fetchedAt))
+    .get();
+
+  const fallback: PostingCopy = {
+    countryCode: null,
+    currency: null,
+    description: "",
+    workplace: null,
+  };
+
+  if (row === undefined) {
+    return fallback;
+  }
+
+  try {
+    const parsed = PostingCopySchema.parse(JSON.parse(row.raw));
+
+    return {
+      countryCode: parsed.countries?.[0]?.toUpperCase() ?? null,
+      currency: parsed.enrichment?.salary_currency ?? null,
+      description: parsed.description ?? "",
+      workplace: parsed.work_mode ?? null,
+    };
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof z.ZodError) {
+      return fallback;
+    }
+
+    throw error;
+  }
 }
 
 function loadJob(
@@ -167,7 +236,13 @@ function guessesOf(store: EngineStore): Record<GuessKey, boolean> {
 export function createPrepService(
   dependencies: PrepServiceDependencies,
 ): PrepService {
-  const bank = dependencies.questionBank ?? memoryQuestionBank();
+  const bank =
+    dependencies.questionBank ??
+    databaseQuestionBank({
+      database: dependencies.database,
+      vault: dependencies.vault,
+    });
+
   const planCache = dependencies.planCache ?? memoryPlanCache();
 
   const discovery =
@@ -222,6 +297,7 @@ export function createPrepService(
     }
 
     const factValues = factSources(dependencies);
+    const copy = postingCopyOf(dependencies, job.id);
 
     const input: PrepareInput = {
       ai: dependencies.ai,
@@ -233,15 +309,15 @@ export function createPrepService(
       job: {
         applyUrl: job.applyUrl,
         company: companyNameOf(dependencies, job.companyId, job.tenant),
-        countryCode: null,
-        currency: null,
-        description: "",
+        countryCode: copy.countryCode,
+        currency: copy.currency,
+        description: copy.description,
         id: job.id,
         place: job.place,
         postingId: job.postingId,
         tenant: job.tenant,
         title: job.title,
-        workplace: null,
+        workplace: copy.workplace,
       },
       mapper: dependencies.mapper ?? null,
       planCache,
@@ -274,6 +350,18 @@ export function createPrepService(
 
     replaceAnswers(dependencies, applicationId, card.answers);
     replaceDocuments(dependencies, applicationId, card.documents);
+
+    // The knockout scan is part of what the card shows (§8 step 3, §9). It is recorded beside the card's
+    // answers so the timeline and every later read see the same flags, and it never changes the state.
+    dependencies.database.db
+      .insert(events)
+      .values({
+        applicationId,
+        at: dependencies.clock.now().toISOString(),
+        kind: "prep.card",
+        data: JSON.stringify({ flags: card.flags }),
+      })
+      .run();
 
     if (card.score !== null) {
       dependencies.database.db

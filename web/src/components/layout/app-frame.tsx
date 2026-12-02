@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { copy } from "../../lib/copy.ts";
 import { cn } from "../ui/cn.ts";
@@ -11,6 +11,10 @@ import { ThemeToggle } from "./theme-toggle.tsx";
  * @returns The app frame with the routed screen.
  */
 export function AppFrame() {
+  const { pathname } = useLocation();
+  // The board has six lanes (§9); it needs the window's width, while the reading screens stay a column.
+  const wide = pathname.startsWith("/board");
+
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
       <a
@@ -54,7 +58,9 @@ export function AppFrame() {
         id="main-content"
         tabIndex={-1}
       >
-        <div className="mx-auto max-w-[880px]">
+        <div
+          className={cn("mx-auto", wide ? "max-w-[1440px]" : "max-w-[880px]")}
+        >
           <Outlet />
         </div>
       </main>

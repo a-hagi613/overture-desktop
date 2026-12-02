@@ -126,6 +126,12 @@ export const pairings = sqliteTable(
       .references(() => users.id),
     desktopPublicKey: text("desktop_public_key").notNull(),
     phonePublicKey: text("phone_public_key"),
+    /** base64url SHA-256 of the phone's auth key; the pairing secret never reaches the server (`§13`). */
+    verifier: text("verifier").notNull(),
+    /** Pairing is refused after this instant (`§13`: a short expiry). */
+    expiresAt: text("expires_at").notNull(),
+    /** Set once by the phone's finish call; a second finish is refused (`§13`: single use). */
+    consumedAt: text("consumed_at"),
     createdAt: text("created_at").notNull(),
     revokedAt: text("revoked_at"),
   },

@@ -1,14 +1,13 @@
-import { Link } from "react-router";
-
 import { LoadingNote } from "../components/onboarding/loading-note.tsx";
+import { BoardLane } from "../components/board/board-lane.tsx";
 import { useLiveBoard } from "../lib/live-board.ts";
 import { reviewCopy } from "../lib/review-copy.ts";
 import { BOARD_COLUMNS, groupByColumn } from "../lib/board-lanes.ts";
-import { reasonLabel } from "../lib/needs-you.ts";
 import { useAllApplications } from "../lib/review-queries.ts";
 
 /**
- * The board (`docs/SPEC.md` §9): six columns, live from the engine.
+ * The board (`docs/SPEC.md` §9): six lanes, live from the engine. Each lane keeps DESIGN's 264px minimum and the
+ * row scrolls in its own box, so a 1280 window never squeezes six lanes into unreadable columns.
  * @returns The board screen.
  */
 export function BoardRoute() {
@@ -46,46 +45,16 @@ export function BoardRoute() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
-        {BOARD_COLUMNS.map((column) => {
-          const cards = groups[column.key];
-
-          return (
-            <section
-              aria-labelledby={`column-${column.key}`}
-              className="space-y-3 rounded-xl border border-border bg-card p-3"
-              data-testid={`column-${column.key}`}
+      <div className="overflow-x-auto pb-1">
+        <div className="grid gap-4 md:grid-cols-3 xl:grid-flow-col xl:auto-cols-[264px] xl:grid-cols-none">
+          {BOARD_COLUMNS.map((column) => (
+            <BoardLane
+              cards={groups[column.key]}
+              column={column}
               key={column.key}
-            >
-              <h2 className="text-sm font-medium" id={`column-${column.key}`}>
-                {`${reviewCopy.board.columns[column.key]} ${reviewCopy.board.count(cards.length)}`}
-              </h2>
-              <ul className="space-y-2">
-                {cards.map((application) => (
-                  <li
-                    className="rounded-md border border-border p-2 text-sm"
-                    key={application.id}
-                  >
-                    <Link
-                      className="block space-y-1 underline-offset-4 hover:underline"
-                      to={`/applications/${application.id}`}
-                    >
-                      <span className="block text-muted-foreground">
-                        {application.company}
-                      </span>
-                      <span className="block">{application.title}</span>
-                    </Link>
-                    {application.needsYouReason === null ? null : (
-                      <span className="text-xs text-need">
-                        {reasonLabel(application.needsYouReason)}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

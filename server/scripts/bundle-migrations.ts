@@ -21,6 +21,15 @@ const journalSchema = z.object({ entries: z.array(journalEntrySchema) });
 
 type JournalEntry = z.infer<typeof journalEntrySchema>;
 
+/**
+ * Writes an integer with `_` every three digits, the grouping the formatter and the linter both accept.
+ * @param value A non-negative integer.
+ * @returns The grouped literal text.
+ */
+function groupDigits(value: number): string {
+  return String(value).replaceAll(/\B(?=(?:\d{3})+(?!\d))/gu, "_");
+}
+
 function migrationKey(idx: number): string {
   return `m${String(idx).padStart(4, "0")}`;
 }
@@ -49,7 +58,7 @@ export function renderBundledMigrations(
 
   for (const entry of entries) {
     lines.push(
-      `      { idx: ${String(entry.idx)}, when: ${String(entry.when)}, tag: ${JSON.stringify(entry.tag)}, breakpoints: ${String(entry.breakpoints)} },`,
+      `      { idx: ${String(entry.idx)}, when: ${groupDigits(entry.when)}, tag: ${JSON.stringify(entry.tag)}, breakpoints: ${String(entry.breakpoints)} },`,
     );
   }
 
