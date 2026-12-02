@@ -46,6 +46,7 @@ interface Seed {
   settingsPutBodies: z.infer<typeof SettingsSchema>[];
   profilePutBodies: z.infer<typeof SearchProfilesSchema>[];
   factsPutBodies: z.infer<typeof FactsBodySchema>[];
+  matchCountCalls: number;
 }
 
 /**
@@ -66,6 +67,7 @@ function freshSeed(): Seed {
     settingsPutBodies: [],
     profilePutBodies: [],
     factsPutBodies: [],
+    matchCountCalls: 0,
   };
 }
 
@@ -275,6 +277,7 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
   }
 
   if (pathname === "/api/v1/matches/count" && method === "POST") {
+    seed.matchCountCalls += 1;
     await answer(route, 200, { count: 12 });
 
     return;
@@ -599,6 +602,14 @@ test.describe("onboarding and settings", () => {
     await expect(page.getByTestId("live-count")).toHaveText(
       "12 open jobs match these preferences.",
     );
+
+    // The live count is the search query, so typing the current employer must not ask the job source again.
+    seed.matchCountCalls = 0;
+    await page
+      .locator("#current-employer")
+      .pressSequentially("Acme Holdings", { delay: 20 });
+    await page.waitForTimeout(700);
+    expect(seed.matchCountCalls).toBe(0);
 
     await page.getByTestId("preferences-submit").click();
 
