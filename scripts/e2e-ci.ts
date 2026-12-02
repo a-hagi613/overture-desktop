@@ -69,7 +69,11 @@ const knownOutsideSuites = [
   /^\./u,
 ];
 
-const MAX_SHARDS = 4;
+/** Shard caps per suite: UI specs are heavier to start up, fixture files are many and each ~2 minutes. */
+const MAX_SHARDS = { browser: 8, e2e: 4 } as const;
+
+/** A suite file needs the pinned Camoufox build when it, or anything it imports, checks for that build. */
+const browserMarker = "camoufoxBuildInstalled";
 
 const graphGlobs = [
   "engine/**/*.ts",
@@ -283,18 +287,16 @@ function closureFrom(graph: Map<string, string[]>, roots: readonly string[]) {
   return seen;
 }
 
-function suiteFilePaths() {
-  const playwright = [
+function playwrightSpecPaths() {
+  return [
     ...new Glob("tests/e2e/**/*.e2e.ts").scanSync({ cwd: root }),
-  ];
+  ].toSorted((left, right) => left.localeCompare(right));
+}
 
-  const bun = [
+function logicTestPaths() {
+  return [
     ...new Glob("tests/logic/**/*.test.ts").scanSync({ cwd: root }),
-  ].filter((file) => textOf(file).includes("camoufoxBuildInstalled"));
-
-  return [...playwright, ...bun].toSorted((left, right) =>
-    left.localeCompare(right),
-  );
+  ].toSorted((left, right) => left.localeCompare(right));
 }
 
 /**
@@ -305,18 +307,44 @@ function suiteFilePaths() {
 export function buildReach(): Reach[] {
   const files = listGraphFiles();
   const graph = buildGraph(files);
+  const texts = new Map<string, string>();
 
-  return suiteFilePaths().map((file) => {
+  const text = (file: string) => {
+    let body = texts.get(file);
+
+    if (body === undefined) {
+      body = textOf(file);
+      texts.set(file, body);
+    }
+
+    return body;
+  };
+
+  return [...playwrightSpecPaths(), ...logicTestPaths()].flatMap((file) => {
     const modules = [...closureFrom(graph, [file])]
       .filter((module) => module !== file)
       .toSorted((left, right) => left.localeCompare(right));
 
-    return {
-      browser: textOf(file).includes("camoufoxBuildInstalled"),
+    // The shared portal-family helper holds the guard, so a family suite only shows the marker one import away.
+    // Only test-side helpers count: importing `engine/src/browser` does not mean a test launches the browser.
+    const browser = [
+      file,
+      ...modules.filter((module) => module.startsWith("tests/")),
+    ].some((module) => text(module).includes(browserMarker));
+
+    const reach = {
+      browser,
       file,
       modules,
       runner: file.endsWith(".e2e.ts") ? "playwright" : "bun",
     } satisfies Reach;
+
+    // A logic test that neither needs the browser nor is a Playwright spec runs in the gate's `bun test`, not here.
+    if (reach.runner === "bun" && !reach.browser) {
+      return [];
+    }
+
+    return [reach];
   });
 }
 
@@ -331,7 +359,7 @@ export function buildCoverage(): string[] {
 
   const roots = [
     ...new Glob("tests/**/*.test.ts").scanSync({ cwd: root }),
-    ...suiteFilePaths(),
+    ...playwrightSpecPaths(),
   ];
 
   return [...closureFrom(graph, [...new Set(roots)])].toSorted((left, right) =>
@@ -383,6 +411,7 @@ export function matrixFor(suite: SuitePlan) {
 }
 
 function shardCountFor(
+  suite: SuiteName,
   files: readonly string[],
   requested: number | undefined,
 ) {
@@ -390,7 +419,7 @@ function shardCountFor(
     return requested;
   }
 
-  return Math.min(MAX_SHARDS, files.length);
+  return Math.min(MAX_SHARDS[suite], files.length);
 }
 
 function selectionReason(input: {
@@ -477,7 +506,10 @@ export function computePlan(input: PlanInput): Plan {
 
     return {
       selected: files,
-      shards: assignShards(files, shardCountFor(files, input.shardCount)),
+      shards: assignShards(
+        files,
+        shardCountFor(suite, files, input.shardCount),
+      ),
     };
   };
 

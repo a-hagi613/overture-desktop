@@ -250,6 +250,27 @@ test("an empty selection still yields a runnable matrix", () => {
   });
 });
 
+test("each suite caps its shard count, with the fixture suite allowed more", () => {
+  const many = Array.from({ length: 12 }, (_, index): Reach => ({
+    browser: true,
+    file: `tests/logic/family-${String(index)}.test.ts`,
+    modules: [],
+    runner: "bun",
+  }));
+
+  const result = computePlan({
+    changed: [".github/workflows/ci.yml"],
+    isMain: false,
+    known: [],
+    reaches: many,
+  });
+
+  expect(result.suites.browser.shards).toHaveLength(8);
+  expect(
+    result.suites.browser.shards.flatMap((shard) => shard.files),
+  ).toHaveLength(12);
+});
+
 test("a non-empty selection yields one matrix entry per shard", () => {
   const result = plan([".github/workflows/ci.yml"], { shardCount: 2 });
 
@@ -363,8 +384,13 @@ describe("the real repository layout", () => {
 
     expect(browser).toContain("tests/e2e/greenhouse-fixture.e2e.ts");
     expect(browser).toContain("tests/logic/greenhouse-filler.test.ts");
+    // The ATS family suites share the guard through `portal-family-suite.ts`, one import away.
+    expect(browser).toContain("tests/logic/zoho-recruit-fixture.test.ts");
+    expect(browser).toContain("tests/logic/paylocity-fixture.test.ts");
+    // Importing the browser driver is not the same as launching it; that test runs in the gate.
     expect(browser).not.toContain("tests/logic/browser-driver.test.ts");
     expect(ui).toStrictEqual([
+      "tests/e2e/onboarding-real-engine.e2e.ts",
       "tests/e2e/onboarding-settings.e2e.ts",
       "tests/e2e/review-board.e2e.ts",
     ]);
