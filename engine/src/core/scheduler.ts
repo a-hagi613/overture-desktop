@@ -46,6 +46,8 @@ export interface TickResult {
   dropped: number;
   /** How many jobs this wake claimed and prepared. */
   prepared: number;
+  /** How many ready cards an earlier failed scoring call left unscored and this wake graded. */
+  rescored: number;
   submit: SubmitResult | "skipped";
 }
 
@@ -119,6 +121,7 @@ export function createScheduler(
         found: 0,
         polled: false,
         prepared: 0,
+        rescored: 0,
         submit: "skipped",
       };
     }
@@ -147,11 +150,12 @@ export function createScheduler(
       }
 
       const prepared = await prepareDiscovered();
+      const rescored = await dependencies.services.prep.scoreUnscored();
       const submit = await dependencies.services.submit.runNext();
 
       lastTick = dependencies.clock.now().toISOString();
 
-      return { dropped, found, polled, prepared, submit };
+      return { dropped, found, polled, prepared, rescored, submit };
     } finally {
       inFlight = false;
     }

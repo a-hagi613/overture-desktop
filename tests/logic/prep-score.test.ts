@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import type { AiBatchRequest, AiClient } from "@overture/engine/ai/client";
+import type { AiCallRequest, AiClient } from "@overture/engine/ai/client";
+import { AiBudgetExhaustedError } from "@overture/engine/ai/client";
+import type { ScoreJobInput } from "@overture/engine/prep/score";
 import {
   orderReady,
   parseScoreReply,
+  SCORE_CONCURRENCY,
   scoreCards,
   scoreOf,
   scoreRequestFor,
@@ -15,14 +18,16 @@ const candidate = {
   targets: "roles: Backend; places: Ottawa, Remote",
 };
 
-const jobs = [
-  {
-    id: "job-a",
-    title: "Senior Backend Engineer",
-    company: "Example Logistics",
-    location: "Ottawa, Canada",
-    description: "Build Go services on Postgres.",
-  },
+const jobA: ScoreJobInput = {
+  company: "Example Logistics",
+  description: "Build Go services on Postgres.",
+  id: "job-a",
+  location: "Ottawa, Canada",
+  title: "Senior Backend Engineer",
+};
+
+const jobs: readonly ScoreJobInput[] = [
+  jobA,
   {
     id: "job-b",
     title: "Registered Nurse",
@@ -58,44 +63,54 @@ function replyFor(grade: Grade, blockers: string[]): string {
   });
 }
 
-function batchClient(
-  results: readonly { customId: string; text: string | null }[],
-): AiClient & { submitted: AiBatchRequest[] } {
-  const submitted: AiBatchRequest[] = [];
+/**
+ * A client that answers one call per job, keyed by the exact prompt it receives.
+ * @param replies One reply per prompt, or null to fail that call.
+ * @returns The client and the requests it saw.
+ */
+function messageClient(
+  replies: Readonly<Record<string, string | null>>,
+): AiClient & { calls: AiCallRequest[] } {
+  const calls: AiCallRequest[] = [];
 
   return {
-    submitted,
-    message: async () => {
-      await Promise.resolve();
+    calls,
+    batch: async () => await Promise.resolve({ id: null, status: "ended" }),
+    batchResults: async () => await Promise.resolve([]),
+    message: async (request) => {
+      calls.push(request);
 
-      throw new Error("no single calls in this test");
-    },
-    batch: async (requests) => {
-      const accepted = await Promise.resolve(requests);
+      const reply = await Promise.resolve(replies[request.user] ?? null);
 
-      submitted.push(...accepted);
+      if (reply === null) {
+        throw new Error("the model could not be reached");
+      }
 
-      return { id: accepted.length === 0 ? null : "batch-1", status: "ended" };
-    },
-    batchResults: async (batchId) => {
-      const customIds = await Promise.resolve(
-        results.map((result) => result.customId),
-      );
-
-      return customIds.map((customId) => {
-        const result = results.find((entry) => entry.customId === customId);
-
-        return {
-          customId,
-          ok: result?.text !== null && result !== undefined,
-          text: result?.text ?? null,
-          batchId,
-        };
-      });
+      return {
+        model: "claude-haiku-5-5",
+        text: reply,
+        tokensIn: 10,
+        tokensOut: 10,
+      };
     },
     pauseState: () => ({ paused: false, reason: null }),
     resume: () => undefined,
   };
+}
+
+/**
+ * The prompt a scoring call carries for one job.
+ * @param job The job.
+ * @returns The user text the worker sends.
+ */
+function replyKey(job: ScoreJobInput): string {
+  const request = scoreRequestFor({
+    customId: `score-${job.id}`,
+    candidate,
+    job,
+  });
+
+  return `${request.cachePrefix}\n\n${request.user}`;
 }
 
 describe("§8 step 6: scoring schema", () => {
@@ -138,13 +153,7 @@ describe("§8 step 6: scoring schema", () => {
     const request = scoreRequestFor({
       customId: "score-0",
       candidate,
-      job: jobs[0] ?? {
-        id: "job-a",
-        title: "t",
-        company: "c",
-        location: "l",
-        description: "d",
-      },
+      job: jobs[0] ?? jobA,
     });
 
     expect(SCORE_SCORER_VERSION).toBe("score-v1");
@@ -155,20 +164,18 @@ describe("§8 step 6: scoring schema", () => {
   });
 });
 
-describe("§8 step 6: batch scoring orders the queue only", () => {
-  test("one batch scores every ready card", async () => {
-    const ai = batchClient([
-      { customId: "score-0", text: replyFor(TOP, []) },
-      { customId: "score-1", text: replyFor(WRONG_FIELD, ["wrong_field"]) },
-      { customId: "score-2", text: replyFor(ADJACENT, []) },
-    ]);
+describe("§8 step 6: every card is scored in the same preparation", () => {
+  test("one Haiku call per card, so a ready card already has its score", async () => {
+    const ai = messageClient({
+      [replyKey(jobs[0] ?? jobA)]: replyFor(TOP, []),
+      [replyKey(jobs[1] ?? jobA)]: replyFor(WRONG_FIELD, ["wrong_field"]),
+      [replyKey(jobs[2] ?? jobA)]: replyFor(ADJACENT, []),
+    });
 
     const scores = await scoreCards({ ai, candidate, jobs });
 
-    expect(ai.submitted.length).toBe(3);
-    expect(
-      ai.submitted.every((request) => request.purpose === "prep_score"),
-    ).toBe(true);
+    expect(ai.calls).toHaveLength(3);
+    expect(ai.calls.every((call) => call.purpose === "prep_score")).toBe(true);
 
     const sorted = [...scores.entries()].toSorted((left, right) =>
       left[0].localeCompare(right[0]),
@@ -181,11 +188,11 @@ describe("§8 step 6: batch scoring orders the queue only", () => {
     ]);
   });
 
-  test("an errored member leaves its card unscored, never guessed", async () => {
-    const ai = batchClient([
-      { customId: "score-0", text: replyFor(TOP, []) },
-      { customId: "score-1", text: null },
-    ]);
+  test("a failed call leaves that card unscored and the others scored", async () => {
+    const ai = messageClient({
+      [replyKey(jobs[0] ?? jobA)]: replyFor(TOP, []),
+      [replyKey(jobs[1] ?? jobA)]: null,
+    });
 
     const scores = await scoreCards({ ai, candidate, jobs: jobs.slice(0, 2) });
 
@@ -193,68 +200,84 @@ describe("§8 step 6: batch scoring orders the queue only", () => {
     expect(scores.has("job-b")).toBe(false);
   });
 
-  test("ordering keeps every card, including unscored and blocked ones", () => {
-    const cards = [
-      { id: "a", score: 40 },
-      { id: "b", score: null },
-      { id: "c", score: 90 },
-      { id: "d", score: 40 },
-    ];
+  test("calls run in parallel but never more than the cap", async () => {
+    let inFlight = 0;
+    let peak = 0;
 
-    const ordered = orderReady(cards);
-
-    expect(ordered.map((card) => card.id)).toEqual(["c", "a", "d", "b"]);
-    expect(ordered.length).toBe(cards.length);
-    expect(cards.map((card) => card.id)).toEqual(["a", "b", "c", "d"]);
-  });
-
-  test("scores with one Haiku call per card when the batch route is not there", async () => {
-    const asked: string[] = [];
-
-    const direct: AiClient = {
-      batch: async () => {
-        await Promise.resolve();
-
-        throw new Error(
-          "batches go through the server; a direct development key has no batch route",
-        );
-      },
-      batchResults: async () => await Promise.resolve([]),
-      message: async (request) => {
-        const reply = await Promise.resolve(
-          request.user.includes("Registered Nurse")
-            ? replyFor(WRONG_FIELD, ["wrong_field"])
-            : replyFor(TOP, []),
-        );
-
-        asked.push(request.user);
+    const ai: AiClient = {
+      ...messageClient({}),
+      message: async () => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await Bun.sleep(5);
+        inFlight -= 1;
 
         return {
           model: "claude-haiku-5-5",
-          text: reply,
+          text: replyFor(TOP, []),
           tokensIn: 10,
           tokensOut: 10,
         };
       },
-      pauseState: () => ({ paused: false, reason: null }),
-      resume: () => undefined,
     };
 
-    const scores = await scoreCards({
-      ai: direct,
-      candidate,
-      jobs: jobs.slice(0, 2),
-    });
+    const many = Array.from({ length: SCORE_CONCURRENCY * 3 }, (_, index) => ({
+      company: "Example",
+      description: "Build things.",
+      id: `job-${String(index)}`,
+      location: "Remote",
+      title: "Backend Engineer",
+    }));
 
-    expect(asked).toHaveLength(2);
-    expect(scores.get("job-a")).toBe(100);
-    expect(scores.get("job-b")).toBe(4);
+    const scores = await scoreCards({ ai, candidate, jobs: many });
+
+    expect(scores.size).toBe(many.length);
+    expect(peak).toBe(SCORE_CONCURRENCY);
+  });
+
+  test("a spent budget stops the rest of the pass instead of repeating the 429", async () => {
+    let paused = false;
+    let calls = 0;
+
+    const ai: AiClient = {
+      ...messageClient({}),
+      message: async () => {
+        calls += 1;
+        paused = true;
+        await Promise.resolve();
+
+        throw new AiBudgetExhaustedError();
+      },
+      pauseState: () => ({ paused, reason: paused ? "budget" : null }),
+    };
+
+    const scores = await scoreCards({ ai, candidate, jobs });
+
+    expect(scores.size).toBe(0);
+    expect(calls).toBe(1);
+    expect(paused).toBe(true);
+  });
+
+  test("ordering keeps every card, scored by score and unscored by posted date", () => {
+    const cards = [
+      { id: "a", postedAt: "2026-12-01T00:00:00.000Z", score: 40 },
+      { id: "b", postedAt: "2026-12-02T00:00:00.000Z", score: null },
+      { id: "c", postedAt: "2026-11-30T00:00:00.000Z", score: 90 },
+      { id: "d", postedAt: "2026-11-28T00:00:00.000Z", score: 40 },
+      { id: "e", postedAt: "2026-12-03T00:00:00.000Z", score: null },
+    ];
+
+    const ordered = orderReady(cards);
+
+    expect(ordered.map((card) => card.id)).toEqual(["c", "a", "d", "e", "b"]);
+    expect(ordered.length).toBe(cards.length);
+    expect(cards.map((card) => card.id)).toEqual(["a", "b", "c", "d", "e"]);
   });
 
   test("an unavailable model leaves every score null and the order unchanged", async () => {
     const failing: AiClient = {
-      ...batchClient([]),
-      batch: async () => {
+      ...messageClient({}),
+      message: async () => {
         await Promise.resolve();
 
         throw new Error("429");

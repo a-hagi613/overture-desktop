@@ -108,6 +108,7 @@ describe("§4.1 scheduler skeleton", () => {
       found: 3,
       dropped: 1,
       prepared: 0,
+      rescored: 0,
       submit: "none",
     });
     expect(polls).toBe(1);
