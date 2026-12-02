@@ -547,13 +547,16 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   });
   await page.setViewportSize({ height: 900, width: 1280 });
 
-  // 9. The timeline shows the approval, and the Live panel is view-only.
+  // 9. The timeline shows the approval, and the Live panel waits with no page to stream and no controls until a
+  //    frame arrives (§10.6); take-over only exists while the engine has a page open.
   await page.goto(`/applications/${example.applicationId}`);
   await expect(page.getByTestId("timeline-event").last()).toContainText(
     "approved",
   );
   await expect(page.getByTestId("live-view")).toBeVisible();
-  await expect(page.getByText("View only", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("live-view")).toContainText(
+    "Waiting for the browser",
+  );
   await expect(page.getByTestId("live-view").locator("button")).toHaveCount(0);
   await expect(page.getByTestId("live-view").locator("input")).toHaveCount(0);
   await expect(page.getByTestId("live-frame")).toHaveCount(0);
