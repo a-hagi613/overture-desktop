@@ -203,16 +203,24 @@ export function monthlyAiBudgetMicros(env: ServerEnv): number {
 /**
  * The Stripe test-mode configuration, or null when billing is not set up on this deployment.
  *
- * Both secrets are required: without a webhook secret no signed event can be trusted, and without a secret key
- * no Checkout session can be created. Missing price ids only hide that one plan (`§11.2`).
+ * Both secrets and both price ids are required: without a webhook secret no signed event can be trusted,
+ * without a secret key no Checkout session can be created, and without a price id a paid plan cannot be
+ * sold. `§11.2` disables every billing route in that case so the account page offers the trial.
  * @param env The bindings.
  * @returns The Stripe configuration, or null when billing is off.
  */
 export function stripeConfig(env: StripeEnv): StripeConfig | null {
   const secretKey = text(env.STRIPE_SECRET_KEY);
   const webhookSecret = text(env.STRIPE_WEBHOOK_SECRET);
+  const priceWeek = text(env.STRIPE_PRICE_WEEK);
+  const priceMonth = text(env.STRIPE_PRICE_MONTH);
 
-  if (secretKey === null || webhookSecret === null) {
+  if (
+    secretKey === null ||
+    webhookSecret === null ||
+    priceWeek === null ||
+    priceMonth === null
+  ) {
     return null;
   }
 
@@ -226,8 +234,8 @@ export function stripeConfig(env: StripeEnv): StripeConfig | null {
       text(env.STRIPE_API_BASE_URL) ?? DEFAULT_STRIPE_API_BASE_URL,
     ),
     priceIds: {
-      month: text(env.STRIPE_PRICE_MONTH),
-      week: text(env.STRIPE_PRICE_WEEK),
+      month: priceMonth,
+      week: priceWeek,
     },
     secretKey,
     webhookSecret,

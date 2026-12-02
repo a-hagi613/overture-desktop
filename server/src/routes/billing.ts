@@ -241,6 +241,11 @@ export function billingRoutes(context: AccountContext): Hono<{
       return unauthorized(c);
     }
 
+    // `§11.2`: with Stripe secrets or a price id absent every billing route, this one included, is 503.
+    if (stripeConfig(context.env) === null) {
+      return fail(c, 503, "billing_disabled");
+    }
+
     c.header("cache-control", "no-store");
 
     return c.json(billingBody(context, account.user.id), 200);

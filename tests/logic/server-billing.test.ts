@@ -151,9 +151,16 @@ describe("§11.2 Overture's plans and prices", () => {
         STRIPE_SECRET_KEY: "sk_test_x",
         STRIPE_WEBHOOK_SECRET: "whsec_x",
       }),
-    ).toMatchObject({
-      priceIds: { month: null, week: null },
-    });
+    ).toBeNull();
+    // A deployment missing one price id is not half-on: §11.2 disables every billing route when the price
+    // ids are absent, so the account page offers the trial instead of claiming the server sells no plans.
+    expect(
+      stripeConfig({
+        STRIPE_PRICE_WEEK: "price_week",
+        STRIPE_SECRET_KEY: "sk_test_x",
+        STRIPE_WEBHOOK_SECRET: "whsec_x",
+      }),
+    ).toBeNull();
     expect(
       stripeConfig({
         STRIPE_API_BASE_URL: "http://127.0.0.1:12111/",
