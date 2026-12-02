@@ -96,6 +96,33 @@ describe("ready-api", () => {
     expect(ready.cards[0]?.plan?.answers[1]?.source).toBe("open_text");
   });
 
+  test("shows the cover letter and why-us documents as drafted prose answers", () => {
+    const ready = readyOf([
+      {
+        ...detail,
+        documents: [
+          ...detail.documents,
+          { body: "Why this company.", kind: "why_us" },
+        ],
+      },
+    ]);
+
+    const answers = ready.cards[0]?.plan?.answers ?? [];
+
+    const cover = answers.find(
+      (answer) => answer.questionId === "doc:cover_letter",
+    );
+
+    const why = answers.find((answer) => answer.questionId === "doc:why_us");
+
+    expect(cover?.coverLetter).toBe(true);
+    expect(cover?.answer).toBe("First line.\nSecond line.");
+    expect(cover?.source).toBe("open_text");
+    expect(cover?.byUser).toBe(false);
+    expect(why?.coverLetter).toBe(false);
+    expect(why?.answer).toBe("Why this company.");
+  });
+
   test("skips applications that are not on the Ready screen", () => {
     const ready = readyOf([{ ...detail, state: "needs_you" }]);
 

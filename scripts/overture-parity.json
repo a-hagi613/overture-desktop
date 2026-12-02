@@ -71,11 +71,12 @@
       "web/src/lib/workspace-search-api.ts"
     ],
     "bootstrap": [
-      "web/src/main.tsx",
       "web/src/components/board-rail.tsx",
       "web/src/components/mobile-top-header.tsx",
       "web/src/components/side-nav.tsx",
-      "web/src/components/workspace-search-dialog.tsx"
+      "web/src/components/sidebar-nav-user.tsx",
+      "web/src/components/workspace-search-dialog.tsx",
+      "web/src/main.tsx"
     ],
     "desktopOnly": [
       "web/src/desktop/copy.ts",

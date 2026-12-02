@@ -8,12 +8,25 @@ import {
   Trigger,
 } from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, CreditCard, LogOut, Moon, Settings, Sun } from "lucide-react";
+import {
+  ChevronsUpDown,
+  CreditCard,
+  HeartPulse,
+  KeyRound,
+  LogOut,
+  Mail,
+  Moon,
+  Settings,
+  Smartphone,
+  Sun,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 
 import { copy } from "../../shared/copy.ts";
+// desktop: labels for the desktop-only menu items.
+import { desktopMenuCopy } from "../desktop/copy.ts";
 import { authClient } from "../lib/auth-client.ts";
 import { useTheme } from "../lib/theme-context.ts";
 import { TooltipHint } from "./ui/tooltip-hint.tsx";
@@ -138,6 +151,31 @@ export function SidebarNavUser({
             <Link onClick={onNavigate} to="/profile/account">
               <Settings aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span>{copy.nav.accountSettings}</span>
+            </Link>
+          </Item>
+          {/* desktop: links to the desktop-only screens, so each one is reachable from the menu. */}
+          <Item asChild className={ITEM_CLASS}>
+            <Link onClick={onNavigate} to="/health">
+              <HeartPulse aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span>{desktopMenuCopy.health}</span>
+            </Link>
+          </Item>
+          <Item asChild className={ITEM_CLASS}>
+            <Link onClick={onNavigate} to="/desktop/mail">
+              <Mail aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span>{desktopMenuCopy.mail}</span>
+            </Link>
+          </Item>
+          <Item asChild className={ITEM_CLASS}>
+            <Link onClick={onNavigate} to="/desktop/pair">
+              <Smartphone aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span>{desktopMenuCopy.pair}</span>
+            </Link>
+          </Item>
+          <Item asChild className={ITEM_CLASS}>
+            <Link onClick={onNavigate} to="/desktop/recovery">
+              <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span>{desktopMenuCopy.recovery}</span>
             </Link>
           </Item>
           <Separator className="my-1 h-px bg-border" />

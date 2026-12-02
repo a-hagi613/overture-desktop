@@ -114,3 +114,11 @@ export const recoveryCopy = {
   saved: (path: string) => `Saved to ${path}`,
   saveFailed: "The file was not saved. Try again.",
 } as const;
+
+/** Account-menu labels for the desktop-only screens (`docs/SPEC.md` §12, §17). */
+export const desktopMenuCopy = {
+  health: "Health",
+  mail: "Mailbox",
+  pair: "Pair phone",
+  recovery: "Recovery",
+} as const;

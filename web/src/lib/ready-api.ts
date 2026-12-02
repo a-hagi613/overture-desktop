@@ -151,21 +151,45 @@ function readySourceOf(source: string): (typeof ANSWER_SOURCES)[number] | null {
  * @returns The answers the Ready cards render.
  */
 function readyAnswersOf(detail: ApplicationDetail): ReadyAnswer[] {
-  return detail.answers.map((answer) => ({
-    answer: answer.value === "" ? null : answer.value,
-    block: null,
-    byUser: answer.source === "user",
-    coverLetter: false,
-    factKey: null,
-    factRevision: null,
-    factSource: null,
-    kind: answer.fieldType ?? "text",
-    label: answer.label,
-    questionId: answer.fieldId,
-    required: answer.required ?? true,
-    sentences: [],
-    source: readySourceOf(answer.source),
-  }));
+  const documentAnswers: ReadyAnswer[] = detail.documents
+    .filter(
+      (document) =>
+        document.kind === "cover_letter" || document.kind === "why_us",
+    )
+    .map((document) => ({
+      answer: document.body,
+      block: null,
+      byUser: false,
+      coverLetter: document.kind === "cover_letter",
+      factKey: null,
+      factRevision: null,
+      factSource: null,
+      kind: "open_text",
+      label: document.kind === "cover_letter" ? "Cover letter" : "Why us",
+      questionId: `doc:${document.kind}`,
+      required: false,
+      sentences: [],
+      source: "open_text",
+    }));
+
+  return [
+    ...detail.answers.map((answer) => ({
+      answer: answer.value === "" ? null : answer.value,
+      block: null,
+      byUser: answer.source === "user",
+      coverLetter: false,
+      factKey: null,
+      factRevision: null,
+      factSource: null,
+      kind: answer.fieldType ?? "text",
+      label: answer.label,
+      questionId: answer.fieldId,
+      required: answer.required ?? true,
+      sentences: [],
+      source: readySourceOf(answer.source),
+    })),
+    ...documentAnswers,
+  ];
 }
 
 /**
@@ -344,6 +368,10 @@ export async function editReadyAnswer(input: {
   questionId: string;
   value: string;
 }) {
+  if (input.questionId.startsWith("doc:")) {
+    throw readyError(new Error("A written document cannot be edited inline."));
+  }
+
   try {
     return await engineClient().request(
       "PATCH",
