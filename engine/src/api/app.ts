@@ -495,6 +495,15 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     ),
   );
 
+  app.post("/api/v1/onboarding/signed-in", (context) => {
+    markOnboarding(
+      { clock: dependencies.clock, database: dependencies.database },
+      { signedIn: true },
+    );
+
+    return context.json(OnboardingStartResponseSchema.parse({ ok: true }));
+  });
+
   app.post("/api/v1/onboarding/start", (context) => {
     markOnboarding(
       { clock: dependencies.clock, database: dependencies.database },

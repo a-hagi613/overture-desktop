@@ -28,7 +28,21 @@ export function OnboardingStepRoute() {
 
   if (step === "recovery") {
     return (
-      <div className="space-y-6">
+      <div className="space-y-8">
+        <header className="space-y-3">
+          <h1
+            className="font-serif text-[44px] leading-tight text-foreground focus:outline-none"
+            ref={(node) => {
+              node?.focus();
+            }}
+            tabIndex={-1}
+          >
+            {copy.recovery.title}
+          </h1>
+          <p className="max-w-prose text-base leading-relaxed text-muted-foreground">
+            {copy.recovery.lede}
+          </p>
+        </header>
         <RecoveryExportForm />
         <div className="flex justify-end">
           <Button

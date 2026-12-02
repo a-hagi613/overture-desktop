@@ -28,9 +28,8 @@ function specCount(): number {
     return 0;
   }
 
-  return readdirSync(specDirectory).filter((entry) =>
-    entry.endsWith(".spec.ts"),
-  ).length;
+  return readdirSync(specDirectory).filter((entry) => entry.endsWith(".e2e.ts"))
+    .length;
 }
 
 const problems: string[] = [];

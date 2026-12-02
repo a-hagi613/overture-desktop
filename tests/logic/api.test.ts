@@ -572,6 +572,7 @@ describe("§15 onboarding and recovery contracts", () => {
       ONBOARDING_ENGINE_ROUTES.map((route) => `${route.method} ${route.path}`),
     ).toEqual([
       "GET /api/v1/onboarding",
+      "POST /api/v1/onboarding/signed-in",
       "POST /api/v1/onboarding/start",
       "GET /api/v1/facts",
       "PUT /api/v1/facts",
