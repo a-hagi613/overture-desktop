@@ -487,9 +487,12 @@ test.describe("review and board (P7)", () => {
       )
       .toBe("rejected");
 
+    // Closed applications sit behind "Show closed" (Overture's Tracker), so the lane is hidden until asked for.
     await page.goto("/board");
-    const closed = page.getByTestId("column-closed");
-    await expect(closed).toContainText("Rejected / Closed (1)");
+    await expect(page.getByTestId("tracker-lane-closed")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show closed (1)" }).click();
+    const closed = page.getByTestId("tracker-lane-closed");
+    await expect(closed).toContainText("Closed");
     await expect(closed).toContainText("Sample Works");
   });
 
@@ -500,11 +503,13 @@ test.describe("review and board (P7)", () => {
     await mockEngine(page, state);
 
     await page.goto("/board");
-    await expect(page.getByTestId("column-ready")).toContainText("Ready (2)");
-    await expect(page.getByTestId("column-needs_you")).toContainText(
-      "Needs you (1)",
-    );
-    await expect(page.getByTestId("column-submitted")).toContainText(
+    const queue = page.getByTestId("tracker-lane-queue");
+    await expect(queue).toContainText("Example Labs");
+    await expect(queue).toContainText("Sample Works");
+    await expect(queue).toContainText("Ready to send");
+    await expect(queue).toContainText("Fixture Co");
+    await expect(queue).toContainText("Needs you");
+    await expect(page.getByTestId("tracker-lane-applied")).toContainText(
       "Demo Inc",
     );
 
@@ -521,6 +526,65 @@ test.describe("review and board (P7)", () => {
     await page.getByTestId("make-diagnostics").click();
     await expect(page.getByRole("status")).toContainText("bundle-fixture-1");
     expect(state.diagnosticsRequests).toBe(1);
+  });
+
+  test("a card opens its sheet, Escape closes it, and the list view filters by lane", async ({
+    page,
+  }) => {
+    await mockEngine(page, seed());
+    await page.goto("/board");
+
+    await page.locator('button[data-card="app-three"]').click();
+    const sheet = page.getByRole("dialog", { name: "Application detail" });
+    await expect(sheet).toBeVisible();
+    await expect(page).toHaveURL(/application=app-three/u);
+    await expect(
+      sheet.getByRole("heading", { name: "Platform engineer" }),
+    ).toBeVisible();
+    await expect(sheet.getByRole("tab", { name: "Answers" })).toBeVisible();
+    await expect(sheet.getByRole("tab", { name: "Proof" })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(page).not.toHaveURL(/application=/u);
+
+    await page
+      .getByRole("group", { name: "Application views" })
+      .getByRole("button", { name: "List" })
+      .click();
+
+    const rows = page
+      .getByRole("list", { name: "Applications list" })
+      .locator("li");
+
+    await expect(rows).toHaveCount(4);
+
+    await page
+      .getByRole("group", { name: "Stages" })
+      .getByRole("button", { name: /^Applied/u })
+      .click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Demo Inc");
+  });
+
+  test("the deep link /applications/:id opens the sheet on the board, with only the tabs that have data", async ({
+    page,
+  }) => {
+    await mockEngine(page, seed());
+    await page.goto("/applications/app-one");
+
+    await expect(page).toHaveURL(/\/board\?application=app-one/u);
+    const sheet = page.getByRole("dialog", { name: "Application detail" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("tab", { name: "Timeline" })).toBeVisible();
+    await expect(sheet.getByRole("tab", { name: "Answers" })).toBeVisible();
+    await expect(
+      sheet.getByRole("tab", { name: "Cover letter" }),
+    ).toBeVisible();
+    await expect(sheet.getByRole("tab", { name: "Proof" })).toHaveCount(0);
+    await expect(
+      sheet.getByRole("link", { name: "Review and approve" }),
+    ).toBeVisible();
   });
 
   for (const viewport of [
@@ -551,16 +615,31 @@ test.describe("review and board (P7)", () => {
       }) => {
         mkdirSync(SCREENSHOT_DIR, { recursive: true });
         await useTheme(page, theme);
+        // The Tracker is compared at the viewport Overture's reference uses (1280x800, 390x844), not full page.
         await page.setViewportSize({
           width: viewport.width,
-          height: viewport.height,
+          height: viewport.width === 1280 ? 800 : 844,
         });
         await mockEngine(page, seed());
         await page.goto("/board");
-        await expect(page.getByTestId("column-ready")).toBeVisible();
+
+        if (viewport.width === 390) {
+          await page
+            .getByRole("group", { name: "Application views" })
+            .getByRole("button", { name: "Board" })
+            .click();
+        }
+
+        // Phone width opens on the Applied tab, as Overture does; desktop shows every lane.
+        await expect(
+          page.getByTestId(
+            viewport.width === 390
+              ? "tracker-lane-applied"
+              : "tracker-lane-queue",
+          ),
+        ).toBeVisible();
         await page.screenshot({
           path: join(SCREENSHOT_DIR, `board-${viewport.name}-${theme}.png`),
-          fullPage: true,
         });
       });
     }

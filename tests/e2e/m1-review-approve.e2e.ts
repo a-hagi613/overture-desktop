@@ -496,20 +496,14 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   //    mid-fill card was recovered to `queued` (§6) and then parked by the submit executor: this development build
   //    may only submit to a fixture host, and the seeded board is a real ATS host (§2 rule 8).
   await page.goto("/board");
-  await expect(page.getByTestId("column-approved")).toContainText(
-    "Example Labs",
-  );
-  await expect(page.getByTestId("column-approved")).toContainText(
-    "Approved / Queued (1)",
-  );
-  await expect(page.getByTestId("column-needs_you")).toContainText(
-    "Demo Works",
-  );
-  await expect(page.getByTestId("column-closed")).toContainText(
+  const queueLane = page.getByTestId("tracker-lane-queue");
+  await expect(queueLane).toContainText("Example Labs");
+  await expect(queueLane).toContainText("Queued · next in line");
+  await expect(queueLane).toContainText("Demo Works");
+  await expect(queueLane).toContainText("Fabrikam Health");
+  await page.getByRole("button", { name: /^Show closed/u }).click();
+  await expect(page.getByTestId("tracker-lane-closed")).toContainText(
     "Contoso Analytics",
-  );
-  await expect(page.getByTestId("column-ready")).toContainText(
-    "Fabrikam Health",
   );
 
   // The guard parked the recovered card with a reason the user can read, and the browser was never opened.
@@ -553,6 +547,7 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   await expect(page.getByTestId("timeline-event").last()).toContainText(
     "approved",
   );
+  await page.getByRole("tab", { name: "Proof" }).click();
   await expect(page.getByTestId("live-view")).toBeVisible();
   await expect(page.getByTestId("live-view")).toContainText(
     "Waiting for the browser",

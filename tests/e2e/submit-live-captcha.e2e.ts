@@ -293,6 +293,7 @@ test("a fixture captcha is solved through Live view and the engine finishes the 
   expect(active.quota.releases).toHaveLength(0);
 
   await page.goto(`/applications/${active.applicationId}`);
+  await page.getByRole("tab", { name: "Proof" }).click();
   await expect(page.getByText("Confirmation seen").first()).toBeVisible({
     timeout: 60_000,
   });

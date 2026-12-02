@@ -29,7 +29,7 @@ import { createSubmitExecutor } from "@overture/engine/submit/executor";
 import type { QuotaClient } from "@overture/engine/submit/quota";
 import { createSubmitSafety } from "@overture/engine/submit/safety";
 
-import { groupByColumn } from "../../web/src/lib/board-lanes.ts";
+import { groupApplicationsByLane } from "../../web/src/lib/tracker-lanes.ts";
 import type { AtsFixtureBoard } from "./ats-fixture-server.ts";
 import { startAtsFixtureBoard } from "./ats-fixture-server.ts";
 import type { BundleFixtureBoard } from "./bundle-b-fixture-server.ts";
@@ -562,9 +562,9 @@ describeBrowser(
           expect(dossier?.body).toContain("Screenshots");
           expect(dossier?.body).toContain("before submit");
 
-          const board = groupByColumn(harness.applications.list());
+          const board = groupApplicationsByLane(harness.applications.list());
 
-          expect(board.submitted.map((row) => row.id)).toContain(
+          expect(board.applied.map((row) => row.id)).toContain(
             seededApplication.applicationId,
           );
 

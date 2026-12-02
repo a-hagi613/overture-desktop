@@ -172,9 +172,11 @@ test.describe("submitted application detail (P9)", () => {
     await mockEngine(page);
     await page.goto("/applications/app-one");
 
+    const sheet = page.getByRole("dialog", { name: "Application detail" });
     await expect(
-      page.getByRole("heading", { name: "Platform Engineer" }),
+      sheet.getByRole("heading", { name: "Platform Engineer" }),
     ).toBeVisible();
+    await sheet.getByRole("tab", { name: "Proof" }).click();
     await expect(page.getByText("Confirmation seen")).toBeVisible();
     await expect(
       page.getByText("jane-doe-resume.pdf (48 bytes)"),
@@ -205,6 +207,7 @@ test.describe("submitted application detail (P9)", () => {
         });
         await mockEngine(page);
         await page.goto("/applications/app-one");
+        await page.getByRole("tab", { name: "Proof" }).click();
         await expect(page.getByText("Confirmation seen")).toBeVisible();
         await page.screenshot({
           fullPage: true,
