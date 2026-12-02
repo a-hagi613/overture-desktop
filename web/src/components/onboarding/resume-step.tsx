@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 
 import { copy } from "../../lib/copy.ts";
 import { EngineApiError } from "../../lib/engine-client.ts";
-import { useUploadResume } from "../../lib/onboarding-api.ts";
+import { useStoredResume, useUploadResume } from "../../lib/onboarding-api.ts";
 import type { ResumeReview } from "../../lib/onboarding-api.ts";
 import { Card } from "../ui/card.tsx";
 import { ResumeReviewCard } from "./resume-review.tsx";
@@ -38,7 +38,9 @@ export function ResumeStep({
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<ResumeReview | null>(null);
   const upload = useUploadResume();
+  const stored = useStoredResume();
   const fileInput = useRef<HTMLInputElement>(null);
+  const shown = review ?? stored.data ?? null;
 
   const read = useMutation({
     mutationFn: async (file: File) => upload.mutateAsync(await toBase64(file)),
@@ -110,7 +112,7 @@ export function ResumeStep({
           </p>
         )}
       </Card>
-      {review === null ? null : <ResumeReviewCard review={review} />}
+      {shown === null ? null : <ResumeReviewCard review={shown} />}
     </div>
   );
 }

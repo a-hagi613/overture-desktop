@@ -1,12 +1,15 @@
 import { copy } from "../../lib/copy.ts";
-import { useFacts } from "../../lib/onboarding-api.ts";
-import { preferencesFromFacts } from "../../lib/preferences-values.ts";
+import { useFacts, useSearchProfiles } from "../../lib/onboarding-api.ts";
+import {
+  preferencesFromFacts,
+  preferencesFromProfile,
+} from "../../lib/preferences-values.ts";
 import { LoadingNote } from "./loading-note.tsx";
 import { PreferencesForm } from "./preferences-form.tsx";
 
 /**
- * Onboarding Step 4: the same Preferences form Settings uses, started from the resume's current employer so the
- * one employer the search must always skip is already filled in (`docs/SPEC.md` §7.0).
+ * Onboarding Step 4: the same Preferences form Settings uses. It starts from the saved profile when the person
+ * comes back to the step (Back or Forward), otherwise from the resume's current employer (`docs/SPEC.md` §7.0).
  * @param props The submit label and what happens after a save.
  * @param props.submitLabel The button's label.
  * @param props.onSaved Called once the profile is saved.
@@ -20,14 +23,22 @@ export function PreferencesStep({
   submitLabel: string;
 }) {
   const facts = useFacts();
+  const profiles = useSearchProfiles();
 
-  if (facts.isPending) {
-    return <LoadingNote label={copy.loading.facts} />;
+  if (facts.isPending || profiles.isPending) {
+    return <LoadingNote label={copy.loading.preferences} />;
   }
+
+  const [saved] = profiles.data?.profiles ?? [];
+
+  const initial =
+    saved === undefined
+      ? preferencesFromFacts(facts.data?.facts ?? {})
+      : preferencesFromProfile(saved);
 
   return (
     <PreferencesForm
-      initial={preferencesFromFacts(facts.data?.facts ?? {})}
+      initial={initial}
       onSaved={onSaved}
       submitLabel={submitLabel}
     />

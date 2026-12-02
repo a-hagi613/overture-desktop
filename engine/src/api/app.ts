@@ -85,6 +85,7 @@ import {
   readAndStoreResume,
   readFacts,
   readOnboardingProgress,
+  readStoredResume,
   saveFacts,
   writeRecoveryFile,
 } from "./onboarding.ts";
@@ -952,6 +953,25 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       ResumeReviewSchema.parse(
         await readAndStoreResume(onboardingDeps(), parsed.data),
       ),
+    );
+  });
+
+  app.get("/api/v1/resume", (context) => {
+    const stored = readStoredResume(dependencies);
+
+    if (stored === null) {
+      return context.json(
+        errorBody("no_resume", "no resume has been uploaded"),
+        404,
+      );
+    }
+
+    return context.json(
+      ResumeReviewSchema.parse({
+        facts: readFacts(dependencies),
+        filename: stored.filename,
+        lines: stored.lines.map((line) => line.text),
+      }),
     );
   });
 
