@@ -85,6 +85,19 @@
     "anti-slop/require-safety-comment-for-type-assertion": "error",
     "overture/no-disable-directives": "error",
     "overture/no-hardcoded-geography": "error",
+    "overture/no-raw-design-styles": [
+      "error",
+      {
+        "allowBrandFiles": [
+          "web/src/components/google-mark.tsx",
+          "web/src/components/linkedin-mark.tsx",
+          "web/src/components/landing/company-brands.tsx",
+          "web/src/components/landing/company-brands-data.ts",
+          "web/src/components/landing/ats-logos.tsx"
+        ],
+        "enforceStrictPaths": ["web/src/"]
+      }
+    ],
     "eslint/no-restricted-exports": "error",
     "eslint/no-restricted-imports": [
       "error",
