@@ -11,8 +11,95 @@
 
 import { z } from "zod";
 
+import {
+  describePlaceIds,
+  freehireCategoryName,
+  isFreehireCategory,
+  roleTaxonomyName,
+} from "@overture/shared";
+
 import { extractJsonObject } from "../ai/client.ts";
 import type { AiClient } from "../ai/client.ts";
+
+/** The work modes a search profile can save (SPEC §7.0). */
+export type ScoreWorkMode = "remote" | "hybrid" | "onsite";
+
+/** The saved preferences the scorer reads, in addition to the resume. */
+export interface ScoreTargets {
+  roles: readonly string[];
+  places: readonly string[];
+  workModes: readonly ScoreWorkMode[];
+}
+
+const WORK_MODE_LABEL: Readonly<Record<ScoreWorkMode, string>> = {
+  hybrid: "hybrid",
+  onsite: "on-site",
+  remote: "remote",
+};
+
+function readableRole(role: string): string {
+  return isFreehireCategory(role)
+    ? freehireCategoryName(role)
+    : roleTaxonomyName(role);
+}
+
+/**
+ * The candidate's target line, so the model judges the posting against what the person asked for and not only the
+ * resume (`docs/SPEC.md` §7.0, §7.1). Work mode is included as a preference; it never removes a posting from the
+ * queue, and a posting that does not state a mode is not treated as a mismatch.
+ * @param targets The saved roles, place ids and work modes.
+ * @returns One line such as `roles: Backend Engineer; places: Ottawa, Canada; work modes: remote`.
+ */
+export function scoreTargetsLine(targets: ScoreTargets): string {
+  const roles = [
+    ...new Set(targets.roles.map((role) => readableRole(role).trim())),
+  ].filter((role) => role !== "");
+
+  const places = describePlaceIds(targets.places).map((place) =>
+    place.meta === "" ? place.label : `${place.label}, ${place.meta}`,
+  );
+
+  const modes = [...new Set(targets.workModes)].map(
+    (mode) => WORK_MODE_LABEL[mode],
+  );
+
+  return [
+    roles.length === 0 ? null : `roles: ${roles.join(", ")}`,
+    places.length === 0 ? null : `places: ${places.join(" or ")}`,
+    modes.length === 0 ? null : `work modes: ${modes.join(", ")}`,
+  ]
+    .filter((part) => part !== null)
+    .join("; ");
+}
+
+/** How much a posting whose stated mode matches a saved preference is lifted. */
+export const WORK_MODE_MATCH_BONUS = 5;
+
+/** How much a posting whose stated mode differs from every saved preference is lowered. */
+export const WORK_MODE_MISMATCH_PENALTY = 10;
+
+/**
+ * Applies the saved work-mode preference to a model score. Only a posting that states its mode is adjusted: FreeHire
+ * leaves the mode blank on most postings, and a blank must never be treated as a mismatch (`docs/SPEC.md` §7.1).
+ * The score stays inside 0–100 and still only orders the review queue.
+ * @param score The model's 0–100 score.
+ * @param workplace The posting's stated mode, or null when it does not state one.
+ * @param preferred The saved work modes; empty means no preference.
+ * @returns The adjusted score.
+ */
+export function workModeScore(
+  score: number,
+  workplace: ScoreWorkMode | null,
+  preferred: readonly ScoreWorkMode[],
+): number {
+  if (workplace === null || preferred.length === 0) {
+    return score;
+  }
+
+  return preferred.includes(workplace)
+    ? Math.min(100, score + WORK_MODE_MATCH_BONUS)
+    : Math.max(0, score - WORK_MODE_MISMATCH_PENALTY);
+}
 
 /**
  * The prompt version, bumped when the prompt changes, so a score can be told apart from one under another rubric.
@@ -105,6 +192,8 @@ export interface ScoreJobInput {
   company: string;
   location: string;
   description: string;
+  /** The posting's stated work mode, or null when the source does not say. */
+  workplace?: ScoreWorkMode | null;
 }
 
 /**
@@ -183,6 +272,8 @@ export async function scoreCards(input: {
   ai: AiClient;
   candidate: ScoreCandidateInput;
   jobs: readonly ScoreJobInput[];
+  /** The saved work modes, so a stated matching mode sorts higher and a stated different one lower. */
+  workModes?: readonly ScoreWorkMode[];
   /**
    * Claims one of the day's scoring slots before a card is sent (issue #65). Null or absent means no daily cap.
    */
@@ -190,6 +281,7 @@ export async function scoreCards(input: {
 }): Promise<Map<string, number>> {
   const scores = new Map<string, number>();
   const queue = [...input.jobs];
+  const workModes = input.workModes ?? [];
 
   const askOne = async (job: ScoreJobInput): Promise<void> => {
     const request = scoreRequestFor({
@@ -209,7 +301,10 @@ export async function scoreCards(input: {
       const parsed = parseScoreReply(reply.text);
 
       if (parsed !== null) {
-        scores.set(job.id, scoreOf(parsed));
+        scores.set(
+          job.id,
+          workModeScore(scoreOf(parsed), job.workplace ?? null, workModes),
+        );
       }
     } catch {
       // A card the model could not grade keeps a null score and stays in the queue; the next pass asks again.

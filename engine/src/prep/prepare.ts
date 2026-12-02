@@ -35,6 +35,7 @@ import type {
   QuestionMapper,
 } from "./answer-plan.ts";
 import { scoreCards } from "./score.ts";
+import type { ScoreWorkMode } from "./score.ts";
 import { writeDocument } from "./writing.ts";
 import type { WritingOutcome } from "./writing.ts";
 
@@ -81,6 +82,8 @@ export interface PrepareInput {
   employers: readonly string[];
   /** The candidate's target line, for the score. */
   targets: string;
+  /** The saved work modes, so the score prefers a stated match without hiding anything. */
+  workModes?: readonly ScoreWorkMode[];
   /** Answers the user already gave on this card (`PATCH …/answers`); they are final for this application. */
   userAnswers?: ReadonlyMap<string, string>;
   /** Claims one of the day's AI scoring slots before this card is scored (issue #65); absent means no cap. */
@@ -456,8 +459,10 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
           company: job.company,
           location: job.place ?? "",
           description: job.description,
+          workplace: job.workplace,
         },
       ],
+      workModes: input.workModes ?? [],
     });
 
     score = scores.get(job.id) ?? null;

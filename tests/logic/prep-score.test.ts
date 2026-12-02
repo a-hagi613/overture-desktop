@@ -12,6 +12,10 @@ import {
   scoreRequestFor,
   SCORE_SCORER_VERSION,
   SCORE_SYSTEM_PROMPT,
+  scoreTargetsLine,
+  WORK_MODE_MATCH_BONUS,
+  WORK_MODE_MISMATCH_PENALTY,
+  workModeScore,
 } from "@overture/engine/prep/score";
 
 const candidate = {
@@ -337,5 +341,81 @@ describe("§8 step 6: every card is scored in the same preparation", () => {
         { id: "b", score: null },
       ]).map((card) => card.id),
     ).toEqual(["a", "b"]);
+  });
+});
+
+describe("§7.1: work mode is a preference the matcher reads", () => {
+  test("the candidate targets line names the saved roles, places and work modes", () => {
+    expect(
+      scoreTargetsLine({
+        places: ["city:ca:ottawa"],
+        roles: ["Backend Engineer", "Data engineering"],
+        workModes: ["remote", "hybrid"],
+      }),
+    ).toBe(
+      "roles: Backend Engineer, Data engineering; places: Ottawa, Canada; work modes: remote, hybrid",
+    );
+  });
+
+  test("a profile with no work mode says nothing about work mode", () => {
+    expect(
+      scoreTargetsLine({
+        places: [],
+        roles: ["Backend Engineer"],
+        workModes: [],
+      }),
+    ).toBe("roles: Backend Engineer");
+  });
+
+  test("a matching stated mode lifts the score, a different stated mode lowers it", () => {
+    expect(workModeScore(60, "remote", ["remote"])).toBe(
+      60 + WORK_MODE_MATCH_BONUS,
+    );
+    expect(workModeScore(60, "onsite", ["remote"])).toBe(
+      60 - WORK_MODE_MISMATCH_PENALTY,
+    );
+    expect(workModeScore(60, "hybrid", ["remote", "hybrid"])).toBe(
+      60 + WORK_MODE_MATCH_BONUS,
+    );
+  });
+
+  test("an unstated mode and an empty preference leave the score alone", () => {
+    expect(workModeScore(60, null, ["remote"])).toBe(60);
+    expect(workModeScore(60, "remote", [])).toBe(60);
+  });
+
+  test("the adjustment stays inside 0–100", () => {
+    expect(workModeScore(98, "remote", ["remote"])).toBe(100);
+    expect(workModeScore(4, "onsite", ["remote"])).toBe(0);
+  });
+
+  test("a pass over equal model scores prefers the stated matching mode", async () => {
+    const remote = { ...jobA, id: "remote", workplace: "remote" as const };
+    const onsite = { ...jobA, id: "onsite", workplace: "onsite" as const };
+    const unknown = { ...jobA, id: "unknown", workplace: null };
+
+    const adjacent: Grade = {
+      level: 12,
+      logistics: 10,
+      role_fit: 30,
+      skills: 10,
+    };
+
+    const ai = messageClient({
+      [replyKey(remote)]: replyFor(adjacent, []),
+      [replyKey(onsite)]: replyFor(adjacent, []),
+      [replyKey(unknown)]: replyFor(adjacent, []),
+    });
+
+    const scores = await scoreCards({
+      ai,
+      candidate,
+      jobs: [remote, onsite, unknown],
+      workModes: ["remote"],
+    });
+
+    expect(scores.get("remote")).toBe(67);
+    expect(scores.get("onsite")).toBe(52);
+    expect(scores.get("unknown")).toBe(62);
   });
 });

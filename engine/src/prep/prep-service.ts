@@ -12,7 +12,11 @@ import { z } from "zod";
 
 import type { QuestionBank } from "./question-bank.ts";
 import { databaseQuestionBank } from "./question-bank.ts";
-import { SCORE_RETRIES_PER_PASS, scoreCards } from "./score.ts";
+import {
+  SCORE_RETRIES_PER_PASS,
+  scoreCards,
+  scoreTargetsLine,
+} from "./score.ts";
 import { createScoreAllowance } from "./score-allowance.ts";
 import type { ScoreAllowance } from "./score-allowance.ts";
 import type { DiscoveryQueue } from "./discovery.ts";
@@ -282,6 +286,31 @@ export function createPrepService(
     );
   }
 
+  /**
+   * The active search profile as the scorer reads it: readable roles and places, plus the saved work modes. A card
+   * is never hidden by this; it only orders the review queue (`docs/SPEC.md` §7.1, §8 step 6).
+   * @returns The candidate target line and the saved work modes.
+   */
+  function scorePreferences() {
+    const profiles = dependencies.store.getSearchProfiles();
+
+    const profile =
+      profiles.find((candidate) => candidate.active) ?? profiles[0];
+
+    if (profile === undefined) {
+      return { targets: "", workModes: [] };
+    }
+
+    return {
+      targets: scoreTargetsLine({
+        places: profile.places,
+        roles: profile.titles,
+        workModes: profile.workModes,
+      }),
+      workModes: [...profile.workModes],
+    };
+  }
+
   const prepareApplication = async (
     applicationId: string,
   ): Promise<PrepareResult> => {
@@ -326,6 +355,7 @@ export function createPrepService(
 
     const factValues = factSources(dependencies);
     const copy = postingCopyOf(dependencies, job.id);
+    const scorePrefs = scorePreferences();
 
     const input: PrepareInput = {
       ai: dependencies.ai,
@@ -354,10 +384,11 @@ export function createPrepService(
       resumeText: resumeText(),
       send: dependencies.send,
       scoreAllowance,
-      targets: "",
+      targets: scorePrefs.targets,
       template: null,
       userAnswers: new Map(),
       voice: null,
+      workModes: scorePrefs.workModes,
     };
 
     let card;
@@ -476,6 +507,8 @@ export function createPrepService(
       return 0;
     }
 
+    const scorePrefs = scorePreferences();
+
     const scoreInputs = unscored.flatMap((row) => {
       const job = loadJob(dependencies, row.jobId);
 
@@ -483,16 +516,19 @@ export function createPrepService(
         return [];
       }
 
+      const copy = postingCopyOf(dependencies, job.id);
+
       return [
         {
           id: row.id,
           job: {
             company: companyNameOf(dependencies, job.companyId, job.tenant),
             // The same posting copy the first pass scored, so a retry grades the same job, not a bare title.
-            description: postingCopyOf(dependencies, job.id).description,
+            description: copy.description,
             id: row.id,
             location: job.place ?? "",
             title: job.title,
+            workplace: copy.workplace,
           },
         },
       ];
@@ -500,9 +536,10 @@ export function createPrepService(
 
     const scores = await scoreCards({
       ai: dependencies.ai,
-      candidate: { resume: resumeText(), targets: "" },
+      candidate: { resume: resumeText(), targets: scorePrefs.targets },
       claim: () => scoreAllowance.claim(),
       jobs: scoreInputs.map((entry) => entry.job),
+      workModes: scorePrefs.workModes,
     });
 
     for (const entry of scoreInputs) {
