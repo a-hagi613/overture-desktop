@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Job Application for Sample Data Analyst at Sample Company</title>
+  </head>
+  <body>
+    <main class="main job-post">
+      <form
+        method="post"
+        action="/sampleco/jobs/7006005006/application"
+        id="application-form"
+        class="application--form"
+      >
+        <div class="application--questions">
+          <div class="field-wrapper">
+            <label for="first_name" class="label"
+              >First Name<span aria-hidden="true">*</span></label
+            >
+            <input id="first_name" name="first_name" type="text" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <label for="last_name" class="label"
+              >Last Name<span aria-hidden="true">*</span></label
+            >
+            <input id="last_name" name="last_name" type="text" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <label for="email" class="label">Email<span aria-hidden="true">*</span></label>
+            <input id="email" name="email" type="email" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <label for="phone" class="label">Phone</label>
+            <input id="phone" name="phone" type="tel" />
+          </div>
+          <div class="field-wrapper">
+            <div
+              role="group"
+              aria-labelledby="upload-label-resume"
+              aria-required="true"
+              class="file-upload"
+              data-allow-s3="false"
+            >
+              <div id="upload-label-resume" class="label upload-label">Resume/CV<span class="required" aria-hidden="true">*</span></div><div class="file-upload__wrapper"><div class="file-upload__file"><span class="file-upload__file-name">jane-doe-resume.pdf</span><button type="button" class="btn">Remove</button></div></div>
+            </div>
+          </div>
+          <div class="field-wrapper">
+            <label for="cover_letter_text" class="label">Cover Letter</label>
+            <textarea id="cover_letter_text" name="cover_letter_text" rows="4"></textarea>
+          </div>
+        </div>
+        <div class="application--submit">
+          <button type="submit" class="btn">Submit application</button>
+        </div>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

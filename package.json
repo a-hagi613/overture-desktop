@@ -26,7 +26,8 @@
     "test": "bun test",
     "e2e": "bun run scripts/e2e-smoke.ts",
     "verify": "bun run scripts/verify.ts",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "git config core.hooksPath .githooks || true",
+    "s1:fill-only": "bun run scripts/s1-fill-only.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.0",

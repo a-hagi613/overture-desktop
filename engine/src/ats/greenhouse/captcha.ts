@@ -37,7 +37,7 @@ const PROVIDER_MARKERS: readonly {
   {
     provider: "recaptcha",
     selector:
-      "iframe[src*='recaptcha'], .g-recaptcha, [data-sitekey][data-size]",
+      "iframe[src*='recaptcha'][src*='bframe'], .g-recaptcha, [data-sitekey][data-size='normal'], [data-sitekey][data-size='compact']",
   },
   {
     provider: "turnstile",
@@ -54,7 +54,9 @@ const CAPTCHA_TEXT =
  * Looks for a captcha on the page.
  *
  * Hidden markers do not count: a board that preloads an invisible reCAPTCHA script but shows no challenge must
- * still verify cleanly. The check therefore requires a visible element or challenge text.
+ * still verify cleanly. The check therefore requires a visible element or challenge text. The invisible
+ * reCAPTCHA badge (`api2/anchor`) that live Greenhouse forms always show is not a challenge; the challenge
+ * frame (`bframe`) or a rendered checkbox is.
  *
  * @param page The page the form was opened on.
  * @returns The provider when a challenge is visible, otherwise `NO_CAPTCHA`.
