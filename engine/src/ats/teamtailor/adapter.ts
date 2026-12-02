@@ -1,5 +1,5 @@
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 import { TEAMTAILOR_FORM_SELECTOR, teamtailorApplyUrl } from "./reader.ts";
 
@@ -11,10 +11,9 @@ import { TEAMTAILOR_FORM_SELECTOR, teamtailorApplyUrl } from "./reader.ts";
  * form with Teamtailor's thank-you copy.
  */
 
-const teamtailorConfig: HostedFormConfig = {
+const teamtailorConfig: PortalAdapterConfig = {
   ats: "teamtailor",
   applyUrl: teamtailorApplyUrl,
-  confirmation: { formSelector: TEAMTAILOR_FORM_SELECTOR },
   formSelector: TEAMTAILOR_FORM_SELECTOR,
   resume: {
     fieldName: "candidate[resume]",
@@ -24,4 +23,4 @@ const teamtailorConfig: HostedFormConfig = {
 };
 
 /** The Teamtailor adapter registered in `engine/src/ats/index.ts`. */
-export const teamtailorAdapter = createHostedAdapter(teamtailorConfig);
+export const teamtailorAdapter = createPortalAdapter(teamtailorConfig);

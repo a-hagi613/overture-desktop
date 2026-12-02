@@ -5,14 +5,14 @@ import type {
   PortalQuestion,
   SignedPortalFormRead,
 } from "../portal/html-form.ts";
-import type { FormFetcher, FormHttpResponse } from "../shared/questions.ts";
+import type { FormFetcher, FormHttpResponse } from "../portal/questions.ts";
 
 import { parseJsonValue } from "../greenhouse/reader.ts";
 import {
   readPortalFormHtml,
   signedPortalFormRead,
 } from "../portal/html-form.ts";
-import { fetchFormPage } from "../shared/questions.ts";
+import { fetchFormPage } from "../portal/questions.ts";
 
 /**
  * The BambooHR HTTP reader (`docs/SPEC.md` §7.3, §8 step 2).

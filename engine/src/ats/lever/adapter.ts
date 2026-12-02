@@ -4,8 +4,8 @@ import type { AdapterField } from "../index.ts";
 import type { FormScope } from "../greenhouse/forms/engine.ts";
 
 import { fillField, norm } from "../greenhouse/forms/engine.ts";
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 /**
  * The Lever filler, verifier and confirmation signal (`docs/SPEC.md` §10.2–§10.5).
@@ -194,9 +194,9 @@ async function fillLeverLocation(scope: FormScope, answer: string) {
   return await verifyLocationCommitted(scope, answer);
 }
 
-const leverConfig: HostedFormConfig = {
+const leverConfig: PortalAdapterConfig = {
   ats: "lever",
-  confirmation: { formSelector: LEVER_FORM_SELECTOR, path: "/thanks" },
+  confirmationPath: "/thanks",
   fillField: async ({ scope }, field, value) =>
     locationOf(field) === LOCATION_FIELD
       ? await fillLeverLocation(scope, value)
@@ -211,4 +211,4 @@ const leverConfig: HostedFormConfig = {
 };
 
 /** The Lever adapter registered in `engine/src/ats/index.ts`. */
-export const leverAdapter = createHostedAdapter(leverConfig);
+export const leverAdapter = createPortalAdapter(leverConfig);

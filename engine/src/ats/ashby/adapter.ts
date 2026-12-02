@@ -1,8 +1,8 @@
 import type { FormScope } from "../greenhouse/forms/engine.ts";
 
 import { norm } from "../greenhouse/forms/engine.ts";
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 /**
  * The Ashby filler, verifier and confirmation signal (`docs/SPEC.md` §10.2–§10.5).
@@ -50,9 +50,8 @@ async function pressYesNoOption(
   return (await option.getAttribute("aria-pressed")) === "true";
 }
 
-const ashbyConfig: HostedFormConfig = {
+const ashbyConfig: PortalAdapterConfig = {
   ats: "ashby",
-  confirmation: { formSelector: ASHBY_FORM_SELECTOR },
   fillField: async ({ scope }, field, value) =>
     field.fieldType === "radio" && field.fieldName !== null
       ? await pressYesNoOption(scope, field.fieldName, value)
@@ -66,4 +65,4 @@ const ashbyConfig: HostedFormConfig = {
 };
 
 /** The Ashby adapter registered in `engine/src/ats/index.ts`. */
-export const ashbyAdapter = createHostedAdapter(ashbyConfig);
+export const ashbyAdapter = createPortalAdapter(ashbyConfig);

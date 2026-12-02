@@ -1,5 +1,5 @@
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 import { WORKABLE_FORM_SELECTOR } from "./reader.ts";
 
@@ -11,9 +11,8 @@ import { WORKABLE_FORM_SELECTOR } from "./reader.ts";
  * replaces the form with Workable's thank-you copy.
  */
 
-const workableConfig: HostedFormConfig = {
+const workableConfig: PortalAdapterConfig = {
   ats: "workable",
-  confirmation: { formSelector: WORKABLE_FORM_SELECTOR },
   formSelector: WORKABLE_FORM_SELECTOR,
   resume: {
     fieldName: "resume",
@@ -23,4 +22,4 @@ const workableConfig: HostedFormConfig = {
 };
 
 /** The Workable adapter registered in `engine/src/ats/index.ts`. */
-export const workableAdapter = createHostedAdapter(workableConfig);
+export const workableAdapter = createPortalAdapter(workableConfig);

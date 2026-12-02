@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   FormFetcher,
   FormHttpResponse,
-} from "../../engine/src/ats/shared/questions.ts";
+} from "../../engine/src/ats/portal/questions.ts";
 
 /**
  * The local boards the bundle B adapter tests run against (`docs/SPEC.md` §16, §20).
