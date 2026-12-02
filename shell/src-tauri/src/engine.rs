@@ -317,31 +317,23 @@ fn probe_ui(port: u16) -> Option<(u16, String)> {
     Some((status, content_type))
 }
 
-/// How long the main thread has to create the window and start loading the engine.
-const WINDOW_LOAD_TIMEOUT: Duration = Duration::from_secs(30);
-
+/// Loads the engine origin in the main window.
+///
+/// The build runs on this engine thread and Tauri marshals it to the main thread itself. Do **not** wrap it in
+/// `run_on_main_thread`: that executes the builder inside an event-loop callback, where WebView2 creation deadlocks
+/// on Windows (wry issue #583) and the packaged smoke then fails with "the window did not load the engine" although
+/// the engine is healthy.
 fn create_and_load(app: &AppHandle, url: &str, token: &str, reveal: bool) -> Result<(), String> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let handle = app.clone();
-    let url = url.to_string();
-    let token = token.to_string();
     let server_origin = crate::config::server_origin();
 
-    app.run_on_main_thread(move || {
-        let _ = sender.send(crate::window::build_main(
-            &handle,
-            Some(&url),
-            Some(&token),
-            Some(&server_origin),
-            reveal,
-            None,
-        ));
-    })
-    .map_err(|error| format!("could not reach the main thread: {error}"))?;
-
-    receiver
-        .recv_timeout(WINDOW_LOAD_TIMEOUT)
-        .map_err(|error| format!("the window did not load the engine: {error}"))?
+    crate::window::build_main(
+        app,
+        Some(url),
+        Some(token),
+        Some(server_origin.as_str()),
+        reveal,
+        None,
+    )
 }
 
 fn current_executable() -> String {
