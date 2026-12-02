@@ -18,6 +18,13 @@ without them.
 - One GitHub issue per screen, all on **M1 · Approve without sending**.
 - Captures taken 2026-12-02. The audit is of `main` at `9fd13ec`; re-check the frame bullets once `ui-shell` lands.
 
+> **Reference note (owner, 2026-12-02).** The Overture authority is `0f52307d` rendered locally through Overture's
+> own e2e fixture harness, not the old `design/reference/*` PNGs. See
+> `design/review/issue-182/overture-0f52307d-1280-light-expanded.png` and
+> `design/review/issue-182/overture-0f52307d-390-light.png` on the `ui-shell` branch. Those rendered PNGs are
+> evidence; the `0f52307d` code still wins. Where a per-screen table below names an older PNG, that PNG is marked
+> "(older PNG, not the reference)" and does not count; the diff is against the current components.
+
 ## Summary
 
 | # | Screen | Desktop route | Overture mapping | Effort | Issue |
@@ -90,9 +97,9 @@ It is the same data as Review, shown as a table.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [ready-1280](../../design/review/issue-182-audit/ready-1280-light.png) | `design/reference/ready/1280-light.png` |
-| 390 | [ready-390](../../design/review/issue-182-audit/ready-390-light.png) | `design/reference/ready/390-light.png` |
-| empty | [empty-ready-1280](../../design/review/issue-182-audit/empty-ready-1280-light.png) | `design/reference/home/1280-light.png` |
+| 1280 | [ready-1280](../../design/review/issue-182-audit/ready-1280-light.png) | `design/reference/ready/1280-light.png` (older PNG, not the reference) |
+| 390 | [ready-390](../../design/review/issue-182-audit/ready-390-light.png) | `design/reference/ready/390-light.png` (older PNG, not the reference) |
+| empty | [empty-ready-1280](../../design/review/issue-182-audit/empty-ready-1280-light.png) | `design/reference/home/1280-light.png` (older PNG, not the reference) |
 
 | Area | Desktop (`9fd13ec`) | Overture (`0f52307d`) | Port |
 |---|---|---|---|
@@ -119,9 +126,9 @@ surfaces.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [review-1280](../../design/review/issue-182-audit/review-1280-light.png) | `design/reference/ready/1280-light.png` |
-| 390 | [review-390](../../design/review/issue-182-audit/review-390-light.png) | `design/reference/ready/390-light.png` |
-| empty | [empty-review-1280](../../design/review/issue-182-audit/empty-review-1280-light.png) | `design/reference/home/1280-light.png` |
+| 1280 | [review-1280](../../design/review/issue-182-audit/review-1280-light.png) | `design/reference/ready/1280-light.png` (older PNG, not the reference) |
+| 390 | [review-390](../../design/review/issue-182-audit/review-390-light.png) | `design/reference/ready/390-light.png` (older PNG, not the reference) |
+| empty | [empty-review-1280](../../design/review/issue-182-audit/empty-review-1280-light.png) | `design/reference/home/1280-light.png` (older PNG, not the reference) |
 
 | Area | Desktop | Overture | Port |
 |---|---|---|---|
@@ -146,9 +153,9 @@ confirmation are the work.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [board-1280](../../design/review/issue-182-audit/board-1280-light.png) | `design/reference/board/1280-light.png` |
-| 390 | [board-390](../../design/review/issue-182-audit/board-390-light.png) | `design/reference/board/390-light.png` |
-| empty | [empty-board-1280](../../design/review/issue-182-audit/empty-board-1280-light.png) | `design/reference/home-paused/1280-light.png` |
+| 1280 | [board-1280](../../design/review/issue-182-audit/board-1280-light.png) | `design/reference/board/1280-light.png` (older PNG, not the reference) |
+| 390 | [board-390](../../design/review/issue-182-audit/board-390-light.png) | `design/reference/board/390-light.png` (older PNG, not the reference) |
+| empty | [empty-board-1280](../../design/review/issue-182-audit/empty-board-1280-light.png) | `design/reference/home-paused/1280-light.png` (older PNG, not the reference) |
 
 | Area | Desktop | Overture | Port |
 |---|---|---|---|
@@ -173,8 +180,8 @@ has no Live view; that panel is desktop-only and should borrow the sheet chrome.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [application-ready-1280](../../design/review/issue-182-audit/application-ready-1280-light.png) | `design/reference/board/1280-light.png` (open sheet) |
-| 390 | [application-ready-390](../../design/review/issue-182-audit/application-ready-390-light.png) | `design/reference/board/390-light.png` |
+| 1280 | [application-ready-1280](../../design/review/issue-182-audit/application-ready-1280-light.png) | `design/reference/board/1280-light.png` (older PNG, not the reference; open sheet) |
+| 390 | [application-ready-390](../../design/review/issue-182-audit/application-ready-390-light.png) | `design/reference/board/390-light.png` (older PNG, not the reference) |
 | live | [application-filling-1280](../../design/review/issue-182-audit/application-filling-1280-light.png) | none (desktop-only) |
 
 | Area | Desktop | Overture | Port |
@@ -200,9 +207,9 @@ unlocked, answered in a drawer. This is the one screen where Overture's "Review"
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [needs-you-1280](../../design/review/issue-182-audit/needs-you-1280-light.png) | `design/reference/review/1280-light.png` |
-| 390 | [needs-you-390](../../design/review/issue-182-audit/needs-you-390-light.png) | `design/reference/review/390-light.png` |
-| empty | [empty-needs-you-1280](../../design/review/issue-182-audit/empty-needs-you-1280-light.png) | `design/reference/notifications/empty-1280-light.png` |
+| 1280 | [needs-you-1280](../../design/review/issue-182-audit/needs-you-1280-light.png) | `design/reference/review/1280-light.png` (older PNG, not the reference) |
+| 390 | [needs-you-390](../../design/review/issue-182-audit/needs-you-390-light.png) | `design/reference/review/390-light.png` (older PNG, not the reference) |
+| empty | [empty-needs-you-1280](../../design/review/issue-182-audit/empty-needs-you-1280-light.png) | `design/reference/notifications/empty-1280-light.png` (older PNG, not the reference) |
 
 | Area | Desktop | Overture | Port |
 |---|---|---|---|
@@ -227,8 +234,8 @@ pattern.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [health-1280](../../design/review/issue-182-audit/health-1280-light.png) | `design/review/514/system-1280-light.png` |
-| 390 | [health-390](../../design/review/issue-182-audit/health-390-light.png) | `design/review/514/system-390-light.png` |
+| 1280 | [health-1280](../../design/review/issue-182-audit/health-1280-light.png) | `design/review/514/system-1280-light.png` (older PNG, not the reference) |
+| 390 | [health-390](../../design/review/issue-182-audit/health-390-light.png) | `design/review/514/system-390-light.png` (older PNG, not the reference) |
 
 | Area | Desktop | Overture | Port |
 |---|---|---|---|
@@ -250,8 +257,8 @@ pattern.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [settings-1280](../../design/review/issue-182-audit/settings-1280-light.png) | `design/reference/settings/1280-light.png`, `design/reference/profile/1280-light.png` |
-| 390 | [settings-390](../../design/review/issue-182-audit/settings-390-light.png) | `design/reference/settings/390-light.png`, `design/reference/profile/390-light.png` |
+| 1280 | [settings-1280](../../design/review/issue-182-audit/settings-1280-light.png) | `design/reference/settings/1280-light.png`, `design/reference/profile/1280-light.png` (older PNG, not the reference) |
+| 390 | [settings-390](../../design/review/issue-182-audit/settings-390-light.png) | `design/reference/settings/390-light.png`, `design/reference/profile/390-light.png` (older PNG, not the reference) |
 | details | [settings-details-1280](../../design/review/issue-182-audit/settings-details-1280-light.png) | `design/reference/profile/1280-light.png` (Your facts) |
 | preferences | [settings-preferences-1280](../../design/review/issue-182-audit/settings-preferences-1280-light.png) | `design/reference/profile/1280-light.png` (Your targets) |
 | account | [settings-account-1280](../../design/review/issue-182-audit/settings-account-1280-light.png) | `design/reference/settings/1280-light.png` (Account and sign-in) |
@@ -282,13 +289,13 @@ bodies.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| resume 1280 | [onboarding-resume-1280](../../design/review/issue-182-audit/onboarding-resume-1280-light.png) | `design/reference/onboarding-resume/1280-light.png` |
-| resume 390 | [onboarding-resume-390](../../design/review/issue-182-audit/onboarding-resume-390-light.png) | `design/reference/onboarding-resume/390-light.png` |
-| gaps | [onboarding-gaps-1280](../../design/review/issue-182-audit/onboarding-gaps-1280-light.png) | `design/reference/onboarding-questions/1280-light.png` |
-| preferences | [onboarding-preferences-1280](../../design/review/issue-182-audit/onboarding-preferences-1280-light.png) | `design/reference/onboarding-targets/1280-light.png` |
-| plan | [onboarding-plan-1280](../../design/review/issue-182-audit/onboarding-plan-1280-light.png) | `design/reference/onb-trial/1280-light.png` |
-| matches | [onboarding-matches-1280](../../design/review/issue-182-audit/onboarding-matches-1280-light.png) | `design/reference/onboarding-questions/1280-light.png` |
-| recovery | [onboarding-recovery-1280](../../design/review/issue-182-audit/onboarding-recovery-1280-light.png) | `design/reference/settings-delete/1280-light.png` |
+| resume 1280 | [onboarding-resume-1280](../../design/review/issue-182-audit/onboarding-resume-1280-light.png) | `design/reference/onboarding-resume/1280-light.png` (older PNG, not the reference) |
+| resume 390 | [onboarding-resume-390](../../design/review/issue-182-audit/onboarding-resume-390-light.png) | `design/reference/onboarding-resume/390-light.png` (older PNG, not the reference) |
+| gaps | [onboarding-gaps-1280](../../design/review/issue-182-audit/onboarding-gaps-1280-light.png) | `design/reference/onboarding-questions/1280-light.png` (older PNG, not the reference) |
+| preferences | [onboarding-preferences-1280](../../design/review/issue-182-audit/onboarding-preferences-1280-light.png) | `design/reference/onboarding-targets/1280-light.png` (older PNG, not the reference) |
+| plan | [onboarding-plan-1280](../../design/review/issue-182-audit/onboarding-plan-1280-light.png) | `design/reference/onb-trial/1280-light.png` (older PNG, not the reference) |
+| matches | [onboarding-matches-1280](../../design/review/issue-182-audit/onboarding-matches-1280-light.png) | `design/reference/onboarding-questions/1280-light.png` (older PNG, not the reference) |
+| recovery | [onboarding-recovery-1280](../../design/review/issue-182-audit/onboarding-recovery-1280-light.png) | `design/reference/settings-delete/1280-light.png` (older PNG, not the reference) |
 
 | Area | Desktop | Overture | Port |
 |---|---|---|---|
@@ -313,8 +320,8 @@ bodies.
 
 | Evidence | Desktop | Overture |
 |---|---|---|
-| 1280 | [sign-in-1280](../../design/review/issue-182-audit/sign-in-1280-light.png) | `design/reference/signin/1280-light-sign-in.png` |
-| 390 | [sign-in-390](../../design/review/issue-182-audit/sign-in-390-light.png) | `design/reference/signin/390-light-sign-in.png` |
+| 1280 | [sign-in-1280](../../design/review/issue-182-audit/sign-in-1280-light.png) | `design/reference/signin/1280-light-sign-in.png` (older PNG, not the reference) |
+| 390 | [sign-in-390](../../design/review/issue-182-audit/sign-in-390-light.png) | `design/reference/signin/390-light-sign-in.png` (older PNG, not the reference) |
 
 | Area | Desktop | Overture | Port |
 |---|---|---|---|
@@ -335,23 +342,24 @@ bodies.
 
 | Evidence | Phone app | Overture |
 |---|---|---|
-| 1280 | [phone-today-1280](../../design/review/issue-182-audit/phone-today-1280-light.png) | `design/reference/home/1280-light.png` |
-| 390 | [phone-today-390](../../design/review/issue-182-audit/phone-today-390-light.png) | `design/reference/home/390-light.png` |
+| 1280 | [phone-today-1280](../../design/review/issue-182-audit/phone-today-1280-light.png) | `design/review/issue-182/overture-0f52307d-1280-light-expanded.png` (ui-shell branch, fresh render) |
+| 390 | [phone-today-390](../../design/review/issue-182-audit/phone-today-390-light.png) | `design/review/issue-182/overture-0f52307d-390-light.png` (ui-shell branch, fresh render) |
 
-| Area | Phone app | Overture | Port |
+| Area | Phone app | Overture (fresh `0f52307d` render) | Port |
 |---|---|---|---|
-| Header | "Today" sans `h1`, brand bar | Date eyebrow + display greeting + lede | `page-header` equivalent |
-| Numbers | 2×2 bare counts (`counts-grid.tsx`) | KPI cards with deltas, sublines, serif numerals | `home` KPI cards |
-| Ready band | Absent | Ready-to-send band + primary action | `home-ready-card.tsx` |
-| Needs you | Absent | Ranked list | `home-needs-you.tsx` |
-| Activity | Absent | Chart + recent inbox | `home-chart.tsx`, `home-activity.tsx` |
-| Usage | Number only | Plan/usage meter | `usage.tsx` |
-| Auto-apply | Absent | Status + pause band | `home-control-band.tsx` |
+| Header | "Today" sans `h1`, brand bar | Slim top header ("Home", search, notifications, profile) and a greeting + date line in the body | `mobile-top-header.tsx`, `page-header` scale |
+| Numbers | 2×2 bare counts (`counts-grid.tsx`) | No KPI grid on the current Home; the actionable summary is the sending band | replace with the band below |
+| Sending band | Absent | "Application sending · Active", "Sends right after you approve", 7 of 10 progress and Pause | `home-control-band.tsx` |
+| Matches | Absent | "New matches" card with count, empty state and Open Matches | `home-ready-card.tsx`/matches card |
+| Caught up | Absent | "All caught up" card | `home-caught-up.tsx` |
+| Chart | Absent | Applications sent, 7D/30D/90D and Line/Bar, avg/replies/interviews footer | `home-chart.tsx` |
+| Usage | Number only | Balance is a sidebar card at 1280; not on the 390 Home body | `usage.tsx` |
+| Bottom tabs | Five text tabs | Five icon tabs (Home, Tracker, Ready, Review, Inbox) | shell port |
 
 **Effort: M.** Data exists in `/api/v1/today`; `recharts` is needed only if the chart is ported.
 
-**Copyable almost as is:** `home-needs-you.tsx`, `home-activity.tsx`, `usage.tsx`, `ui/card.tsx`,
-`ui/badge.tsx`.
+**Copyable almost as is:** `home-control-band.tsx`, `home-caught-up.tsx`, `home-chart.tsx`,
+`mobile-top-header.tsx`, `ui/card.tsx`, `ui/badge.tsx`.
 
 ## 11. Phone lists
 
@@ -359,10 +367,10 @@ bodies.
 
 | Evidence | Phone app | Overture |
 |---|---|---|
-| Ready 390 | [phone-ready-390](../../design/review/issue-182-audit/phone-ready-390-light.png) | `design/reference/board/390-light.png` |
-| Needs you 390 | [phone-needs-you-390](../../design/review/issue-182-audit/phone-needs-you-390-light.png) | `design/reference/review/390-light.png` |
-| Submitted 390 | [phone-submitted-390](../../design/review/issue-182-audit/phone-submitted-390-light.png) | `design/reference/board/390-light.png` |
-| Ready 1280 | [phone-ready-1280](../../design/review/issue-182-audit/phone-ready-1280-light.png) | `design/reference/board/1280-light.png` |
+| Ready 390 | [phone-ready-390](../../design/review/issue-182-audit/phone-ready-390-light.png) | `design/reference/board/390-light.png` (older PNG, not the reference) |
+| Needs you 390 | [phone-needs-you-390](../../design/review/issue-182-audit/phone-needs-you-390-light.png) | `design/reference/review/390-light.png` (older PNG, not the reference) |
+| Submitted 390 | [phone-submitted-390](../../design/review/issue-182-audit/phone-submitted-390-light.png) | `design/reference/board/390-light.png` (older PNG, not the reference) |
+| Ready 1280 | [phone-ready-1280](../../design/review/issue-182-audit/phone-ready-1280-light.png) | `design/reference/board/1280-light.png` (older PNG, not the reference) |
 
 | Area | Phone app | Overture | Port |
 |---|---|---|---|
@@ -381,8 +389,8 @@ bodies.
 
 | Evidence | Phone app | Overture |
 |---|---|---|
-| 1280 | [phone-application-1280](../../design/review/issue-182-audit/phone-application-1280-light.png) | `design/reference/board/1280-light.png` |
-| 390 | [phone-application-390](../../design/review/issue-182-audit/phone-application-390-light.png) | `design/reference/board/390-light.png` |
+| 1280 | [phone-application-1280](../../design/review/issue-182-audit/phone-application-1280-light.png) | `design/reference/board/1280-light.png` (older PNG, not the reference) |
+| 390 | [phone-application-390](../../design/review/issue-182-audit/phone-application-390-light.png) | `design/reference/board/390-light.png` (older PNG, not the reference) |
 
 | Area | Phone app | Overture | Port |
 |---|---|---|---|
@@ -402,8 +410,8 @@ bodies.
 
 | Evidence | Phone app | Overture |
 |---|---|---|
-| 1280 | [phone-health-1280](../../design/review/issue-182-audit/phone-health-1280-light.png) | `design/review/514/system-1280-light.png` |
-| 390 | [phone-health-390](../../design/review/issue-182-audit/phone-health-390-light.png) | `design/review/514/system-390-light.png` |
+| 1280 | [phone-health-1280](../../design/review/issue-182-audit/phone-health-1280-light.png) | `design/review/514/system-1280-light.png` (older PNG, not the reference) |
+| 390 | [phone-health-390](../../design/review/issue-182-audit/phone-health-390-light.png) | `design/review/514/system-390-light.png` (older PNG, not the reference) |
 
 | Area | Phone app | Overture | Port |
 |---|---|---|---|
@@ -423,8 +431,8 @@ bodies.
 
 | Evidence | Phone app | Overture |
 |---|---|---|
-| 1280 | [phone-pair-1280](../../design/review/issue-182-audit/phone-pair-1280-light.png) | `design/reference/code-paste/1280-light.png` |
-| 390 | [phone-pair-390](../../design/review/issue-182-audit/phone-pair-390-light.png) | `design/reference/code-paste/390-light.png` |
+| 1280 | [phone-pair-1280](../../design/review/issue-182-audit/phone-pair-1280-light.png) | `design/reference/code-paste/1280-light.png` (older PNG, not the reference) |
+| 390 | [phone-pair-390](../../design/review/issue-182-audit/phone-pair-390-light.png) | `design/reference/code-paste/390-light.png` (older PNG, not the reference) |
 
 | Area | Phone app | Overture | Port |
 |---|---|---|---|
