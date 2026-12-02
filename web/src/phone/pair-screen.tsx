@@ -105,7 +105,11 @@ export function PairScreen() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-page-title font-semibold">{phoneCopy.pair.title}</h1>
+      <h1 className="text-page-title font-semibold">
+        {step.kind === "paired"
+          ? phoneCopy.pair.pairedTitle
+          : phoneCopy.pair.title}
+      </h1>
       {step.kind === "enter" || step.kind === "refused" ? (
         <form
           className="flex flex-col gap-3"
@@ -175,12 +179,21 @@ export function PairScreen() {
         </Card>
       ) : null}
       {step.kind === "paired" ? (
-        <p className="text-sm">
-          {`${phoneCopy.pair.paired} `}
-          <Link className="text-signal-text underline" to="/">
-            {phoneCopy.nav.today}
-          </Link>
-        </p>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">
+            {`${phoneCopy.pair.paired} `}
+            <Link className="text-signal-text underline" to="/">
+              {phoneCopy.nav.today}
+            </Link>
+          </p>
+          <button
+            type="button"
+            onClick={() => setLocal({ kind: "enter" })}
+            className="min-h-11 self-start rounded-md border border-border px-4 text-sm font-medium"
+          >
+            {phoneCopy.pair.another}
+          </button>
+        </div>
       ) : null}
     </div>
   );

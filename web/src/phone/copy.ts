@@ -89,6 +89,8 @@ export const phoneCopy = {
     confirm: "The codes match",
     cancel: "Cancel",
     paired: "This phone is paired.",
+    another: "Pair another computer",
+    pairedTitle: "This phone",
     signIn: "Sign in on the website first",
   },
   notFound: "There is no phone page at this address.",
