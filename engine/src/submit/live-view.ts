@@ -52,6 +52,9 @@ export function createLiveViewHub(options: LiveViewHubOptions): LiveViewHub {
   const listeners = new Set<LiveListener>();
   let active: { applicationId: string; driver: BrowserDriver } | null = null;
   let heldByUser = false;
+  // The executor opens and fills the page before the person opens the panel. Screencast frames are emitted as the
+  // page changes, so without the latest one the panel would stay blank until the page moved again (§10.6).
+  let latestFrame: LiveServerMessage | null = null;
 
   const publish = (message: LiveServerMessage): void => {
     for (const listener of listeners) {
@@ -68,17 +71,26 @@ export function createLiveViewHub(options: LiveViewHubOptions): LiveViewHub {
 
       active = { applicationId, driver };
       heldByUser = false;
+      latestFrame = null;
 
       await driver.screencast(true, (jpeg) => {
-        if (active?.applicationId !== applicationId || listeners.size === 0) {
+        if (active?.applicationId !== applicationId) {
           return;
         }
 
-        publish({
+        const message: LiveServerMessage = {
           at: options.clock.now().toISOString(),
           jpeg: Buffer.from(jpeg).toString("base64"),
           type: "frame",
-        });
+        };
+
+        latestFrame = message;
+
+        if (listeners.size === 0) {
+          return;
+        }
+
+        publish(message);
       });
     },
     end: async (reason) => {
@@ -86,6 +98,7 @@ export function createLiveViewHub(options: LiveViewHubOptions): LiveViewHub {
 
       active = null;
       heldByUser = false;
+      latestFrame = null;
 
       if (session !== null) {
         await session.driver.screencast(false).catch(() => undefined);
@@ -117,6 +130,10 @@ export function createLiveViewHub(options: LiveViewHubOptions): LiveViewHub {
 
       if (applicationId !== undefined && heldByUser) {
         listener({ applicationId, type: "take-over" });
+      }
+
+      if (latestFrame !== null) {
+        listener(latestFrame);
       }
 
       return () => {

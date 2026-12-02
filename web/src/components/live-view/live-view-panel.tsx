@@ -5,10 +5,11 @@ import type { LiveClientMessage } from "@overture/shared";
 
 import { reviewCopy } from "../../lib/review-copy.ts";
 import { openLiveSocket } from "../../lib/live-socket.ts";
+import { liveViewPoint } from "../../lib/live-view-point.ts";
 import { Button } from "../ui/button.tsx";
 import { Card } from "../ui/card.tsx";
 
-/** The viewport the apply browser presents; clicks are scaled from the rendered image to these pixels. */
+/** The viewport the apply browser reserves; the actual frame size comes from the image itself. */
 const VIEWPORT = { height: 900, width: 1280 };
 
 /** The application whose page is streaming. */
@@ -30,6 +31,7 @@ export function LiveViewPanel({ applicationId }: LiveViewPanelProps) {
   const [takenOver, setTakenOver] = useState(false);
   const [text, setText] = useState("");
   const socket = useRef<ReturnType<typeof openLiveSocket> | null>(null);
+  const frameImage = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     const opened = openLiveSocket((message) => {
@@ -69,12 +71,32 @@ export function LiveViewPanel({ applicationId }: LiveViewPanelProps) {
       return;
     }
 
+    const image = frameImage.current;
+
+    if (image === null || image.naturalWidth <= 0 || image.naturalHeight <= 0) {
+      // Without the frame's own size the click cannot be placed truthfully; never guess during a live submit.
+      return;
+    }
+
     const bounds = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - bounds.left) / bounds.width) * VIEWPORT.width;
-    const y = ((event.clientY - bounds.top) / bounds.height) * VIEWPORT.height;
+
+    const point = liveViewPoint({
+      boxHeight: bounds.height,
+      boxWidth: bounds.width,
+      clickX: event.clientX,
+      clickY: event.clientY,
+      left: bounds.left,
+      pageHeight: image.naturalHeight,
+      pageWidth: image.naturalWidth,
+      top: bounds.top,
+    });
+
+    if (point === null) {
+      return;
+    }
 
     send({
-      event: { action: "click", button: "left", type: "pointer", x, y },
+      event: { action: "click", button: "left", type: "pointer", ...point },
       type: "input",
     });
   };
@@ -175,6 +197,7 @@ export function LiveViewPanel({ applicationId }: LiveViewPanelProps) {
             className="max-h-[420px] w-full rounded-md border border-border object-contain"
             data-testid="live-frame"
             height={VIEWPORT.height}
+            ref={frameImage}
             src={`data:image/jpeg;base64,${frame}`}
             width={VIEWPORT.width}
           />
