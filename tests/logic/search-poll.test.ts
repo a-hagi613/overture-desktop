@@ -386,6 +386,36 @@ describe("the poll turns postings into jobs (§7.1–§7.2)", () => {
     expect(query).not.toHaveProperty("workModes");
   });
 
+  test("a city-only profile asks FreeHire for the city, not the country", async () => {
+    const fake = fakeSource([page([])]);
+
+    const { service: search } = service(fake.source, {
+      profiles: [profile({ places: ["city:ca:ottawa"] })],
+    });
+
+    await search.poll();
+
+    expect(fake.queries[0]).toMatchObject({
+      cities: ["Ottawa"],
+      countries: [],
+    });
+  });
+
+  test("a separately picked country still narrows a city query", async () => {
+    const fake = fakeSource([page([])]);
+
+    const { service: search } = service(fake.source, {
+      profiles: [profile({ places: ["city:ca:ottawa", "country:us"] })],
+    });
+
+    await search.poll();
+
+    expect(fake.queries[0]).toMatchObject({
+      cities: ["Ottawa"],
+      countries: ["us"],
+    });
+  });
+
   test("keeps one job for two postings and counts the copy as a duplicate", async () => {
     const fake = fakeSource([
       page([job("posting-a", DAY), job("posting-b", DAY)]),

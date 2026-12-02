@@ -1,11 +1,10 @@
 /**
  * A FreeHire posting read as the places a person can save (`docs/SPEC.md` §7.0, §7.1, Overture ADR 0048).
  *
- * The pull and the match are two halves. Saved places become FreeHire facets, which widen deliberately: a city also
- * asks for its country so a spelling FreeHire does not know cannot hide that country's jobs (ADR 0048). The exact
- * match is the other half: a posting is kept only when its own place ids intersect the saved ids, so a saved city
- * does not become its whole country and a same-named city in another country stays out. Remote scopes are ids too,
- * so a saved remote country never matches an onsite job.
+ * The pull and the match are two halves. Saved places become FreeHire facets: a city sends its city, a country or
+ * remote country sends its country, and the exact match keeps only postings whose own place ids intersect the saved
+ * ids. A saved city therefore does not become its whole country, and a same-named city in another country stays out.
+ * Remote scopes are ids too, so a saved remote country never matches an onsite job.
  *
  * Ported from Overture `0f52307d:src/server/places/job-places.ts`, without the geo catalog: FreeHire already sends
  * ISO country codes, region slugs, metro values and city names, and the continent comes from the region slug.

@@ -580,8 +580,8 @@ export function freehireRegionFacetForContinent(
 }
 
 /**
- * Turns saved place ids into the FreeHire search facets that pull every job that could match them. A city
- * contributes its country too, so a spelling FreeHire does not recognise still pulls that country's jobs.
+ * Turns saved place ids into the FreeHire search facets that pull every job that could match them. A city sends its
+ * own name; a country or remote country sends its country. The exact match narrows the result to the saved ids.
  * @param ids The canonical place ids.
  * @returns The facets, sorted, plus the ids the profile keeps for display.
  */
@@ -626,7 +626,9 @@ export function placeSearchFacets(ids: readonly string[]): PlaceSearchFacets {
     }
 
     if (parsed.kind === "city" && parsed.countryCode !== null) {
-      countries.add(parsed.countryCode);
+      // A picked city comes from FreeHire's own place list, so its spelling is one FreeHire knows. Sending the
+      // country too would turn a city into a country search and bury the city's jobs under the country's newest
+      // postings; the exact place match still keeps a same-named city in another country out.
       cities.add(placeNameFromSlug(parsed.slug ?? ""));
     }
   }
