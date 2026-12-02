@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Backend Engineer | HERP</title>
+  </head>
+  <body>
+    <main>
+      <h1>Sample Backend Engineer</h1>
+      <p>Sample Company · Tokyo</p>
+      <script id="herp-react-props" type="application/json">{
+        "applyFormPage": true,
+        "applyForm": {
+          "name": "visible",
+          "email": "visible",
+          "telephoneNumber": "visible",
+          "currentCompany": "visible",
+          "career": "visible",
+          "messageToCompany": "visible",
+          "links": "visible",
+          "dateOfBirth": "visible",
+          "resume": "visible",
+          "desiredSalary": "hidden",
+          "otherFile": "hidden"
+        },
+        "i18n": {
+          "default": {
+            "name": { "label": "Name" },
+            "email": { "label": "Email" },
+            "phone": { "label": "Phone" },
+            "currentCompany": { "label": "Current company" },
+            "workExpirences": { "label": "Work experience" },
+            "message": { "label": "Message" },
+            "website": { "label": "Website" },
+            "dateOfBirth": { "label": "Date of birth" },
+            "resume": { "label": "Resume" },
+            "desiredSalary": { "label": "Desired salary" },
+            "otherFiles": { "label": "Other files" },
+            "privacyPolicy": {
+              "ariaLabel": "I agree to the privacy policy and the handling of my personal data."
+            }
+          }
+        }
+      }</script>
+      <form
+        action="/api/submit"
+        method="post"
+        enctype="multipart/form-data"
+        data-fixture-form
+        data-submit-url="/api/submit"
+        data-confirmation-title="応募を受け付けました"
+        data-confirmation-text="ご応募ありがとうございました。"
+      >
+        <div class="form-field">
+          <label for="name">Name<span class="required">*</span></label>
+          <input id="name" name="name" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span class="required">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="telephoneNumber">Phone</label>
+          <input id="telephoneNumber" name="telephoneNumber" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="currentCompany">Current company</label>
+          <input id="currentCompany" name="currentCompany" type="text" />
+        </div>
+        <div class="form-field">
+          <label for="career">Work experience</label>
+          <textarea id="career" name="career"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="messageToCompany">Message</label>
+          <textarea id="messageToCompany" name="messageToCompany"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="links">Website</label>
+          <input id="links" name="links" type="url" />
+        </div>
+        <div class="form-field">
+          <label for="dateOfBirth">Date of birth</label>
+          <input id="dateOfBirth" name="dateOfBirth" type="date" />
+        </div>
+        <div class="form-field">
+          <label for="resumes">Resume</label>
+          <input id="resumes" name="resumes" type="file" accept=".pdf,.doc,.docx" />
+        </div>
+        <div class="form-field">
+          <label for="privacyPolicy">
+            <input id="privacyPolicy" name="privacyPolicy" type="checkbox" value="Yes" required />
+            I agree to the privacy policy and the handling of my personal data.
+          </label>
+        </div>
+        <p data-fixture-error role="alert"></p>
+        <button type="submit">Submit</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>
