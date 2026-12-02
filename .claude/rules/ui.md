@@ -12,6 +12,22 @@ If a guardrail and `DESIGN.md` disagree about look, follow `DESIGN.md` and note 
 `DESIGN.md` and `docs/SPEC.md` disagree about product, follow the spec. A rule that is wrong is changed in the spec
 and `DESIGN.md` by a wave-end documentation PR, not worked around in a component.
 
+## Components: copy Overture, never roll your own
+
+Overture's web UI is copied, not reimplemented. Read `AGENTS.md` → "UI work" before touching `web/src`.
+
+- `web/src/components/**`, `web/src/components/ui/**`, `web/src/routes/**` and `web/src/styles.css` are Overture
+  `0f52307d` files, byte for byte. Copy them (`git -C <overture> show 0f52307d:src/web/<path> > web/src/<path>`); never
+  edit one to fit the desktop.
+- The desktop-specific code is the data adapters (Overture's `lib/*-api.ts` and friends, same exports and shapes),
+  the feature flags in `web/src/lib/desktop-features.ts`, and the listed desktop-only screens. Those screens compose
+  only the copied primitives.
+- Never hand-roll a button, card, badge, input, tab, switch, dialog, command palette, chart, calendar, table or
+  drawer (`DESIGN.md` §3 "Single-source shadcn/ui & 21st.dev component system", §8). No new primitive, variant, CSS
+  file, raw colour or inline style. A missing piece is copied from Overture; if Overture has none, ask the orchestrator.
+- `scripts/overture-parity-guard.ts` and the `overture/no-raw-design-styles` lint rule turn a violation into a failed
+  check. Never weaken them, and never add a path to their allow-lists without the owner.
+
 ## Typography and tokens
 
 - Every text element uses one of the nine Ember tokens: `text-hero`, `text-section`, `text-page-title`,
