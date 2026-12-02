@@ -183,6 +183,99 @@ describe("Verification block: problems", () => {
   });
 });
 
+const colonSkillVerdict =
+  "clean after two rounds; kept 1 finding: out of scope";
+
+function uiPackageBody(packageLine: string): string {
+  return `Closes #20
+
+## What changed
+
+The onboarding screens.
+
+## Verification
+
+- package: ${packageLine}
+- verify: \`bun run verify\` 8/8 checks pass
+- e2e: tests/e2e/onboarding.spec.ts: 3 passed
+- code-review-and-quality: clean after two rounds
+- test-driven-development: failing tests written first
+- frontend-ui-engineering: clean
+- design:design-critique: clean after two rounds
+- vercel-react-best-practices: clean
+- screenshots: 390px and 1280px, light and dark
+`;
+}
+
+describe("Verification block: colon-namespaced skill keys", () => {
+  test("a complete P6 block passes and keeps the namespaced key whole", () => {
+    const body = uiPackageBody("P6 — onboarding and review screens");
+    const block = parseVerificationBlock(body);
+
+    expect(block.entries.map((entry) => entry.key)).toContain(
+      "design:design-critique",
+    );
+    expect(block.entries.map((entry) => entry.key)).not.toContain("design");
+    expect(findVerificationProblems(body)).toEqual([]);
+  });
+
+  test("a complete P7 block passes", () => {
+    const body = uiPackageBody("P7 — needs you and settings");
+
+    expect(findVerificationProblems(body)).toEqual([]);
+  });
+
+  test("parses plain, backticked and bold namespaced keys", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["- design:design-critique: clean", "clean"],
+      ["- `design:design-critique`: clean", "clean"],
+      ["- **design:design-critique**: clean", "clean"],
+      [`- design:design-critique: ${colonSkillVerdict}`, colonSkillVerdict],
+      [`- \`design:design-critique\`: ${colonSkillVerdict}`, colonSkillVerdict],
+      [`- **design:design-critique**: ${colonSkillVerdict}`, colonSkillVerdict],
+    ];
+
+    for (const [line, value] of cases) {
+      const block = parseVerificationBlock(`**Verification**\n${line}\n`);
+
+      expect(block.entries).toEqual([{ key: "design:design-critique", value }]);
+    }
+  });
+
+  test("keeps a plain key when its verdict holds colons", () => {
+    const block = parseVerificationBlock(
+      "## Verification\n- verify: bun run verify: 7/7 pass\n- e2e: tests/e2e/a.spec.ts: 2 passed\n",
+    );
+
+    expect(block.entries).toEqual([
+      { key: "verify", value: "bun run verify: 7/7 pass" },
+      { key: "e2e", value: "tests/e2e/a.spec.ts: 2 passed" },
+    ]);
+  });
+
+  test("rejects an empty verdict on a plain key", () => {
+    expect(
+      findVerificationProblems(
+        uiPackageBody("P6 — onboarding screens").replace(
+          "- e2e: tests/e2e/onboarding.spec.ts: 3 passed",
+          "- e2e:",
+        ),
+      ),
+    ).toEqual(["the `e2e` line has no verdict"]);
+  });
+
+  test("rejects an empty verdict on a namespaced key", () => {
+    expect(
+      findVerificationProblems(
+        uiPackageBody("P6 — onboarding screens").replace(
+          "- design:design-critique: clean after two rounds",
+          "- design:design-critique:",
+        ),
+      ),
+    ).toEqual(["the `design:design-critique` line has no verdict"]);
+  });
+});
+
 describe("SPEC §7.0 geography guard", () => {
   test("finds a hard-coded country or city", () => {
     expect(findHardcodedGeography('const city = "Berlin";')?.term).toBe(

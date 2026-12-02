@@ -10,7 +10,12 @@ import { readFileSync } from "node:fs";
 
 const headingPattern = /^(?:#{1,6}\s+verification|\*\*verification\*\*)\s*$/iu;
 const anyHeadingPattern = /^(?:#{1,6}\s|\*\*[^*]+\*\*\s*$)/iu;
-const entryPattern = /^\s*[-*]\s+(?<key>[^:]+?)\s*:\s*(?<value>.*)$/u;
+
+// A key may be namespaced (`design:design-critique`), so it can hold one colon; the verdict holds the rest, colons
+// and all. Keys are matched before the fallback so a plain key keeps its whole verdict (`verify: bun run verify: ok`).
+const entryPattern =
+  /^\s*[-*]\s+(?<key>(?:[*`]*[a-z0-9_-]+(?::[a-z0-9_-]+)?[*`]*)|[^:]+?)\s*:\s*(?<value>.*)$/iu;
+
 const placeholderPattern = /^(?:<[^>]*>|todo|tbd)$/iu;
 
 const notRunPattern =
