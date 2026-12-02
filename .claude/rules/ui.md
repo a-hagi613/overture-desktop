@@ -33,7 +33,10 @@ bun run scripts/design-scale-guard.ts
 ```
 
 It runs in `bun run verify` (`scripts/verify.ts`, check `design-scale`). A raw size or an off-scale spacing value fails
-the gate, so run the guard before you push a UI change.
+the gate, so run the guard before you push a UI change. It scans two surfaces: `web/src`, where arbitrary Tailwind
+utilities and un-tokenized scale jumps are findings, and `server/src`, where the self-contained pages (`pages.ts`) must
+read the custom properties `server/src/design-tokens.ts` mirrors from `DESIGN.md` §3–§4 instead of writing their own
+`font-size`, `line-height` or spacing literals.
 
 ## Installed skills
 

@@ -13,6 +13,11 @@ import {
   RELEASES_URL,
   WEBSITE_CLAIM,
 } from "@overture/server/pages";
+import {
+  designTokenCss,
+  SPACE_TOKENS,
+  TYPE_TOKENS,
+} from "@overture/server/design-tokens";
 import { oauthStateSchema } from "@overture/server/routes/desktop-auth";
 import { planSummaryText } from "@overture/shared/plans";
 import {
@@ -172,6 +177,52 @@ describe("§11.1 web sign-in state and account pages", () => {
     expect(page).toContain("macOS: right-click the app → Open");
   });
 
+  test("the pages read the Ember token custom properties, not literal sizes", () => {
+    const page = downloadPage();
+
+    expect(page).toContain(
+      `--text-page-title: ${TYPE_TOKENS["page-title"].size};`,
+    );
+    expect(page).toContain(`--space-16: ${SPACE_TOKENS[16]};`);
+    expect(page).toContain("font-size: var(--text-page-title);");
+    expect(page).toContain('<h1 class="text-page-title">Download');
+    expect(page).toContain('<h2 class="text-card-title">Windows</h2>');
+    expect(page).not.toContain("font-size: 1.15rem");
+  });
+
+  test("the token set mirrors DESIGN.md §3: every role carries a size and line height", () => {
+    const css = designTokenCss();
+
+    expect(Object.keys(TYPE_TOKENS).toSorted()).toEqual([
+      "base",
+      "card-title",
+      "eyebrow",
+      "hero",
+      "kpi",
+      "metric",
+      "page-title",
+      "panel-title",
+      "section",
+      "sm",
+      "workspace-title",
+      "xs",
+    ]);
+
+    for (const [role, token] of Object.entries(TYPE_TOKENS)) {
+      expect(token.size).not.toBe("");
+      expect(token.lineHeight).not.toBe("");
+      expect(css).toContain(`--text-${role}: ${token.size};`);
+      expect(css).toContain(
+        `--text-${role}--line-height: ${token.lineHeight};`,
+      );
+    }
+
+    expect(TYPE_TOKENS.base.size).toBe("16px");
+    expect(TYPE_TOKENS.sm.size).toBe("14px");
+    expect(TYPE_TOKENS.xs.size).toBe("12px");
+    expect(TYPE_TOKENS.eyebrow.size).toBe("11px");
+  });
+
   test("the account page escapes the person and shows plan and usage", () => {
     const page = accountPage({
       name: '<script>alert("x")</script>',
@@ -190,6 +241,7 @@ describe("§11.1 web sign-in state and account pages", () => {
     expect(page).toContain('action="/account/sign-out"');
     expect(page).toContain('href="/download"');
     expect(page).toContain('href="/sign-in"');
+    expect(page).toContain('<h1 class="text-page-title">Your account</h1>');
   });
 
   test("the account page offers Stripe plans and escapes nothing Stripe controls", () => {
