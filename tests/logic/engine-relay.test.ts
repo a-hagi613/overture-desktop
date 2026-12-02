@@ -257,6 +257,14 @@ describe("§15 the phone never receives answer values", () => {
         source: "writing",
         value: "Because the fake company is lovely.",
       },
+      {
+        fieldId: "field_address",
+        flagged: false,
+        label: "Address Line 1",
+        required: true,
+        source: "fact",
+        value: "123 Sample Street",
+      },
     ],
     company: "Fake Company",
     documents: [
@@ -301,12 +309,20 @@ describe("§15 the phone never receives answer values", () => {
         required: false,
         source: "writing",
       },
+      {
+        fieldId: "field_address",
+        flagged: false,
+        label: "Address Line 1",
+        required: true,
+        source: "fact",
+      },
     ]);
     expect(body.documents).toEqual([{ kind: "cover_letter" }]);
     expect(answer.body).not.toContain("approvedHash");
     expect(answer.body).not.toContain("fake.person@example.test");
     expect(answer.body).not.toContain("Because the fake company is lovely.");
     expect(answer.body).not.toContain("Dear Fake Company, I am a fake person.");
+    expect(answer.body).not.toContain("123 Sample Street");
     expect(answer.body).not.toContain("hash_that_must_not_travel");
   });
 

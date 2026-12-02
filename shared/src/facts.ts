@@ -38,6 +38,10 @@ export const EEO_FACT_KEYS = [
 ] as const;
 
 export const TIER_2_FACT_KEYS = [
+  "street_address_line1",
+  "street_address_line2",
+  "postal_code",
+  "state_region",
   "preferred_name",
   "github_url",
   "website_url",
@@ -174,6 +178,10 @@ export const factLabels: Readonly<Record<FactKey, string>> = {
   how_did_you_hear: "How you heard about us",
   languages: "Languages",
   birth_year: "Birth year",
+  street_address_line1: "Street address",
+  street_address_line2: "Address line 2",
+  postal_code: "Postal / ZIP code",
+  state_region: "State / province / region",
   preferred_name: "Preferred name",
   github_url: "GitHub",
   website_url: "Website",

@@ -49,6 +49,16 @@ export function isTemplateLeftover(text: string): boolean {
 const SKIP_PATTERN =
   /\b(?:whatsapp|sms|text messages|marketing|newsletter|promotion|job alerts|talent pool|future opportunities|opt in|opt-in)\b/u;
 
+/** A state, province or region question, which is never answered from the country fact. */
+const STATE_OR_REGION_PATTERN =
+  /\bstate\s*(?:\/|\s+or\s+)?\s*(?:province|territory)\b|^state$|^province$|^region$|\bprovince\b/u;
+
+/**
+ * A wider check for the same idea, used to stop a model or a saved bank answer from putting a country into a
+ * state, province or region field even when the label is not one of the exact forms above.
+ */
+const STATE_OR_REGION_GUARD = /\b(?:state|province|region)\b/u;
+
 const CONSENT_PATTERN =
   /\b(?:privacy|data processing|terms|acknowledge|acknowledgement|consent|double check|double-check|accuracy|accurate)\b/u;
 
@@ -105,12 +115,31 @@ export const QUESTION_RULES: readonly QuestionRule[] = [
   },
   {
     pattern:
+      /^address\s*(?:line)?\s*(?:2|two)$|^(?:apartment|apt|suite|unit)(?:\s*(?:number|no\.?|#))?$/u,
+    mapping: fact("street_address_line2"),
+  },
+  {
+    pattern: STATE_OR_REGION_PATTERN,
+    mapping: fact("state_region"),
+  },
+  {
+    pattern:
+      /^(?:zip|postal|post\s*code|zip\s*code|postal\s*code|zip\s*postal(?:\s*code)?|postal\s*zip(?:\s*code)?)$/u,
+    mapping: fact("postal_code"),
+  },
+  {
+    pattern:
+      /^(?:address\s*(?:line)?\s*(?:1|one)|street address|street|mailing address|home address|residential address|current address|full address|address)$/u,
+    mapping: fact("street_address_line1"),
+  },
+  {
+    pattern:
       /\b(?:city|town|where do you live|current location|currently located|woonplaats|plaats)\b|^location$/u,
     mapping: fact("current_city"),
   },
   {
     pattern:
-      /\b(?:country where you (?:currently )?(?:reside|live)|current country|country of residence|country are you based)/u,
+      /\b(?:country where you (?:currently )?(?:reside|live)|current country|country of residence|country are you based)\b|^country$/u,
     mapping: fact("current_country"),
   },
   {
@@ -219,8 +248,16 @@ const FIELD_NAME_RULES: readonly NameRule[] = [
   { pattern: /phone|mobile/u, fact: "phone" },
   { pattern: /linkedin/u, fact: "linkedin_url" },
   { pattern: /github|portfolio|website/u, fact: "website_url" },
-  { pattern: /city|location/u, fact: "current_city" },
+  { pattern: /address.*(?:2|two)/u, fact: "street_address_line2" },
+  {
+    pattern:
+      /(?:^|[._\-\s])(?:state|province|region)(?:$|[._\-\s])|(?:state|province|region)(?:value|id|code)?$/u,
+    fact: "state_region",
+  },
+  { pattern: /zip|postal/u, fact: "postal_code" },
   { pattern: /country/u, fact: "current_country" },
+  { pattern: /city|location/u, fact: "current_city" },
+  { pattern: /address|street/u, fact: "street_address_line1" },
   { pattern: /company|employer/u, fact: "current_employer" },
   { pattern: /job_?title|position_?title/u, fact: "current_job_title" },
 ];
@@ -238,6 +275,15 @@ export function foldQuestionText(text: string): string {
     .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
     .replaceAll(/\s+/gu, " ")
     .trim();
+}
+
+/**
+ * Whether a label names a state, province or region, so it may never take the country fact.
+ * @param text The question text.
+ * @returns True for a state or region question.
+ */
+export function isStateOrRegionQuestion(text: string): boolean {
+  return STATE_OR_REGION_GUARD.test(foldQuestionText(text));
 }
 
 /**
