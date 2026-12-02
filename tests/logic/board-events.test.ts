@@ -14,16 +14,13 @@ function app(id: string, state: ApplicationState): BoardApplication {
 
 describe("§9 live board updates from WS /api/v1/events", () => {
   test("an application.state event moves that card to its new state", () => {
-    const next = applyEventToBoard(
-      [app("a", "ready"), app("b", "ready")],
-      {
-        type: "application.state",
-        applicationId: "a",
-        from: "ready",
-        to: "approved",
-        at,
-      } satisfies EventStreamMessage,
-    );
+    const next = applyEventToBoard([app("a", "ready"), app("b", "ready")], {
+      type: "application.state",
+      applicationId: "a",
+      from: "ready",
+      to: "approved",
+      at,
+    } satisfies EventStreamMessage);
 
     expect(next.map((x) => [x.id, x.state])).toEqual([
       ["a", "approved"],

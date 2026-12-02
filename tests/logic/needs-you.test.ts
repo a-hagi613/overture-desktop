@@ -25,12 +25,16 @@ describe("§6 needs_you reasons", () => {
   test("a captcha is resolved by solving it in Live view, so it needs no typed value", () => {
     const options = needsYouResolutionsFor("captcha");
 
-    expect(options.find((o) => o.resolution === "resumed")?.needsValue).toBe(false);
+    expect(options.find((o) => o.resolution === "resumed")?.needsValue).toBe(
+      false,
+    );
   });
 
   test("every reason offers at least resume and reject", () => {
     for (const reason of NEEDS_YOU_REASONS) {
-      const resolutions = needsYouResolutionsFor(reason).map((o) => o.resolution);
+      const resolutions = needsYouResolutionsFor(reason).map(
+        (o) => o.resolution,
+      );
 
       expect(resolutions).toContain("resumed");
       expect(resolutions).toContain("rejected");

@@ -51,3 +51,18 @@ export function actionForSwipe(deltaX: number): ReviewAction | null {
 
   return null;
 }
+
+/**
+ * Whether a touch drag may count as a swipe. A drag that starts while editing, or on a control, is text selection or
+ * form use, so it never rejects or postpones a card.
+ * @param start What the drag started on.
+ * @param start.editing Whether the card is in edit mode.
+ * @param start.startedOnControl Whether the touch began on an input, button or other control.
+ * @returns True only for a drag that started on the card body in view mode.
+ */
+export function swipeStartAllowed(start: {
+  editing: boolean;
+  startedOnControl: boolean;
+}): boolean {
+  return !start.editing && !start.startedOnControl;
+}

@@ -36,7 +36,9 @@ export function isEmptyRequired(answer: ReviewAnswer): boolean {
  * @param answers Every answer on the card.
  * @returns The answers that block Approve, in card order.
  */
-export function emptyRequiredAnswers(answers: readonly ReviewAnswer[]): ReviewAnswer[] {
+export function emptyRequiredAnswers(
+  answers: readonly ReviewAnswer[],
+): ReviewAnswer[] {
   return answers.filter((answer) => isEmptyRequired(answer));
 }
 
@@ -54,7 +56,9 @@ export function canApprove(answers: readonly ReviewAnswer[]): boolean {
  * @param answers Every answer on the card, in the order the engine sent them.
  * @returns The attention, key and rest zones, each keeping the engine's order.
  */
-export function groupCardSections(answers: readonly ReviewAnswer[]): CardSections {
+export function groupCardSections(
+  answers: readonly ReviewAnswer[],
+): CardSections {
   const sections: CardSections = { attention: [], key: [], rest: [] };
 
   for (const answer of answers) {

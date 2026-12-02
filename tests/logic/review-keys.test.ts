@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   actionForKey,
   actionForSwipe,
+  swipeStartAllowed,
   SWIPE_THRESHOLD_PX,
 } from "../../web/src/lib/review-keys.ts";
 
@@ -38,5 +39,22 @@ describe("§9 touch swipe", () => {
     expect(actionForSwipe(10)).toBeNull();
     expect(actionForSwipe(-10)).toBeNull();
     expect(actionForSwipe(SWIPE_THRESHOLD_PX * 10)).not.toBe("approve");
+  });
+});
+
+describe("§9 swipe is ignored while the user is editing or touching a control", () => {
+  test("a drag that starts on a field or while editing never acts on the card", () => {
+    expect(swipeStartAllowed({ editing: true, startedOnControl: false })).toBe(
+      false,
+    );
+    expect(swipeStartAllowed({ editing: false, startedOnControl: true })).toBe(
+      false,
+    );
+  });
+
+  test("a drag that starts on the card body in view mode is allowed", () => {
+    expect(swipeStartAllowed({ editing: false, startedOnControl: false })).toBe(
+      true,
+    );
   });
 });

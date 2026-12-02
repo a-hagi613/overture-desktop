@@ -22,10 +22,10 @@ export interface BoardApplication {
  * @param event One message from the events socket.
  * @returns A new list with the affected card updated. Unknown applications and non-card events return the input.
  */
-export function applyEventToBoard(
-  apps: readonly BoardApplication[],
+export function applyEventToBoard<T extends BoardApplication>(
+  apps: readonly T[],
   event: EventStreamMessage,
-): readonly BoardApplication[] {
+): readonly T[] {
   if (event.type === "today") {
     return apps;
   }
@@ -34,7 +34,7 @@ export function applyEventToBoard(
     return apps;
   }
 
-  return apps.map((app) => {
+  return apps.map((app): T => {
     if (app.id !== event.applicationId) {
       return app;
     }
