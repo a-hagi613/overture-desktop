@@ -146,6 +146,9 @@ jobs:
     name: check latest.json lists both platforms
     needs: release
     if: ${{ vars.TAURI_UPDATER_PUBKEY != '' }}
+    # Read-only: this job only downloads the feed, so it does not inherit the workflow's write token scope.
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
