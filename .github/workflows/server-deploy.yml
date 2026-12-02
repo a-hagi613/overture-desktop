@@ -1,15 +1,22 @@
 name: Server deploy
 
-# Deploys the `overture-next` Worker after a change to `server/**` lands on `main` (`docs/SPEC.md` §20).
-# Nothing here can touch the existing tryoverture.com Worker, zone or data: the Worker name is a constant and the
-# workflow refuses to run if the configuration names anything else. Until the Cloudflare and Google secrets exist
-# on the repository, the job reports that it skipped and exits green.
+# Deploys the `overture-next` Worker after a change that shapes it on `main` (`docs/SPEC.md` §20): the Worker's own
+# code, the phone app it serves, or the shared code and dependencies both bundle. Nothing here can touch the existing
+# tryoverture.com Worker, zone or data: the Worker name is a constant and the workflow refuses to run if the
+# configuration names anything else. Until the Cloudflare and Google secrets exist on the repository, the job reports
+# that it skipped and exits green.
 
 on:
   push:
     branches: [main]
     paths:
       - "server/**"
+      - "web/phone/**"
+      - "web/src/phone/**"
+      - "web/vite.phone.config.ts"
+      - "shared/**"
+      - "package.json"
+      - "bun.lock"
       - ".github/workflows/server-deploy.yml"
   workflow_dispatch:
 
