@@ -54,7 +54,7 @@ export interface PendingPairing {
 export type CompletionOutcome =
   | { kind: "waiting" }
   | { kind: "expired" }
-  | { kind: "paired"; pairing: RelayPairing }
+  | { kind: "paired"; pairing: RelayPairing; phonePublicKey: string }
   | { kind: "unavailable" };
 
 /**
@@ -165,7 +165,11 @@ export async function completePairing(
     { extractable: true },
   );
 
-  return { kind: "paired", pairing: { relayId: pending.relayId, key } };
+  return {
+    kind: "paired",
+    pairing: { relayId: pending.relayId, key },
+    phonePublicKey: status.data.phonePublicKey,
+  };
 }
 
 /** The outcome of one counts push. */
