@@ -45,7 +45,7 @@ export const copy = {
     gaps: {
       label: "Fill the gaps",
       title: "Fill the gaps",
-      lede: "Only the things your resume does not say. Every answer is saved as a fact you confirmed.",
+      lede: "Check what your resume found, correct anything that is wrong, and answer what it could not. Every answer is saved as a fact you confirmed.",
     },
     preferences: {
       label: "Preferences",
@@ -90,9 +90,9 @@ export const copy = {
     continue: "Continue",
   },
   gaps: {
-    heading: "A few things your resume does not say",
-    nothingMissing:
-      "Your resume answered everything we need. Continue when you are ready.",
+    heading: "Check your details",
+    editNote:
+      "Filled in from your resume. Change anything that is wrong; blank facts stay unanswered.",
     choose: "Choose",
     yes: "Yes",
     no: "No",

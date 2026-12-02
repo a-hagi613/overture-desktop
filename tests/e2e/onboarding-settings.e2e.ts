@@ -45,6 +45,7 @@ interface Seed {
   profiles: z.infer<typeof SearchProfilesSchema>["profiles"];
   settingsPutBodies: z.infer<typeof SettingsSchema>[];
   profilePutBodies: z.infer<typeof SearchProfilesSchema>[];
+  factsPutBodies: z.infer<typeof FactsBodySchema>[];
 }
 
 /**
@@ -64,6 +65,7 @@ function freshSeed(): Seed {
     profiles: [],
     settingsPutBodies: [],
     profilePutBodies: [],
+    factsPutBodies: [],
   };
 }
 
@@ -254,6 +256,7 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
   if (pathname === "/api/v1/facts" && method === "PUT") {
     const body = FactsBodySchema.parse(request.postDataJSON());
 
+    seed.factsPutBodies.push(body);
     seed.facts = { ...seed.facts, ...body.facts, ...GAP_ANSWERS };
     seed.gapsDone = true;
     await answer(route, 200, { facts: seed.facts });
@@ -537,11 +540,16 @@ test.describe("onboarding and settings", () => {
 
     await page.getByTestId("resume-continue").click();
 
-    // Step 3: only the gaps the resume did not answer are asked.
+    // Step 3: the facts the resume found are shown, pre-filled and editable; only the rest is blank.
     await expect(page).toHaveURL(/\/onboarding\/gaps$/u);
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    await expect(page.getByLabel(factLabels.legal_name)).toHaveCount(0);
-    await expect(page.getByLabel(factLabels.linkedin_url)).toBeVisible();
+    await expect(page.getByLabel(factLabels.legal_name)).toHaveValue(
+      "Alex Example",
+    );
+    await expect(page.getByLabel(factLabels.email)).toHaveValue(
+      "alex@example.test",
+    );
+    await expect(page.getByLabel(factLabels.linkedin_url)).toHaveValue("");
 
     await page
       .getByLabel(factLabels.linkedin_url)
@@ -569,6 +577,15 @@ test.describe("onboarding and settings", () => {
 
     // Step 4: preferences, with a live count of matching jobs.
     await expect(page).toHaveURL(/\/onboarding\/preferences$/u);
+
+    // The save carried the resume's facts as confirmed answers, so they are still editable later.
+    expect(seed.factsPutBodies.at(-1)?.facts).toMatchObject({
+      email: "alex@example.test",
+      legal_name: "Alex Example",
+      linkedin_url: GAP_ANSWERS.linkedin_url,
+      phone: "+1 555 0100",
+    });
+
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 
     await page.getByRole("button", { name: "Software & IT" }).click();

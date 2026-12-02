@@ -1,16 +1,17 @@
 import type { FactValues } from "@overture/shared";
 
 import { copy } from "../../lib/copy.ts";
-import { missingGapFacts } from "../../lib/gap-facts.ts";
+import { gapDraftFrom } from "../../lib/gap-facts.ts";
 import { useFacts, useSaveFacts } from "../../lib/onboarding-api.ts";
 import { GapsForm } from "./gaps-form.tsx";
 import { LoadingNote } from "./loading-note.tsx";
 
 /**
- * Step 3: only the facts the resume did not answer. Each one is saved as a confirmed fact (`docs/SPEC.md` §7.0).
+ * Step 3: the facts the resume found, pre-filled so they can be corrected, plus the gaps it could not answer
+ * (`docs/SPEC.md` §7.0). Each one is saved as a confirmed fact.
  * @param props Called after the facts are saved.
  * @param props.onSaved Called after the facts are saved.
- * @returns The gaps form, or a note when nothing is missing.
+ * @returns The gaps form, or a note while the facts load.
  */
 export function GapsStep({ onSaved }: { onSaved: () => void }) {
   const facts = useFacts();
@@ -33,8 +34,8 @@ export function GapsStep({ onSaved }: { onSaved: () => void }) {
   return (
     <GapsForm
       failed={save.isError}
+      initial={gapDraftFrom(values)}
       key={facts.dataUpdatedAt}
-      missing={missingGapFacts(values)}
       onSave={(answers) => save.mutate(answers, { onSuccess: onSaved })}
       saving={save.isPending}
     />
