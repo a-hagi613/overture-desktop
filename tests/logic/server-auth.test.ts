@@ -10,6 +10,7 @@ import {
   accountPage,
   downloadPage,
   landingPage,
+  RELEASES_URL,
   WEBSITE_CLAIM,
 } from "@overture/server/pages";
 import { oauthStateSchema } from "@overture/server/routes/desktop-auth";
@@ -132,14 +133,24 @@ describe("§11.1 web sign-in state and account pages", () => {
     ).toBe(false);
   });
 
-  test("the landing page carries the claim and both calls to action", () => {
+  test("the landing page carries the claim, the download CTA and the ported sections", () => {
     const page = landingPage();
 
     expect(page).toContain(WEBSITE_CLAIM);
     expect(page).toContain('href="/sign-in"');
-    expect(page).toContain('href="/download"');
     expect(page).toContain("Sign in with Google");
-    expect(page).toContain("Download desktop app");
+    expect(page).toContain(`href="${RELEASES_URL}/latest"`);
+    expect(page).toContain("Download the installer");
+    expect(page).toContain('<h1 class="text-hero"');
+    expect(page).toContain('id="how"');
+    expect(page).toContain('id="sites"');
+    expect(page).toContain('id="plans"');
+    expect(page).toContain('id="faq"');
+    expect(page).toContain('id="privacy"');
+    expect(page).toContain("<details");
+    expect(page).toContain("Greenhouse");
+    expect(page).toContain("SAP SuccessFactors");
+    expect(page).toContain("3 applications in total");
     expect(page).toContain("invite-only");
     expect(page).toContain("<svg");
     expect(page).not.toContain("<script");
@@ -153,6 +164,7 @@ describe("§11.1 web sign-in state and account pages", () => {
     expect(page).toContain(
       "https://github.com/a-hagi613/overture-desktop/releases",
     );
+    expect(page).toContain(`href="${RELEASES_URL}/latest"`);
     expect(page).toContain('href="/sign-in"');
     expect(page).toContain(".exe");
     expect(page).toContain(".dmg");
