@@ -1,4 +1,4 @@
-import type { Locator, Page } from "playwright-core";
+import type { ElementHandle, Locator, Page } from "playwright-core";
 
 import type { QuestionFieldType } from "./types.ts";
 
@@ -605,6 +605,12 @@ function liveMatchesExpectation(
   expectation: LiveFormExpectation,
   control: LiveControl,
 ) {
+  // A file control and a text control never answer the same question: the upload and the "enter the resume
+  // manually" box share one label on live boards, and only the control of the planned kind may match.
+  if ((control.fieldType === "file") !== (expectation.fieldType === "file")) {
+    return false;
+  }
+
   const wantedName = expectation.fieldName ?? "";
   const wanted = normaliseLabel(expectation.label);
   const live = normaliseLabel(control.label);
@@ -1838,6 +1844,51 @@ async function readLiveForm(scope: FormScope) {
           value: null,
         });
       }
+
+      // The classic upload widget removes its file input once the board has the file and shows the name
+      // instead. Read that as the attached file, or a complete form would look like it never got a resume.
+      for (const group of root.querySelectorAll(
+        "[role='group'][aria-labelledby^='upload-label']",
+      )) {
+        if (group.querySelector("input[type='file']") !== null) {
+          continue;
+        }
+
+        const labelId = group.getAttribute("aria-labelledby") ?? "";
+        const key = labelId.replace(/^upload-label-/u, "");
+        const wrapper = group.parentElement ?? group;
+
+        const fileNameNode = [...wrapper.querySelectorAll("span, a, p, div")]
+          .map((node) => dom.textOf(node))
+          .find((text) => /^[^\s/\\]+\.[a-z0-9]{2,5}$/iu.test(text));
+
+        const fileName =
+          fileNameNode ??
+          /(?<file>[^\s*/\\:]+\.(?:pdf|docx?|txt|rtf))/iu.exec(
+            dom.textOf(wrapper),
+          )?.groups?.["file"] ??
+          "";
+
+        if (key === "" || fileName === "") {
+          continue;
+        }
+
+        const labelNode = group.querySelector("[id^='upload-label']") ?? null;
+
+        controls.push({
+          checked: null,
+          disabled: false,
+          fieldType: "file",
+          file: { name: fileName, size: -1 },
+          hidden: false,
+          key,
+          label: dom.textOf(labelNode) || "Resume",
+          name: key,
+          options: [],
+          required: group.getAttribute("aria-required") === "true",
+          value: null,
+        });
+      }
     }
 
     return { controls };
@@ -1935,6 +1986,16 @@ const checkLiveForm: (
         : undefined);
 
     if (control === undefined) {
+      // A control the form does not render is a change only when it owed an answer (§10.4): an optional
+      // question folded behind "Enter manually" is not a difference, but a missing required field is.
+      if (
+        !expectation.required &&
+        (expectation.answer === null || norm(expectation.answer) === "") &&
+        expectation.file === null
+      ) {
+        continue;
+      }
+
       add({
         answer: expectation.answer,
         fieldName: expectation.fieldName,
@@ -2418,6 +2479,133 @@ export async function fillField(scope: FormScope, id: string, value: string) {
   return false;
 }
 
+/** How long the filler waits for a board to take a file before judging the upload (§10.2). */
+export const UPLOAD_ACK_MS = 60_000;
+
+/** How long an attached file counts as sent while the board shows no progress and no error. */
+const UPLOAD_ATTACHED_GRACE_MS = 2000;
+
+type UploadOutcome = "ack" | "attached" | "error";
+
+/**
+ * Waits until the board has the file, refused it, or stopped showing progress.
+ *
+ * A board acknowledges an upload by replacing its file input with the file's name; a board that cannot store
+ * the file writes an error beside it (the live Databricks board does this). Claiming success the moment the
+ * input holds the file is what made a real form look complete while its resume had not arrived.
+ *
+ * The handle is taken before the file is set because a board removes the input once it has the file, and a
+ * locator can no longer find it then.
+ *
+ * @param scope The one verified form.
+ * @param handle The file input, taken before the file is set.
+ * @param fieldId The control's id, used to find the widget again after a re-render.
+ * @param fileName The name the board should show.
+ * @returns How the board answered.
+ */
+async function waitForUpload(
+  scope: FormScope,
+  handle: ElementHandle,
+  fieldId: string,
+  fileName: string,
+): Promise<UploadOutcome> {
+  return await scope.page.evaluate(
+    async ({ element, groupId, options }) => {
+      const field: HTMLInputElement =
+        element instanceof HTMLInputElement
+          ? element
+          : document.createElement("input");
+
+      const findWrapper = () => {
+        if (field.isConnected) {
+          return (
+            field.closest("[role='group'], .field-wrapper, .crc-form-row") ??
+            field.parentElement
+          );
+        }
+
+        const group = document.querySelector(
+          `[role='group'][aria-labelledby="${CSS.escape(groupId)}"]`,
+        );
+
+        return group?.parentElement ?? group;
+      };
+
+      const errorText = () => {
+        const nodes = findWrapper()?.querySelectorAll(
+          ".helper-text--error, .upload-label--error",
+        );
+
+        return [...(nodes ?? [])]
+          .flatMap((node) => {
+            const text = node.textContent.trim();
+
+            return text === "" ? [] : [text];
+          })
+          .join(" ");
+      };
+
+      const shownName = () =>
+        (findWrapper()?.textContent ?? "").includes(options.fileName);
+
+      const busy = () =>
+        findWrapper()?.querySelector("[class*='progressbar']") !== null;
+
+      const started = Date.now();
+
+      const poll = async (): Promise<"ack" | "attached" | "error"> => {
+        if (errorText() !== "") {
+          return "error";
+        }
+
+        if (shownName()) {
+          return "ack";
+        }
+
+        const elapsed = Date.now() - started;
+
+        if (elapsed >= options.timeoutMs) {
+          return field.isConnected ? "attached" : "error";
+        }
+
+        if (
+          !busy() &&
+          elapsed >= options.graceMs &&
+          field.isConnected &&
+          (field.files?.length ?? 0) > 0
+        ) {
+          return "attached";
+        }
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+
+        return await poll();
+      };
+
+      return await poll();
+    },
+    {
+      element: handle,
+      groupId: `upload-label-${fieldId}`,
+      options: {
+        fileName,
+        graceMs: UPLOAD_ATTACHED_GRACE_MS,
+        timeoutMs: UPLOAD_ACK_MS,
+      },
+    },
+  );
+}
+
+/**
+ * Uploads one approved file and waits for the board's answer.
+ *
+ * @param scope The one verified form.
+ * @param fieldId The file control.
+ * @param file The approved file.
+ * @returns True only when the board has the file or still holds it on the input.
+ */
 export async function uploadFile(
   scope: FormScope,
   fieldId: string,
@@ -2432,6 +2620,9 @@ export async function uploadFile(
     return false;
   }
 
+  // Taken before the file is set: a board removes the input once it has the file.
+  const handle = await input.elementHandle();
+
   try {
     await input.setInputFiles({
       buffer: Buffer.from(file.bytes),
@@ -2442,7 +2633,7 @@ export async function uploadFile(
     return false;
   }
 
-  return true;
+  return (await waitForUpload(scope, handle, fieldId, file.name)) !== "error";
 }
 
 export async function readConfirmation(

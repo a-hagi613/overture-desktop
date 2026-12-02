@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Job Application for Sample Data Analyst at Sample Company</title>
+  </head>
+  <body>
+    <main class="main job-post">
+      <form
+        method="post"
+        action="/sampleco/jobs/7006005008/application"
+        id="application-form"
+        class="application--form"
+      >
+        <div class="application--questions">
+          <div class="field-wrapper">
+            <label for="first_name" class="label"
+              >First Name<span aria-hidden="true">*</span></label
+            >
+            <input id="first_name" name="first_name" type="text" aria-required="true" />
+          </div>
+          <div class="field-wrapper">
+            <label for="email" class="label">Email<span aria-hidden="true">*</span></label>
+            <input id="email" name="email" type="email" aria-required="true" />
+          </div>
+        </div>
+        <div class="application--submit">
+          <button type="submit" class="btn">Submit application</button>
+        </div>
+      </form>
+      <!-- The invisible reCAPTCHA badge every live Greenhouse form shows. It is not a challenge. -->
+      <div class="grecaptcha-badge" style="position: fixed; right: 12px; bottom: 12px">
+        <iframe src="/recaptcha/api2/anchor?k=fixture-key" title="reCAPTCHA" width="70" height="60"></iframe>
+      </div>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

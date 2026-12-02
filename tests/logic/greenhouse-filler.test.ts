@@ -204,6 +204,60 @@ describeBrowser("§10.2 Greenhouse fixture suite", () => {
     expect(board.state.submissions).toBe(0);
   });
 
+  test("sees a resume the board took: the upload widget keeps only the file name", async () => {
+    // A live board removes its file input once the upload lands and shows the name instead. The pre-submit
+    // diff must still see the file, or every real application stops on a form that is actually complete.
+    const plan = planFor("7006005006", standardFields);
+    const page = await driver.open(plan.url);
+
+    const verified = await greenhouseAdapter.verify(page, plan);
+
+    expect(verified.problems).toEqual([]);
+    expect(verified.outcome).toBe("ok");
+    expect(board.state.submissions).toBe(0);
+  });
+
+  test("reports a resume the board refused instead of claiming it was sent", async () => {
+    const plan = planFor("7006005007", standardFields);
+    const page = await driver.open(plan.url);
+
+    const filled = await greenhouseAdapter.fill(page, plan);
+
+    expect(filled.formFound).toBe(true);
+    expect(
+      filled.failures.some((failure) => failure.fieldName === "resume"),
+    ).toBe(true);
+
+    const verified = await greenhouseAdapter.verify(page, plan);
+
+    expect(verified.outcome).not.toBe("ok");
+    expect(board.state.submissions).toBe(0);
+  });
+
+  test("does not pair the resume's text alternative with the uploaded file", async () => {
+    // The questions API lists Resume/CV as an upload and a text box under one label. The text box is
+    // optional and absent once a file is attached; it must never shadow the file the board took.
+    const fields: readonly AdapterField[] = [
+      ...standardFields,
+      {
+        answer: null,
+        fieldName: "resume_text",
+        fieldType: "textarea",
+        label: "Resume/CV",
+        options: [],
+        required: false,
+      },
+    ];
+
+    const plan = planFor("7006005006", fields);
+    const page = await driver.open(plan.url);
+
+    const verified = await greenhouseAdapter.verify(page, plan);
+
+    expect(verified.problems).toEqual([]);
+    expect(verified.outcome).toBe("ok");
+  });
+
   test("catches a value the DOM no longer matches (§10.4 diff mismatch)", async () => {
     const plan = planFor("7006005001", standardFields);
     const page = await driver.open(plan.url);
@@ -403,6 +457,24 @@ describeBrowser("§10.2 Greenhouse fixture suite", () => {
       "does_not_exist",
     ]);
     expect(await page.locator("#first_name").inputValue()).toBe("Jane");
+  });
+
+  test("ignores the invisible reCAPTCHA badge every live form shows", async () => {
+    const plan = planFor("7006005008", standardFields, false);
+    const page = await driver.open(plan.url);
+
+    const captcha = await greenhouseAdapter.captcha(page);
+
+    expect(captcha).toEqual({ present: false, provider: null });
+  });
+
+  test("detects a visible reCAPTCHA challenge without solving it", async () => {
+    const plan = planFor("7006005003", standardFields, false);
+    const page = await driver.open(plan.url);
+
+    const captcha = await greenhouseAdapter.captcha(page);
+
+    expect(captcha).toEqual({ present: true, provider: "recaptcha" });
   });
 
   test("detects a captcha without solving it (§10.5)", async () => {
