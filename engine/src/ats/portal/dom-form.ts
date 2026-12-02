@@ -230,7 +230,7 @@ export async function readPortalFormQuestions(
 
         return (
           ownLabel !== null &&
-          /(?:\*|✱|\b(?:required|erforderlich|pflichtfeld)\b|\(required\))/iu.test(
+          /(?:^|[\s:])(?:\*|✱)(?:\s|$)|\b(?:required|erforderlich|pflichtfeld)\b|\(required\)/iu.test(
             ownLabel.textContent,
           )
         );
