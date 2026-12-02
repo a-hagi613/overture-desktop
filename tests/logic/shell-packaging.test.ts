@@ -134,7 +134,7 @@ describe("Rust crate layout", () => {
     expect(windowSource).toContain("globalThis");
     expect(windowSource).toContain("engineToken");
     expect(engine).toContain("create_and_load");
-    expect(engine).toContain("Some(&token)");
+    expect(engine).toContain("Some(token)");
   });
 
   test("spawns the engine in a process group and closes stdin after the handshake", () => {
@@ -325,6 +325,19 @@ describe("sidecar build and packaged smoke scripts", () => {
     expect(engine).toContain("GET / HTTP/1.1");
     expect(smoke).toContain("ui_status");
     expect(smoke).toContain("ui_content_type");
+  });
+
+  test("builds the main window from the engine thread, never inside an event-loop callback", () => {
+    const engine = readFileSync(join(crate, "src", "engine.rs"), "utf8");
+    const window = readFileSync(join(crate, "src", "window.rs"), "utf8");
+
+    // Windows WebView2 deadlocks when a window is built inside an event-loop handler (wry issue #583), which the
+    // packaged smoke saw as "the window did not load the engine" after a 30 s channel timeout. The engine thread now
+    // calls Tauri's dispatching builder directly, so the wrapper and its timeout must never come back.
+    expect(engine).not.toContain("run_on_main_thread(");
+    expect(window).not.toContain("run_on_main_thread(");
+    expect(engine).toContain("crate::window::build_main(");
+    expect(engine).not.toContain("WINDOW_LOAD_TIMEOUT");
   });
 
   test("the shell writes a smoke report from the packaged app", () => {
