@@ -140,7 +140,6 @@ export const copy = {
     matchMany: (count: number) =>
       `${String(count)} open jobs match these preferences.`,
     pickRole: "Pick at least one role.",
-    pickWorkMode: "Pick at least one work mode.",
     timeZone: (zone: string) => `Time zone from this computer: ${zone}`,
     saveFailed: "Preferences were not saved. Try again.",
     saving: "Saving",

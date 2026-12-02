@@ -590,13 +590,16 @@ test.describe("onboarding and settings", () => {
     await page.getByRole("checkbox").first().check();
     await page.getByPlaceholder("Type a country, region or city").fill("Fix");
     await page.getByTestId("place-add").click();
-    await page.getByRole("button", { name: "Remote" }).click();
-    await page.getByPlaceholder("Another employer to skip").fill("Acme Corp");
-    await page.getByTestId("employer-add").click();
 
+    // Work mode is a preference, never a filter, so saving does not wait for one.
     await expect(page.getByTestId("live-count")).toHaveText(
       "12 open jobs match these preferences.",
     );
+    await expect(page.getByTestId("preferences-submit")).toBeEnabled();
+
+    await page.getByRole("button", { name: "Remote" }).click();
+    await page.getByPlaceholder("Another employer to skip").fill("Acme Corp");
+    await page.getByTestId("employer-add").click();
 
     await page.getByTestId("preferences-submit").click();
 

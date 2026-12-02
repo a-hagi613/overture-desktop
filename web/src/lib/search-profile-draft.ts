@@ -14,7 +14,7 @@ export interface PreferenceDraft {
   currentEmployer: string | null;
 }
 
-export type SearchProfileDraftError = "no_role" | "no_work_mode";
+export type SearchProfileDraftError = "no_role";
 
 export type SearchProfileBuild =
   | { ok: true; profile: SearchProfile }
@@ -59,10 +59,6 @@ export function buildSearchProfile(
 
   if (titles.length === 0) {
     return { ok: false, error: "no_role" };
-  }
-
-  if (draft.workModes.length === 0) {
-    return { ok: false, error: "no_work_mode" };
   }
 
   const excludedEmployers = cleanList([

@@ -53,14 +53,7 @@ export function PreferencesForm({
   );
 
   const profile = build.ok ? build.profile : null;
-  let missing: string | null = null;
-
-  if (!build.ok) {
-    missing =
-      build.error === "no_role"
-        ? copy.preferences.pickRole
-        : copy.preferences.pickWorkMode;
-  }
+  const missing = build.ok ? null : copy.preferences.pickRole;
 
   const count = useMatchCount(profile);
 

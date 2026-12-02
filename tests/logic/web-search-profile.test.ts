@@ -52,10 +52,15 @@ describe("buildSearchProfile: the FreeHire query is exactly what the user picked
     expect(result).toEqual({ ok: false, error: "no_role" });
   });
 
-  test("refuses a draft with no work mode", () => {
+  test("saves a profile with no work mode, because work mode never filters the search", () => {
     const result = buildSearchProfile({ ...DRAFT, workModes: [] }, "profile-1");
 
-    expect(result).toEqual({ ok: false, error: "no_work_mode" });
+    expect(result.ok).toBe(true);
+
+    if (result.ok) {
+      expect(result.profile.workModes).toEqual([]);
+      expect(SearchProfileSchema.safeParse(result.profile).success).toBe(true);
+    }
   });
 
   test("new profiles start active with the default backfill window", () => {
