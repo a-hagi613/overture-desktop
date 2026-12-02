@@ -14,29 +14,20 @@ import { z } from "zod";
 import { extractJsonObject } from "../ai/client.ts";
 import type { AiClient } from "../ai/client.ts";
 
-/** The prompt version is part of the stored score, so a prompt edit is a rescore. */
-export const SCORE_SCORER_VERSION = "score-v1";
+/**
+ * The prompt version, bumped when the prompt changes, so a score can be told apart from one under another rubric.
+ * `score-v2` asks for the four numbers only: no prose, so the reply is a few dozen tokens and cannot be cut short.
+ */
+export const SCORE_SCORER_VERSION = "score-v2";
 
-/** The blockers a posting can state. A blocker lowers a score; it never removes the card. */
-export const SCORE_BLOCKERS = [
-  "license_required",
-  "language_required",
-  "level_far_off",
-  "wrong_field",
-  "location_incompatible",
-  "not_a_job",
-] as const;
-
-export type ScoreBlocker = (typeof SCORE_BLOCKERS)[number];
-
-/** The longest reason a card shows; a longer one is cut, never allowed to fail the whole score. */
-export const SCORE_REASON_MAX_CHARS = 110;
-
+/**
+ * The reply: four anchored numbers and nothing else. The 0–100 score is added in code (`scoreOf`), the model never
+ * returns an overall number, and prose the product does not use is not asked for. Unknown keys are ignored, so an
+ * older prompt's reply still scores.
+ */
 const scoreReplySchema = z.object({
-  blockers: z.array(z.enum(SCORE_BLOCKERS)),
   level: z.union([z.literal(0), z.literal(4), z.literal(12), z.literal(20)]),
   logistics: z.union([z.literal(0), z.literal(5), z.literal(10)]),
-  reasons: z.array(z.string().trim().min(1)).min(2).max(3),
   role_fit: z.union([
     z.literal(0),
     z.literal(15),
@@ -67,17 +58,7 @@ export function parseScoreReply(text: string | null): ScoreReply | null {
   try {
     const parsed = scoreReplySchema.safeParse(JSON.parse(json));
 
-    if (!parsed.success) {
-      return null;
-    }
-
-    // The model overshoots the 110-character limit; the score is still good, so the reason is cut to fit the card.
-    return {
-      ...parsed.data,
-      reasons: parsed.data.reasons.map((reason) =>
-        reason.slice(0, SCORE_REASON_MAX_CHARS).trim(),
-      ),
-    };
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -103,15 +84,10 @@ skills (0/10/20/30): give the top value only when the resume explicitly shows it
 level (0/4/12/20): 20 = years and scope match; 12 = one level off; 4 = two levels off; 0 = three or more levels off.
 logistics (0/5/10): a remote role that names a country, state or region is open only there. 10 = location, language and work authorisation all fit; 5 = unclear; 0 = a stated requirement the candidate does not meet.
 
-blockers: list every one that applies, else []. A missing skill is never a blocker; it lowers skills. Only use these values:
-- "license_required": a professional licence or certification (RN, CPA, P.Eng, security clearance) the resume does not show is required.
-- "language_required": a language the candidate does not speak is required, or the posting is written in a language the candidate does not speak.
-- "level_far_off": three or more levels apart.
-- "wrong_field": the job is in a different field from every target role.
-- "location_incompatible": the job requires presence or residency the candidate cannot meet.
-- "not_a_job": talent pool, general application, test or placeholder.
+A professional licence or certification the resume does not show lowers skills. A job in a different field is role_fit 0.
 
-reasons: 2 or 3 short sentences (max 110 characters each) for the candidate, each naming one concrete fact from the posting or resume. No praise words, no guesses.`;
+Return only the object, with four keys and no other text:
+{"role_fit":0,"skills":0,"level":0,"logistics":0}`;
 
 /** The scoring prompt, exactly the v1 rubric. */
 export const SCORE_SYSTEM_PROMPT = RUBRIC;
@@ -173,9 +149,9 @@ export function scoreRequestFor(input: {
     cachePrefix: scoreCandidatePrefix(input.candidate),
     customId: input.customId,
     purpose: "prep_score",
-    // The whole JSON object has to fit: 400 truncated a real reply mid-string, and a truncated reply is no score.
-    // 700 still cut the wordiest replies (sales postings the model explains at length), so the budget is 1200.
-    maxTokens: 1200,
+    // Four numbers are ~40 tokens. 1200 gave the wordy prose replies room and they still ran out; with no prose
+    // asked for, 400 is ample and a truncated reply (which is no score) stops being possible.
+    maxTokens: 400,
     system: SCORE_SYSTEM_PROMPT,
     user: scoreJobBlock(input.job),
   };

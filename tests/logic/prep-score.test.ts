@@ -11,6 +11,7 @@ import {
   scoreOf,
   scoreRequestFor,
   SCORE_SCORER_VERSION,
+  SCORE_SYSTEM_PROMPT,
 } from "@overture/engine/prep/score";
 
 const candidate = {
@@ -114,16 +115,9 @@ function replyKey(job: ScoreJobInput): string {
 }
 
 describe("§8 step 6: scoring schema", () => {
-  test("sums the four anchored sub-scores in code", () => {
+  test("four numbers are the whole reply, and they sum in code", () => {
     const parsed = parseScoreReply(
-      JSON.stringify({
-        blockers: [],
-        level: 20,
-        logistics: 10,
-        reasons: ["one", "two"],
-        role_fit: 40,
-        skills: 30,
-      }),
+      JSON.stringify({ level: 20, logistics: 10, role_fit: 40, skills: 30 }),
     );
 
     expect(parsed).not.toBeNull();
@@ -132,74 +126,81 @@ describe("§8 step 6: scoring schema", () => {
     ).toBe(100);
   });
 
+  test("a reply that still carries prose scores the same, because prose is ignored", () => {
+    // An older prompt's reply, or a model that volunteers reasons: the numbers still count.
+    const parsed = parseScoreReply(
+      JSON.stringify({
+        blockers: ["wrong_field"],
+        level: 4,
+        logistics: 5,
+        reasons: [
+          "The posting asks for territory ownership and a quota, which the resume never shows.",
+          "A second reason.",
+        ],
+        role_fit: 0,
+        skills: 0,
+      }),
+    );
+
+    expect(
+      scoreOf(parsed ?? { level: 0, logistics: 0, role_fit: 0, skills: 0 }),
+    ).toBe(9);
+  });
+
   test("rejects a reply outside the anchors instead of coercing it", () => {
     expect(
       parseScoreReply(
-        JSON.stringify({
-          blockers: [],
-          level: 19,
-          logistics: 10,
-          reasons: ["one", "two"],
-          role_fit: 40,
-          skills: 30,
-        }),
+        JSON.stringify({ level: 19, logistics: 10, role_fit: 40, skills: 30 }),
+      ),
+    ).toBeNull();
+    expect(
+      parseScoreReply(
+        JSON.stringify({ level: 20, logistics: 10, role_fit: 40 }),
       ),
     ).toBeNull();
     expect(parseScoreReply("a score of 90")).toBeNull();
     expect(parseScoreReply(null)).toBeNull();
   });
 
-  test("a complete reply whose reasons run long still scores", () => {
-    const longReason =
-      "The posting asks for territory ownership, pipeline generation and closing deals with a quota, which the resume never shows at any employer in its history.";
+  test("the prompt asks for the four numbers and no prose", () => {
+    expect(SCORE_SYSTEM_PROMPT).not.toContain("reasons");
+    expect(SCORE_SYSTEM_PROMPT).not.toContain("blockers");
 
-    const parsed = parseScoreReply(
-      JSON.stringify({
-        blockers: ["wrong_field"],
-        level: 4,
-        logistics: 5,
-        reasons: [longReason, "A second reason that is short."],
-        role_fit: 0,
-        skills: 0,
-      }),
-    );
-
-    expect(parsed).not.toBeNull();
-    expect(longReason.length).toBeGreaterThan(110);
-    expect(parsed?.reasons[0]?.length).toBe(110);
-    expect(parsed?.reasons[0]).toBe(longReason.slice(0, 110));
-    expect(
-      scoreOf(parsed ?? { level: 0, logistics: 0, role_fit: 0, skills: 0 }),
-    ).toBe(9);
+    for (const key of ["role_fit", "skills", "level", "logistics"]) {
+      expect(SCORE_SYSTEM_PROMPT).toContain(key);
+    }
   });
 
-  test("the reply gets enough output tokens for the whole JSON object", () => {
+  test("the output budget fits four numbers, so a long posting cannot truncate the reply", () => {
     const request = scoreRequestFor({
       customId: "score-job-a",
       candidate,
-      job: jobs[0] ?? jobA,
+      job: {
+        ...(jobs[0] ?? jobA),
+        description: "A long posting. ".repeat(500),
+      },
     });
 
-    // 400 truncated a real reply mid-string, and a truncated reply is no score at all.
-    expect(request.maxTokens).toBeGreaterThanOrEqual(700);
+    // The reply is ~40 tokens of JSON whatever the posting says; the budget leaves room and truncation stops
+    // being possible (a truncated reply is no score at all, which is how every card used to end up unscored).
+    expect(request.maxTokens).toBeGreaterThanOrEqual(100);
+    expect(request.maxTokens).toBeLessThanOrEqual(400);
   });
 
   test("a truncated reply is no score, never a guess", () => {
     expect(
-      parseScoreReply(
-        '{"role_fit":0,"skills":0,"level":4,"logistics":5,"blockers":[],"reasons":["one","two',
-      ),
+      parseScoreReply('{"role_fit":0,"skills":0,"level":4,"logist'),
     ).toBeNull();
   });
 
-  test("the request is the v1 prompt with the job after the candidate", () => {
+  test("the request is the scoring prompt with the job after the candidate", () => {
     const request = scoreRequestFor({
       customId: "score-0",
       candidate,
       job: jobs[0] ?? jobA,
     });
 
-    expect(SCORE_SCORER_VERSION).toBe("score-v1");
+    expect(SCORE_SCORER_VERSION).toBe("score-v2");
     expect(request.system).toContain("role_fit");
     expect(request.purpose).toBe("prep_score");
     expect(request.user).toContain("JOB:");
