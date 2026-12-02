@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Register — Sample Company Careers</title>
+  </head>
+  <body class="sf-careersite">
+    <main id="careersite-main">
+      <div role="alert">
+        An account with this email already exists. Sign in instead.
+      </div>
+      <form
+        method="post"
+        action="/career/register"
+        id="registerForm"
+        data-careersite-form="register"
+      >
+        <input id="email" name="email" type="email" />
+        <input id="password" name="password" type="password" />
+        <input id="confirmPassword" name="confirmPassword" type="password" />
+        <button type="submit" id="registerSubmit">Register</button>
+      </form>
+    </main>
+  </body>
+</html>
