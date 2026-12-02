@@ -210,5 +210,25 @@ describe("prepare one Greenhouse application", () => {
     expect(calls[0]?.user).toContain("places: Berlin, Germany");
     expect(calls[0]?.user).toContain("work modes: remote");
     expect(engine.applications.detail(seeded.applicationId).score).toBe(100);
+
+    const stored = engine.database.sqlite
+      .query<{ data: string }, [string]>(
+        "select data from events where application_id = ? and kind = 'prep.score'",
+      )
+      .all(seeded.applicationId);
+
+    expect(stored).toHaveLength(1);
+    expect(JSON.parse(stored[0]?.data ?? "{}")).toEqual({
+      level: 20,
+      logistics: 10,
+      roleFit: 40,
+      skills: 30,
+    });
+
+    const detail = engine.applications.detail(seeded.applicationId);
+
+    expect(detail.timeline.some((event) => event.kind === "prep.score")).toBe(
+      false,
+    );
   });
 });

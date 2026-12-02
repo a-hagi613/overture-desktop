@@ -255,6 +255,20 @@ export const SCORE_CONCURRENCY = 3;
 /** How many unscored ready cards one retry pass re-asks the model about. */
 export const SCORE_RETRIES_PER_PASS = 5;
 
+/** The four sub-scores the scorer adds up, as the Matches table shows them. */
+export interface ScoreBreakdown {
+  roleFit: number;
+  skills: number;
+  level: number;
+  logistics: number;
+}
+
+/** One card's score and the sub-scores it was added from. */
+export interface ScoreDetail {
+  score: number;
+  breakdown: ScoreBreakdown;
+}
+
 /**
  * Scores every ready card for the review queue (`§8` step 6).
  *
@@ -265,10 +279,13 @@ export const SCORE_RETRIES_PER_PASS = 5;
  * Owner-approved deviation from §8 step 6, which says "Haiku batch": no Anthropic batch is submitted, because a
  * batch answers hours later and the card has to be reviewable at once.
  *
+ * This variant keeps the four sub-scores beside the total, so the Matches table can show them; `scoreCards`
+ * remains the plain-number door older callers use.
+ *
  * @param input The AI client, the candidate and the jobs.
- * @returns A score per job the model answered. Missing jobs keep a null score and stay in the queue.
+ * @returns A score and its breakdown per job the model answered. Missing jobs keep a null score.
  */
-export async function scoreCards(input: {
+export async function scoreCardsDetailed(input: {
   ai: AiClient;
   candidate: ScoreCandidateInput;
   jobs: readonly ScoreJobInput[];
@@ -278,8 +295,8 @@ export async function scoreCards(input: {
    * Claims one of the day's scoring slots before a card is sent (issue #65). Null or absent means no daily cap.
    */
   claim?: (() => boolean) | null;
-}): Promise<Map<string, number>> {
-  const scores = new Map<string, number>();
+}): Promise<Map<string, ScoreDetail>> {
+  const scores = new Map<string, ScoreDetail>();
   const queue = [...input.jobs];
   const workModes = input.workModes ?? [];
 
@@ -301,10 +318,19 @@ export async function scoreCards(input: {
       const parsed = parseScoreReply(reply.text);
 
       if (parsed !== null) {
-        scores.set(
-          job.id,
-          workModeScore(scoreOf(parsed), job.workplace ?? null, workModes),
-        );
+        scores.set(job.id, {
+          breakdown: {
+            level: parsed.level,
+            logistics: parsed.logistics,
+            roleFit: parsed.role_fit,
+            skills: parsed.skills,
+          },
+          score: workModeScore(
+            scoreOf(parsed),
+            job.workplace ?? null,
+            workModes,
+          ),
+        });
       }
     } catch {
       // A card the model could not grade keeps a null score and stays in the queue; the next pass asks again.
@@ -339,6 +365,24 @@ export async function scoreCards(input: {
   );
 
   return scores;
+}
+
+/**
+ * Scores every ready card for the review queue (`§8` step 6), returning only the totals.
+ *
+ * @param input The AI client, the candidate and the jobs.
+ * @returns A score per job the model answered. Missing jobs keep a null score and stay in the queue.
+ */
+export async function scoreCards(input: {
+  ai: AiClient;
+  candidate: ScoreCandidateInput;
+  jobs: readonly ScoreJobInput[];
+  workModes?: readonly ScoreWorkMode[];
+  claim?: (() => boolean) | null;
+}): Promise<Map<string, number>> {
+  const details = await scoreCardsDetailed(input);
+
+  return new Map([...details].map(([id, detail]) => [id, detail.score]));
 }
 
 /** One card in the review queue, ordered by score. */

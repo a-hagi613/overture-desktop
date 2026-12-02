@@ -34,8 +34,8 @@ import type {
   PlannedField,
   QuestionMapper,
 } from "./answer-plan.ts";
-import { scoreCards } from "./score.ts";
-import type { ScoreWorkMode } from "./score.ts";
+import { scoreCardsDetailed } from "./score.ts";
+import type { ScoreBreakdown, ScoreWorkMode } from "./score.ts";
 import { writeDocument } from "./writing.ts";
 import type { WritingOutcome } from "./writing.ts";
 
@@ -106,6 +106,8 @@ export interface PreparedCard {
   documents: ApplicationDocument[];
   flags: KnockoutFlag[];
   score: number | null;
+  /** The four sub-scores behind the total, when this preparation scored the card (`§8` step 6). */
+  scoreBreakdown?: ScoreBreakdown | null;
   /** False while any required field is empty: the UI keeps Approve disabled (§8 step 4). */
   approvable: boolean;
   /** True when a step could not run because AI work is unavailable; the scheduler retries later. */
@@ -469,11 +471,12 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
   }
 
   let score: number | null = null;
+  let scoreBreakdown: ScoreBreakdown | null = null;
 
   if (ai === null) {
     timeline.push("no score: AI work is unavailable");
   } else {
-    const scores = await scoreCards({
+    const scores = await scoreCardsDetailed({
       ai,
       candidate: { resume: input.resumeText, targets: input.targets },
       claim: input.scoreAllowance?.claim ?? null,
@@ -490,7 +493,10 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
       workModes: input.workModes ?? [],
     });
 
-    score = scores.get(job.id) ?? null;
+    const detail = scores.get(job.id);
+
+    score = detail?.score ?? null;
+    scoreBreakdown = detail?.breakdown ?? null;
 
     if (score === null) {
       timeline.push("no score this run");
@@ -546,6 +552,7 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
     documents,
     flags,
     score,
+    scoreBreakdown,
     approvable,
     deferred,
     formSignature: read.signature,

@@ -303,6 +303,11 @@ function timelineAndFlags(
       continue;
     }
 
+    if (row.kind === "prep.score") {
+      // The score's sub-scores are read by the Matches table, not a step the person took.
+      continue;
+    }
+
     timeline.push({
       id: String(row.id),
       at: row.at,

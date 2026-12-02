@@ -8,6 +8,7 @@ import {
   parseScoreReply,
   SCORE_CONCURRENCY,
   scoreCards,
+  scoreCardsDetailed,
   scoreOf,
   scoreRequestFor,
   SCORE_SCORER_VERSION,
@@ -234,6 +235,39 @@ describe("§8 step 6: every card is scored in the same preparation", () => {
       ["job-b", 4],
       ["job-c", 44],
     ]);
+  });
+
+  test("keeps the four sub-scores beside the total, so Matches can show the breakdown", async () => {
+    const ai = messageClient({
+      [replyKey(jobA)]: replyFor(TOP, []),
+    });
+
+    const details = await scoreCardsDetailed({ ai, candidate, jobs: [jobA] });
+
+    expect(details.get("job-a")).toEqual({
+      breakdown: { level: 20, logistics: 10, roleFit: 40, skills: 30 },
+      score: 100,
+    });
+  });
+
+  test("the total carries the work-mode adjustment; the breakdown keeps what the model returned", async () => {
+    const onsite = { ...jobA, workplace: "onsite" as const };
+
+    const ai = messageClient({
+      [replyKey(onsite)]: replyFor(TOP, []),
+    });
+
+    const details = await scoreCardsDetailed({
+      ai,
+      candidate,
+      jobs: [onsite],
+      workModes: ["remote"],
+    });
+
+    expect(details.get("job-a")).toEqual({
+      breakdown: { level: 20, logistics: 10, roleFit: 40, skills: 30 },
+      score: 90,
+    });
   });
 
   test("a failed call leaves that card unscored and the others scored", async () => {

@@ -31,6 +31,7 @@ import {
   MatchCountRequestSchema,
   MatchCountResponseSchema,
   MatchPreviewResponseSchema,
+  MatchesQuerySchema,
   NeedsYouResolveRequestSchema,
   OnboardingProgressSchema,
   OnboardingStartResponseSchema,
@@ -101,6 +102,8 @@ import {
 } from "./security.ts";
 import type { ApiSecurityConfig } from "./security.ts";
 import { serveWebDist } from "./static.ts";
+import { dashboardOf } from "./dashboard.ts";
+import { MatchesQueryError, matchesOf } from "./matches.ts";
 
 /**
  * The mailbox routes answer 503 when a build (a unit test) has not wired the store.
@@ -197,6 +200,41 @@ const NO_RESPONSE = undefined;
 
 function errorBody(code: string, message: string) {
   return { error: { code, message } };
+}
+
+/** The `GET /api/v1/matches` query keys; a missing or empty value means the field was not asked for. */
+const MATCHES_QUERY_KEYS = [
+  "sort",
+  "family",
+  "workMode",
+  "minScore",
+  "state",
+  "limit",
+  "cursor",
+] as const;
+
+/** The Matches query values the request actually carried. */
+type MatchesQueryInput = Partial<
+  Record<(typeof MATCHES_QUERY_KEYS)[number], string>
+>;
+
+/**
+ * Reads only the Matches query the contract knows, ignoring anything else in the URL.
+ * @param params The request's search parameters.
+ * @returns The present values, ready for the shared query schema.
+ */
+function matchesQueryOf(params: URLSearchParams): MatchesQueryInput {
+  const query: MatchesQueryInput = {};
+
+  for (const key of MATCHES_QUERY_KEYS) {
+    const value = params.get(key);
+
+    if (value !== null && value !== "") {
+      query[key] = value;
+    }
+  }
+
+  return query;
 }
 
 async function readJsonBody(
@@ -582,6 +620,42 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
   app.get("/api/v1/today", (context) =>
     context.json(TodaySummarySchema.parse(dependencies.store.today())),
   );
+
+  app.get("/api/v1/dashboard", (context) =>
+    context.json(
+      dashboardOf({
+        clock: dependencies.clock,
+        database: dependencies.database,
+        store: dependencies.store,
+        vault: dependencies.vault,
+      }),
+    ),
+  );
+
+  app.get("/api/v1/matches", (context) => {
+    const parsed = MatchesQuerySchema.safeParse(
+      matchesQueryOf(new URL(context.req.url).searchParams),
+    );
+
+    if (!parsed.success) {
+      return badRequest(
+        context,
+        "sort must be score, posted or company; family, work mode, minimum score, state, limit and cursor must match the API",
+      );
+    }
+
+    try {
+      return context.json(
+        matchesOf({ database: dependencies.database }, parsed.data),
+      );
+    } catch (error) {
+      if (error instanceof MatchesQueryError) {
+        return badRequest(context, error.message);
+      }
+
+      throw error;
+    }
+  });
 
   app.get("/api/v1/applications", (context) => {
     const requested = context.req.query("state");

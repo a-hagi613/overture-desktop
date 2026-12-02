@@ -21,6 +21,10 @@ import {
   NeedsYouReasonSchema,
   AUTH_ENGINE_ROUTES,
   BILLING_ENGINE_ROUTES,
+  DASHBOARD_ENGINE_ROUTES,
+  DashboardResponseSchema,
+  MatchesResponseSchema,
+  MatchesQuerySchema,
   ONBOARDING_ENGINE_ROUTES,
   OnboardingProgressSchema,
   OnboardingStartResponseSchema,
@@ -591,6 +595,56 @@ describe("§11.1 desktop sign-in contracts", () => {
       "POST /api/v1/billing/checkout",
       "POST /api/v1/billing/portal",
     ]);
+  });
+});
+
+describe("§9 Home and Matches contracts", () => {
+  test("declares the dashboard and Matches routes without touching the 17 spec routes", () => {
+    expect(
+      DASHBOARD_ENGINE_ROUTES.map((route) => `${route.method} ${route.path}`),
+    ).toEqual(["GET /api/v1/dashboard", "GET /api/v1/matches"]);
+    expect(ENGINE_ROUTES).toHaveLength(17);
+  });
+
+  test("defaults the Matches query to the highest score first, 25 a screen", () => {
+    expect(MatchesQuerySchema.parse({})).toEqual({ limit: 25, sort: "score" });
+    expect(MatchesQuerySchema.safeParse({ limit: 101 }).success).toBe(false);
+  });
+
+  test("parses a dashboard body and a Matches screen", () => {
+    const zero = { confirmed: 0, day: "2026-12-03", sent: 0 };
+
+    expect(
+      DashboardResponseSchema.safeParse({
+        now: "2026-12-03T18:00:00.000Z",
+        ranges: {
+          "7D": { days: 7, points: [zero] },
+          "30D": { days: 30, points: [zero] },
+          "90D": { days: 90, points: [zero] },
+        },
+        sending: { pauseReason: null, running: true },
+        setup: { missing: [], readyToSend: true },
+        timeZone: "UTC",
+        today: {
+          confirmed: 0,
+          dailyCap: 10,
+          inProgress: 0,
+          needsYou: 0,
+          ready: 0,
+          remaining: 10,
+          sent: 0,
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      MatchesResponseSchema.safeParse({
+        items: [],
+        nextCursor: null,
+        sort: "score",
+        total: 0,
+      }).success,
+    ).toBe(true);
   });
 });
 
