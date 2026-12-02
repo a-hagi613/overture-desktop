@@ -1,4 +1,5 @@
 import { LoadingNote } from "../components/onboarding/loading-note.tsx";
+import { WaitingForAccountPanel } from "../components/accounts/waiting-for-account-panel.tsx";
 import { BoardLane } from "../components/board/board-lane.tsx";
 import { useLiveBoard } from "../lib/live-board.ts";
 import { reviewCopy } from "../lib/review-copy.ts";
@@ -36,6 +37,8 @@ export function BoardRoute() {
           {live ? reviewCopy.board.live : reviewCopy.board.offline}
         </p>
       </header>
+
+      <WaitingForAccountPanel />
 
       {applications.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">

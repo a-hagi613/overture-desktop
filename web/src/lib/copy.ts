@@ -399,6 +399,43 @@ export const copy = {
     mailTestFailed: "The connection check did not run. Try again.",
     mailPasswordStored: "Saved encrypted. Overture never shows it again.",
   },
+  accounts: {
+    heading: "Waiting for an account",
+    intro:
+      "Workday and SuccessFactors show the form only to a signed-in candidate. Create the employer account here, or sign in yourself.",
+    count: (n: number) => `${n} ${n === 1 ? "job" : "jobs"}`,
+    needsAccount: (employer: string) => `Needs a ${employer} account`,
+    emailUsed: (email: string) => `Email used: ${email}`,
+    noEmail:
+      "No account email is set yet. Add one in Settings, then come back here.",
+    viewPosting: "View posting",
+    createAction: "Create account and read the form",
+    signInInstead: "Sign in myself instead",
+    openLiveView: "Open Live view",
+    dialog: {
+      title: (employer: string) => `Create a ${employer} account?`,
+      body: "Overture creates one candidate account with this employer, accepts its terms and reads the application form. Nothing is submitted, and no application card exists yet.",
+      consent: (employer: string) =>
+        `I accept ${employer}'s candidate-account terms and privacy notice`,
+      terms: "Terms",
+      privacy: "Privacy notice",
+      confirm: "Create account and read the form",
+      cancel: "Cancel",
+      close: "Close",
+    },
+    creating:
+      "Creating the account and reading the form. This can take a few minutes.",
+    needsPerson: (reason: string) => `Needs you: ${reason}`,
+    needsPersonHandoff:
+      "Finish this step in Live view. Overture will not guess.",
+    exists: "You already have an account. Sign in myself instead.",
+    rateLimited: "Too many account requests for now. Try this job again later.",
+    inFlight: "An account for this employer is already being created.",
+    notDiscovered: "This job has moved on. Refresh and check again.",
+    emailMissing: "Add an account email in Settings first.",
+    termsRequired: "Tick the terms first to continue.",
+    failed: "The account step did not start. Try again in a moment.",
+  },
 } as const;
 
 /**
