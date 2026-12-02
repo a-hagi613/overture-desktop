@@ -501,6 +501,54 @@ test.describe("onboarding and settings", () => {
     ).toBeVisible({ timeout: 2500 });
   });
 
+  test("explains a scanned PDF and lets the same file be retried", async ({
+    page,
+  }) => {
+    const seed = freshSeed();
+
+    await mockEngine(page, seed);
+    await page.goto("/onboarding/resume");
+
+    await page.route("**/api/v1/resume", async (route) => {
+      await route.fulfill({
+        body: JSON.stringify({
+          error: {
+            code: "resume_unreadable",
+            message: "the PDF has no text layer",
+          },
+        }),
+        contentType: "application/json",
+        status: 400,
+      });
+    });
+
+    const scan = {
+      buffer: Buffer.from("%PDF-1.4 fixture scan"),
+      mimeType: "application/pdf",
+      name: "scan.pdf",
+    };
+
+    await page.getByTestId("resume-file").setInputFiles(scan);
+
+    // A scan has no text layer, so the message says so instead of claiming the same file can be retried as-is.
+    await expect(page.getByRole("alert")).toContainText("no readable text", {
+      timeout: 5000,
+    });
+    // The input is cleared, so choosing the same file again fires a fresh read.
+    expect(
+      await page
+        .getByTestId("resume-file")
+        .evaluate((element) =>
+          element instanceof HTMLInputElement ? element.files?.length : -1,
+        ),
+    ).toBe(0);
+
+    await page.unroute("**/api/v1/resume");
+    await page.getByTestId("resume-file").setInputFiles(scan);
+
+    await expect(page.getByText(RESUME_LINES[0] ?? "")).toBeVisible();
+  });
+
   test("a fresh user completes onboarding Steps 1–6, then changes Settings", async ({
     page,
   }) => {

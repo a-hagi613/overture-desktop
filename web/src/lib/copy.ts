@@ -84,6 +84,8 @@ export const copy = {
     notPdf: "Upload a PDF file.",
     readFailed:
       "We could not read that resume. Try the same file again or another PDF.",
+    scanned:
+      "That PDF has no readable text. If it is a scan or a photo, export a PDF with selectable text and try again.",
     factsHeading: "What we found",
     factsEmpty: "Nothing was found. You can type it in the next step.",
     linesHeading: "Resume lines",
