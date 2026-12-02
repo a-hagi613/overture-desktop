@@ -40,6 +40,8 @@ export const DEFAULT_MONTHLY_AI_BUDGET_MICROS = 5_000_000;
 export interface ServerEnv {
   ACCOUNT: DurableObjectNamespace;
   RELAY: DurableObjectNamespace;
+  /** The built phone app (`server/phone-dist`), served only under `/app`. */
+  ASSETS?: { fetch: (request: Request) => Promise<Response> };
   PUBLIC_ORIGIN?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

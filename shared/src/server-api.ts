@@ -123,6 +123,12 @@ export const PushResponseSchema = z.object({
   refused: z.number().int().nonnegative(),
 });
 
+/** `GET /v1/push/config`: the VAPID public key the phone subscribes with. Public by design, so no session is needed. */
+export const PushConfigResponseSchema = z.object({
+  /** The base64url public key, or null when the Worker has no VAPID configuration yet. */
+  publicKey: z.string().min(1).nullable(),
+});
+
 export const PushSubscribeRequestSchema = z.object({
   endpoint: z.url(),
   p256dh: z.string().min(1),
@@ -184,6 +190,7 @@ export const SERVER_ROUTES = [
   { method: "GET", path: "/v1/ai/batches/:id" },
   { method: "POST", path: "/v1/push" },
   { method: "POST", path: "/v1/push/subscribe" },
+  { method: "GET", path: "/v1/push/config" },
   { method: "POST", path: "/v1/pair/start" },
   { method: "POST", path: "/v1/pair/finish" },
   { method: "GET", path: "/v1/pair/status" },
@@ -193,6 +200,7 @@ export const SERVER_ROUTES = [
   { method: "GET", path: "/" },
   { method: "GET", path: "/download" },
   { method: "GET", path: "/app" },
+  { method: "GET", path: "/app/*" },
 ] as const;
 
 /** The paths the server serves as static assets (`§4.2`). */

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { answerFrame } from "@overture/engine/relay/relay-client";
 import type { LocalAnswer } from "@overture/engine/relay/relay-client";
 import {
+  confirmPairing,
   pairFromQr,
   requestFromDesktop,
 } from "@overture/web/phone/relay-client";
@@ -56,6 +57,7 @@ async function responded(status: number, body: string): Promise<Response> {
  */
 function memoryStore(): PhoneStore & { held: () => PhonePairing | null } {
   let held: PhonePairing | null = null;
+  let pending: PhonePairing | null = null;
 
   return {
     read: async () =>
@@ -64,6 +66,24 @@ function memoryStore(): PhoneStore & { held: () => PhonePairing | null } {
       }),
     write: async (next: PhonePairing) => {
       held = next;
+
+      return new Promise<void>((resolve) => {
+        resolve();
+      });
+    },
+    readPending: async () =>
+      new Promise<PhonePairing | null>((resolve) => {
+        resolve(pending);
+      }),
+    writePending: async (next: PhonePairing) => {
+      pending = next;
+
+      return new Promise<void>((resolve) => {
+        resolve();
+      });
+    },
+    clearPending: async () => {
+      pending = null;
 
       return new Promise<void>((resolve) => {
         resolve();
@@ -191,6 +211,9 @@ async function pairPhone(desktop: Desktop) {
 
   await desktop.adopt(phonePublic);
 
+  // The user compares the 6-digit match on both screens and confirms it; only then does the phone read.
+  await confirmPairing(store);
+
   return { store, result };
 }
 
@@ -207,7 +230,12 @@ describe("§13 phone pairs from the QR without sending the secret", () => {
     });
 
     expect(result).toBe("paired");
-    expect(store.held()?.relayId).toBe(RELAY_ID);
+    // The pairing waits for the match in its own slot; the working pairing is not written until it is confirmed.
+    expect(store.held()).toBeNull();
+    expect(await store.readPending()).toMatchObject({
+      relayId: RELAY_ID,
+      confirmed: false,
+    });
     expect(bodies.join(" ")).not.toContain(desktop.secret);
   });
 

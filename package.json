@@ -16,6 +16,8 @@
     "dev": "bun run scripts/dev.ts",
     "tauri": "tauri",
     "server:dev": "wrangler dev --config server/wrangler.jsonc",
+    "phone:dev": "vite --config web/vite.phone.config.ts",
+    "phone:build": "find server/phone-dist -mindepth 1 -maxdepth 1 ! -name .gitkeep -exec rm -rf {} + && vite build --config web/vite.phone.config.ts",
     "admin": "bun run server/src/admin.ts",
     "fmt": "bun fmt",
     "fmt:check": "bun fmt --check",

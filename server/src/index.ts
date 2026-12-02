@@ -8,8 +8,11 @@
 
 import { Hono } from "hono";
 
+import { PushConfigResponseSchema } from "@overture/shared/server-api";
+
 import { RelayAdmitResponseSchema } from "./routes/relay.ts";
-import { appPlaceholderPage, downloadPage, landingPage } from "./pages.ts";
+import { downloadPage, landingPage } from "./pages.ts";
+import { servePhoneApp } from "./phone-app.ts";
 import { hardenResponse } from "./security.ts";
 import type { ServerEnv } from "./env.ts";
 
@@ -23,7 +26,19 @@ app.get("/", (c) => c.html(landingPage()));
 
 app.get("/download", (c) => c.html(downloadPage()));
 
-app.get("/app", (c) => c.html(appPlaceholderPage()));
+/** The phone app's public VAPID key (`docs/SPEC.md` §13). Public by design, so it needs no session. */
+app.get("/v1/push/config", (c) =>
+  c.json(
+    PushConfigResponseSchema.parse({
+      publicKey: c.env.VAPID_PUBLIC_KEY || null,
+    }),
+  ),
+);
+
+/** The built phone PWA, under `/app` only (`docs/SPEC.md` §4.3). Registered before `/v1/*` and the account pages. */
+app.get("/app", async (c) => servePhoneApp(c.req.raw, c.env.ASSETS));
+
+app.get("/app/*", async (c) => servePhoneApp(c.req.raw, c.env.ASSETS));
 
 /** Headers the admission check needs; everything else from the client stays out of the AccountDO request. */
 const ADMISSION_HEADERS = [

@@ -103,6 +103,7 @@ describe("§4.2 the overture-next Worker configuration", () => {
       "minify",
       "observability",
       "vars",
+      "assets",
       "durable_objects",
       "migrations",
     ]);
