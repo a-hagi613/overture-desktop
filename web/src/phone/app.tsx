@@ -20,18 +20,18 @@ export const phoneRoutes: RouteObject[] = [
       { index: true, element: <TodayScreen /> },
       {
         path: "ready",
-        element: <ListScreen state="ready" heading={phoneCopy.list.ready} />,
+        element: <ListScreen list="ready" heading={phoneCopy.list.ready} />,
       },
       {
         path: "needs-you",
         element: (
-          <ListScreen state="needs_you" heading={phoneCopy.list.needsYou} />
+          <ListScreen list="needs_you" heading={phoneCopy.list.needsYou} />
         ),
       },
       {
         path: "submitted",
         element: (
-          <ListScreen state="submitted" heading={phoneCopy.list.submitted} />
+          <ListScreen list="submitted" heading={phoneCopy.list.submitted} />
         ),
       },
       { path: "applications/:id", element: <ApplicationScreen /> },

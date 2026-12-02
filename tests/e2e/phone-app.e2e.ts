@@ -67,6 +67,26 @@ const NEEDS_YOU: ApplicationSummary = {
   needsYouReason: "missing_answer",
 };
 
+const CONFIRMED: ApplicationSummary = {
+  ...READY,
+  id: "app_confirmed_1",
+  jobId: "job_confirmed_1",
+  title: "Data Engineer",
+  state: "confirmed",
+  submittedAt: "2026-12-02T09:00:00.000Z",
+};
+
+const MAYBE_SUBMITTED: ApplicationSummary = {
+  ...READY,
+  id: "app_maybe_1",
+  jobId: "job_maybe_1",
+  title: "Release Manager",
+  state: "maybe_submitted",
+  needsYouReason: "adapter_error",
+};
+
+const ALL = [READY, NEEDS_YOU, CONFIRMED, MAYBE_SUBMITTED];
+
 const DETAIL: ApplicationDetail = {
   ...READY,
   applyUrl: "https://boards.example.test/job/ready-1",
@@ -148,12 +168,15 @@ function answerFor(path: string) {
   }
 
   if (route === "/api/v1/applications") {
-    let list: ApplicationSummary[] = [];
+    let list: ApplicationSummary[] = ALL;
 
     if (query.includes("state=needs_you")) {
       list = [NEEDS_YOU];
     } else if (query.includes("state=ready")) {
       list = [READY];
+    } else if (query.includes("state=submitted")) {
+      // The engine filters by the exact state; this fixture has no plain `submitted` card.
+      list = [];
     }
 
     return { status: 200, body: JSON.stringify(list) };
@@ -353,6 +376,29 @@ test.describe("§13 phone screens against a fake paired desktop", () => {
 
     await page.goto(`${PHONE}needs-you`);
     await expect(page.getByText("Operations Analyst")).toBeVisible();
+  });
+
+  test("a confirmed card stays in Submitted and an unknown result shows in Needs you", async ({
+    page,
+  }) => {
+    const { qr } = await fakeDesktop(page);
+
+    await pairThroughTheScreen(page, qr);
+
+    await page.goto(`${PHONE}submitted`);
+    await expect(page.getByText("Data Engineer")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /approve|edit|reject/iu }),
+    ).toHaveCount(0);
+
+    await page.goto(`${PHONE}needs-you`);
+    await expect(page.getByText("Release Manager")).toBeVisible();
+
+    // Ready shows only ready cards, not the confirmed or unknown ones.
+    await page.goto(`${PHONE}ready`);
+    await expect(page.getByText("Support Engineer")).toBeVisible();
+    await expect(page.getByText("Data Engineer")).toHaveCount(0);
+    await expect(page.getByText("Release Manager")).toHaveCount(0);
   });
 
   test("the Needs you count on Today opens the Needs you list", async ({
