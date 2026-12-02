@@ -27,6 +27,11 @@ import {
 } from "../../engine/src/mail/host.ts";
 import { ImapSession } from "../../engine/src/mail/imap/protocol.ts";
 import type { ImapTransport } from "../../engine/src/mail/imap/protocol.ts";
+import {
+  fakeMailAppPassword,
+  TEST_MAIL_HOST,
+  TEST_MAILBOX,
+} from "./fake-credentials.ts";
 import { createHarness } from "./engine-fixtures.ts";
 import type { EngineHarness } from "./engine-fixtures.ts";
 
@@ -115,7 +120,7 @@ function setup(options: { withMail?: boolean } = {}): Setup {
             testConnection: async () =>
               await Promise.resolve({
                 ok: true,
-                reason: "Connected to imap.gmail.com and opened the inbox.",
+                reason: `Connected to ${TEST_MAIL_HOST} and opened the inbox.`,
               }),
           },
     security: { allowedOrigins: [], token: TOKEN },
@@ -159,9 +164,9 @@ afterEach(async () => {
 });
 
 const MAILBOX = {
-  appPassword: "fixture app password",
-  host: "imap.gmail.com",
-  user: "alex@example.test",
+  appPassword: fakeMailAppPassword(),
+  host: TEST_MAIL_HOST,
+  user: TEST_MAILBOX,
 };
 
 describe("§15 mailbox route catalogue", () => {
@@ -177,8 +182,8 @@ describe("§15 mailbox route catalogue", () => {
 
 describe("§12 mailbox host parsing", () => {
   test("defaults to 993 and keeps an explicit port", () => {
-    expect(parseMailHost("imap.gmail.com")).toEqual({
-      host: "imap.gmail.com",
+    expect(parseMailHost("imap.example.test")).toEqual({
+      host: "imap.example.test",
       port: DEFAULT_IMAPS_PORT,
       secure: true,
     });
@@ -193,12 +198,12 @@ describe("§12 mailbox host parsing", () => {
     for (const raw of [
       "",
       " ",
-      "http://imap.gmail.com",
+      "http://imap.example.test",
       "imap gmail.com",
-      "imap.gmail.com:0",
-      "imap.gmail.com:70000",
-      "imap.gmail.com:port",
-      "user@imap.gmail.com",
+      "imap.example.test:0",
+      "imap.example.test:70000",
+      "imap.example.test:port",
+      "user@imap.example.test",
     ]) {
       expect(parseMailHost(raw)).toBeNull();
     }
@@ -229,11 +234,11 @@ describe("§12 connection-check rate limit", () => {
 
 describe("§12 connection check", () => {
   const credentials = {
-    appPassword: "fixture app password",
+    appPassword: fakeMailAppPassword(),
     host: "127.0.0.1",
     port: 993,
     secure: true,
-    user: "alex@example.test",
+    user: TEST_MAILBOX,
   };
 
   test("answers ok after a real conversation, without echoing the server", async () => {
@@ -312,8 +317,8 @@ describe("§15 mailbox routes", () => {
 
     expect(saved).toEqual({
       configured: true,
-      host: "imap.gmail.com",
-      user: "alex@example.test",
+      host: TEST_MAIL_HOST,
+      user: TEST_MAILBOX,
     });
 
     const [row] = engine.database.db.select().from(mailAccount).all();
@@ -344,7 +349,7 @@ describe("§15 mailbox routes", () => {
     ).toContain("TLS");
 
     const badHost = await call(server, "/api/v1/mail-account", {
-      body: JSON.stringify({ ...MAILBOX, host: "http://imap.gmail.com" }),
+      body: JSON.stringify({ ...MAILBOX, host: `http://${TEST_MAIL_HOST}` }),
       method: "PUT",
     });
 

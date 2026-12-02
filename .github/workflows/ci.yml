@@ -150,6 +150,8 @@ jobs:
         run: bunx playwright test --config tests/e2e/playwright.config.ts tests/e2e/onboarding-settings.e2e.ts --workers=1
       - name: Onboarding end-to-end against a real engine
         run: bunx playwright test --config tests/e2e/playwright.config.ts tests/e2e/onboarding-real-engine.e2e.ts --workers=1
+      - name: Verification mail setup end-to-end against a real engine
+        run: bunx playwright test --config tests/e2e/playwright.config.ts tests/e2e/mail-setup.e2e.ts --workers=1
 
   desktop-build:
     name: desktop-build

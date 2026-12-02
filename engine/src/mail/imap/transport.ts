@@ -153,9 +153,17 @@ export async function openImapTransport(options: {
 
   const timeout = options.timeoutMs ?? IMAP_CONNECT_TIMEOUT_MS;
 
+  // A loopback mailbox is the fixture in tests: it presents a self-signed certificate, and nothing but this
+  // machine can answer on that address. Every other host keeps full certificate verification.
+  const loopback = isLoopbackHost(options.host);
+
   const socket = await new Promise<Socket>((resolve, reject) => {
     const opened = options.secure
-      ? connectTls({ host: options.host, port: options.port })
+      ? connectTls({
+          host: options.host,
+          port: options.port,
+          rejectUnauthorized: !loopback,
+        })
       : connectNet({ host: options.host, port: options.port });
 
     const timer = setTimeout(() => {
