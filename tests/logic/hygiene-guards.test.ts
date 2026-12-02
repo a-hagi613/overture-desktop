@@ -12,8 +12,11 @@ import { join } from "node:path";
 
 import {
   findBunVersionDrift,
+  findMainCancellationProblems,
   findScheduledSpendProblems,
+  keepsRunningMainRun,
   readBunVersions,
+  readCancelInProgress,
   SPEND_ALLOWLIST,
 } from "../../scripts/workflow-config-guard.ts";
 import { findOffScaleDesignToken } from "../../scripts/design-scale-guard.ts";
@@ -316,6 +319,66 @@ describe("workflow-config-guard: dangerous triggers", () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("deleted.yml");
+  });
+});
+
+describe("workflow-config-guard: main runs are never cancelled", () => {
+  // Built from a variable so the literal GitHub expression is not mistaken for a template placeholder.
+  const dollar = "$";
+  const singleQuoted = `${dollar}{{ github.ref != 'refs/heads/main' }}`;
+  const doubleQuoted = `${dollar}{{ github.ref != "refs/heads/main" }}`;
+
+  test("ci.yml leaves the running push run on main alone", () => {
+    const source = readFileSync(join(workflowDirectory, "ci.yml"), "utf8");
+
+    expect(readCancelInProgress(source)).toBe(singleQuoted);
+    expect(keepsRunningMainRun(readCancelInProgress(source))).toBe(true);
+    expect(
+      findMainCancellationProblems([{ path: "ci.yml", source }]),
+    ).toStrictEqual([]);
+  });
+
+  test("keeps cancel-in-progress for pull requests", () => {
+    const source = [
+      "concurrency:",
+      `  group: ci-${dollar}{{ github.ref }}`,
+      `  cancel-in-progress: ${dollar}{{ github.event_name == 'pull_request' }}`,
+    ].join("\n");
+
+    expect(keepsRunningMainRun(readCancelInProgress(source))).toBe(false);
+  });
+
+  test("rejects a literal or missing value, which cancels main", () => {
+    for (const value of [
+      "true",
+      "false",
+      `${dollar}{{ github.ref != 'refs/heads/pr' }}`,
+    ]) {
+      expect(keepsRunningMainRun(value)).toBe(false);
+    }
+
+    expect(keepsRunningMainRun(null)).toBe(false);
+    expect(readCancelInProgress("name: CI\non: push\n")).toBeNull();
+  });
+
+  test("accepts either quote style and ignores a comment after the value", () => {
+    for (const expression of [singleQuoted, doubleQuoted]) {
+      expect(
+        readCancelInProgress(
+          `concurrency:\n  cancel-in-progress: ${expression} # keep main\n`,
+        ),
+      ).toBe(expression);
+      expect(keepsRunningMainRun(expression)).toBe(true);
+    }
+  });
+
+  test("flags a ci.yml whose cancel-in-progress is true", () => {
+    const source = "concurrency:\n  group: ci\n  cancel-in-progress: true\n";
+    const problems = findMainCancellationProblems([{ path: "ci.yml", source }]);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("cancels the running push run on main");
+    expect(findMainCancellationProblems([])).toStrictEqual([]);
   });
 });
 

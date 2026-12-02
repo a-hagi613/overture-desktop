@@ -16,7 +16,9 @@ on:
 concurrency:
   # The event name keeps the nightly run in its own group: it must never cancel, or be cancelled by, a push to main.
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request cancels its own superseded runs. A push to main never cancels the running one, so `main` always
+  # finishes a run: GitHub then keeps one running and the newest pending, even when merges arrive in a burst.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
