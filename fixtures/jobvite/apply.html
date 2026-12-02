@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body class="jv-page">
+    <main>
+      <h1>Sample Feature Analyst</h1>
+      <p class="jv-location">Toronto, Ontario</p>
+
+      <form name="consentForm" class="jv-form jv-consent" method="POST" action="/acme/job/JV-1001/apply">
+        <p>Before you apply, choose the country you are applying from.</p>
+        <label for="jv-country-select">Country</label>
+        <select id="jv-country-select">
+          <option value="">Select</option>
+          <option value="all">All Countries</option>
+          <option value="CA">Canada</option>
+        </select>
+        <button type="button" id="jv-consent-accept">I Accept</button>
+      </form>
+
+      <form name="scopeData.applyForm" id="applyForm" class="jv-form jv-application" method="POST" action="/acme/job/JV-1001/apply" hidden>
+        <div class="jv-field">
+          <label for="input-yNPjYfwD">First Name</label>
+          <input id="input-yNPjYfwD" name="input-yNPjYfwD" type="text" required />
+        </div>
+        <div class="jv-field">
+          <label for="input-yPPjYfwF">Last Name</label>
+          <input id="input-yPPjYfwF" name="input-yPPjYfwF" type="text" required />
+        </div>
+        <div class="jv-field">
+          <label for="input-yOPjYfwE">Email Address</label>
+          <input id="input-yOPjYfwE" name="input-yOPjYfwE" type="email" required />
+        </div>
+        <div class="jv-field">
+          <label for="input-ySPjYfwI">Phone</label>
+          <input id="input-ySPjYfwI" name="input-ySPjYfwI" type="tel" />
+        </div>
+        <div class="jv-field">
+          <label for="input-yV0qYfw3">Country</label>
+          <select id="input-yV0qYfw3" name="input-yV0qYfw3" required>
+            <option value="">Select</option>
+            <option value="United States">United States</option>
+            <option value="Canada">Canada</option>
+          </select>
+        </div>
+        <fieldset class="jv-field">
+          <legend>Are you authorised to work here?</legend>
+          <label for="work_yes"><input id="work_yes" name="yQ4kYfwW" type="radio" value="No" />No</label>
+          <label for="work_no"><input id="work_no" name="yQ4kYfwW" type="radio" value="Yes" />Yes</label>
+        </fieldset>
+        <fieldset class="jv-field">
+          <legend>Which languages do you speak?</legend>
+          <label for="lang_en"><input id="lang_en" name="yZ9kYfwL" type="checkbox" value="English" />English</label>
+          <label for="lang_fr"><input id="lang_fr" name="yZ9kYfwL" type="checkbox" value="French" />French</label>
+        </fieldset>
+        <div class="jv-field">
+          <label for="input-yA1kYfwM">Anything else we should know?</label>
+          <textarea id="input-yA1kYfwM" name="input-yA1kYfwM" rows="4"></textarea>
+        </div>
+        <fieldset class="jv-field">
+          <legend>Are you willing to complete a background check?</legend>
+          <label for="bg_yes"><input id="bg_yes" name="f0" type="radio" value="Yes" />Yes</label>
+          <label for="bg_no"><input id="bg_no" name="f0" type="radio" value="No" />No</label>
+        </fieldset>
+        <div class="jv-field">
+          <label for="input-f1">University Attended</label>
+          <input id="input-f1" name="input-f1" type="text" />
+        </div>
+        <div class="jv-field">
+          <label for="input-date8">Earliest start date</label>
+          <input id="input-date8" name="input-date8" type="date" required />
+        </div>
+        <button type="submit">Submit</button>
+      </form>
+
+      <section id="attachResume" class="jv-attach">
+        <label for="file-input-0">Resume</label>
+        <input id="file-input-0" name="file-input-0" type="file" accept=".pdf,.doc,.docx" />
+        <ul id="attachResume-list"></ul>
+      </section>
+    </main>
+
+    <script>
+      angular.module("preloadedData", []).constant("preloadedData", {
+        applyFields: [
+          {"fieldType":"Name","name":"First Name","required":true,"fieldId":-1,"viewFieldEId":"yNPjYfwD"},
+          {"fieldType":"Name","name":"Last Name","required":true,"fieldId":-2,"viewFieldEId":"yPPjYfwF"},
+          {"fieldType":"Email","name":"Email Address","required":true,"fieldId":-3,"viewFieldEId":"yOPjYfwE"},
+          {"fieldType":"Phone","name":"Phone","required":false,"fieldId":-8,"viewFieldEId":"ySPjYfwI"},
+          {"fieldType":"DropDown","name":"Country","required":true,"fieldId":-7,"viewFieldEId":"yV0qYfw3","values":[{"key":"United States","value":"United States"},{"key":"Canada","value":"Canada"}]},
+          {"fieldType":"Radio","name":"Are you authorised to work here?","required":true,"fieldId":148281,"viewFieldEId":"yQ4kYfwW","values":[{"key":"No","value":"No"},{"key":"Yes","value":"Yes"}]},
+          {"fieldType":"CheckBox","name":"Which languages do you speak?","required":false,"fieldId":148282,"viewFieldEId":"yZ9kYfwL","values":[{"key":"English","value":"English"},{"key":"French","value":"French"}]},
+          {"fieldType":"TextArea","name":"Anything else we should know?","required":false,"fieldId":148283,"viewFieldEId":"yA1kYfwM"}
+        ],
+        preScreeningFormFields: {"name":"Sample screening","section":[{"element":[
+          {"elementNo":"0","required":false,"fields":[{"fieldId":"f0","fieldType":"Radio","name":"Are you willing to complete a background check?","required":true,"values":[{"key":"Yes","value":"Yes"},{"key":"No","value":"No"}]}]},
+          {"elementNo":"1","required":false,"fields":[{"fieldId":"f1","fieldType":"Name","name":"University Attended","required":false}]},
+          {"elementNo":"2","required":false,"fields":[{"fieldId":"date8","fieldType":"Date","name":"Earliest start date","required":true}]}
+        ]}]}
+      });
+    </script>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

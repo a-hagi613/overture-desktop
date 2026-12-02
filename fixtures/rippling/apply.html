@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="rippling-ats">
+      <h1>Sample Feature Analyst</h1>
+      <p>Toronto, Ontario</p>
+
+      <form id="newsletter" class="newsletter" method="post" action="/newsletter">
+        <label for="newsletter_email">Email</label>
+        <input id="newsletter_email" name="newsletter_email" type="email" />
+        <button type="submit">Subscribe</button>
+      </form>
+
+      <form data-testid="rippling-application-form" method="post" action="/sample-company/jobs/RIP-1001/apply" enctype="multipart/form-data">
+        <div class="form-field">
+          <label for="firstName">First Name<span aria-hidden="true">*</span></label>
+          <input id="firstName" name="firstName" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="lastName">Last Name<span aria-hidden="true">*</span></label>
+          <input id="lastName" name="lastName" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span aria-hidden="true">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="hearAboutUs">How did you hear about us?</label>
+          <select id="hearAboutUs" name="hearAboutUs">
+            <option value="">Select...</option>
+            <option value="Job board">Job board</option>
+            <option value="LinkedIn">LinkedIn</option>
+            <option value="Referral">Referral</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="country">Country</label>
+          <div class="select__container">
+            <input
+              id="country"
+              name="country"
+              type="text"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="country-listbox"
+              autocomplete="off"
+              data-options="Canada,United Kingdom,United States"
+            />
+            <ul id="country-listbox" role="listbox" hidden></ul>
+          </div>
+        </div>
+        <fieldset class="form-field">
+          <legend>Are you legally authorised to work in Canada?<span aria-hidden="true">*</span></legend>
+          <label for="work_auth_yes"><input id="work_auth_yes" name="workAuth" type="radio" value="Yes" required />Yes</label>
+          <label for="work_auth_no"><input id="work_auth_no" name="workAuth" type="radio" value="No" />No</label>
+        </fieldset>
+        <fieldset class="form-field">
+          <legend>Which tools do you use?</legend>
+          <label for="skills_ts"><input id="skills_ts" name="skills" type="checkbox" value="TypeScript" />TypeScript</label>
+          <label for="skills_sql"><input id="skills_sql" name="skills" type="checkbox" value="SQL" />SQL</label>
+          <label for="skills_figma"><input id="skills_figma" name="skills" type="checkbox" value="Figma" />Figma</label>
+        </fieldset>
+        <div class="form-field">
+          <label for="resume">Resume<span aria-hidden="true">*</span></label>
+          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

@@ -18,6 +18,7 @@ import type {
   AdapterFillFailure,
   AdapterFillReport,
   AdapterPlan,
+  AdapterProblem,
   AdapterVerification,
   AtsAdapter,
 } from "../index.ts";
@@ -45,8 +46,14 @@ export interface PortalAdapterConfig {
   confirmationSources?: readonly string[];
   /** The board's own posting-to-apply URL rule, when it serves the form on a separate route. */
   applyUrl?: (url: string) => string | null;
-  /** Runs after navigation and before the form opens, e.g. to accept a consent gate. */
-  prepare?: (page: Page) => Promise<void>;
+  /** Runs after navigation and before the form opens, e.g. to accept a consent gate. Returns false to refuse. */
+  prepare?: (
+    page: Page,
+  ) => Promise<boolean | undefined> | Promise<void> | boolean;
+  /** The page-level resume input for boards that portal it outside the form (Jobvite). */
+  pageResumeSelector?: string;
+  /** Copy the board shows when the employer has closed the posting; a fill never starts on that page. */
+  closed?: RegExp;
 }
 
 const isFileField = (field: AdapterField) => field.fieldType === "file";
@@ -66,6 +73,7 @@ const failureFor = (field: AdapterField): AdapterFillFailure => ({
  * @param page The page the driver opened.
  * @param plan The approved plan, whose URL is the posting the user approved.
  * @param config The board's form contract.
+ * @returns False when the posting is closed or the board's gate refused, so nothing is filled.
  */
 async function openTarget(
   page: Page,
@@ -79,7 +87,20 @@ async function openTarget(
     await page.goto(target, { waitUntil: "domcontentloaded" });
   }
 
-  await config.prepare?.(page);
+  if (config.closed !== undefined && (await pageSays(page, config.closed))) {
+    return false;
+  }
+
+  return (await config.prepare?.(page)) !== false;
+}
+
+async function pageSays(page: Page, pattern: RegExp) {
+  const text = await page
+    .locator("body")
+    .textContent()
+    .catch(() => null);
+
+  return pattern.test(text ?? "");
 }
 
 /**
@@ -100,6 +121,62 @@ async function writeAnswer(scope: FormScope, field: AdapterField) {
 }
 
 /**
+ * Uploads the approved resume into the board's resume control: the page-level control a board portals outside
+ * the form when it declares one, otherwise the one file input the plan's resume belongs to.
+ *
+ * @param page The page the driver opened.
+ * @param scope The one verified form.
+ * @param plan The approved answers and resume.
+ * @param config The board's form contract.
+ * @param resumeField The planned upload field, when the plan has one.
+ * @returns True when the file landed in a control.
+ */
+async function uploadResume(
+  page: Page,
+  scope: FormScope,
+  plan: AdapterPlan,
+  config: PortalAdapterConfig,
+  resumeField: AdapterField | null,
+) {
+  if (plan.resume === null) {
+    return true;
+  }
+
+  if (config.pageResumeSelector !== undefined) {
+    const input = page.locator(config.pageResumeSelector).first();
+
+    if ((await input.count()) === 0) {
+      return false;
+    }
+
+    try {
+      await input.setInputFiles({
+        buffer: Buffer.from(plan.resume.bytes),
+        mimeType: "application/pdf",
+        name: plan.resume.filename,
+      });
+    } catch {
+      return false;
+    }
+
+    return true;
+  }
+
+  const resumeId =
+    plan.resume.fieldName ??
+    (resumeField === null ? null : await fieldIdFor(scope, resumeField));
+
+  return (
+    resumeId !== null &&
+    (await uploadFile(scope, resumeId, {
+      bytes: plan.resume.bytes,
+      mimeType: "application/pdf",
+      name: plan.resume.filename,
+    }))
+  );
+}
+
+/**
  * Opens the board's form and writes every approved answer, with human typing and pauses (`§10.2`).
  *
  * The resume is uploaded after the text controls, because a board's resume parser can re-render the form and
@@ -115,7 +192,9 @@ export async function fillPortalForm(
   plan: AdapterPlan,
   config: PortalAdapterConfig,
 ): Promise<AdapterFillReport> {
-  await openTarget(page, plan, config);
+  if (!(await openTarget(page, plan, config))) {
+    return { failures: [], filled: 0, formFound: false, skipped: 0 };
+  }
 
   const scope = await openApplyForm(page, config.formSelector);
 
@@ -161,22 +240,20 @@ export async function fillPortalForm(
   const resumeField = resumeFieldOf(plan);
 
   if (plan.resume !== null) {
-    const resumeId =
-      plan.resume.fieldName ??
-      (resumeField === null ? null : await fieldIdFor(scope, resumeField));
-
-    const uploaded =
-      resumeId !== null &&
-      (await uploadFile(scope, resumeId, {
-        bytes: plan.resume.bytes,
-        mimeType: "application/pdf",
-        name: plan.resume.filename,
-      }));
+    const uploaded = await uploadResume(page, scope, plan, config, resumeField);
 
     if (uploaded) {
       filled += 1;
-    } else if (resumeField !== null) {
-      failures.push(failureFor(resumeField));
+    } else {
+      failures.push(
+        resumeField === null
+          ? {
+              fieldName: plan.resume.fieldName,
+              fieldType: "file",
+              label: "Resume",
+            }
+          : failureFor(resumeField),
+      );
     }
   }
 
@@ -200,25 +277,118 @@ export async function verifyPortalForm(
   const captcha = await detectCaptcha(page);
   const resumeField = resumeFieldOf(plan);
 
-  const expectations = plan.fields.map((field) => ({
-    answer: field.answer,
-    fieldName: field.fieldName,
-    fieldType: field.fieldType,
-    file:
-      plan.resume !== null && resumeField === field
-        ? { name: plan.resume.filename, size: plan.resume.bytes.byteLength }
-        : null,
-    label: field.label,
-    options: [...field.options],
-    required: field.required,
-  }));
+  const expectations = plan.fields
+    .filter(
+      (field) =>
+        !(config.pageResumeSelector !== undefined && isFileField(field)),
+    )
+    .map((field) => ({
+      answer: field.answer,
+      fieldName: field.fieldName,
+      fieldType: field.fieldType,
+      file:
+        plan.resume !== null && resumeField === field
+          ? { name: plan.resume.filename, size: plan.resume.bytes.byteLength }
+          : null,
+      label: field.label,
+      options: [...field.options],
+      required: field.required,
+    }));
+
+  if (
+    plan.resume !== null &&
+    resumeField === null &&
+    config.pageResumeSelector === undefined
+  ) {
+    expectations.push({
+      answer: null,
+      fieldName: plan.resume.fieldName,
+      fieldType: "file",
+      file: {
+        name: plan.resume.filename,
+        size: plan.resume.bytes.byteLength,
+      },
+      label: "Resume",
+      options: [],
+      required: true,
+    });
+  }
 
   const verdict = await preflightForm(page, expectations, config.formSelector);
 
+  const problems: AdapterProblem[] = [...verdict.problems];
+
+  if (config.pageResumeSelector !== undefined) {
+    const finding = await pageResumeProblem(
+      page,
+      plan,
+      config.pageResumeSelector,
+    );
+
+    if (finding !== null) {
+      problems.push(finding);
+    }
+  }
+
+  const outcome: AdapterVerification["outcome"] =
+    verdict.outcome === "ok" && problems.length > 0
+      ? "form_changed"
+      : verdict.outcome;
+
+  return { captcha, outcome, problems };
+}
+
+/**
+ * Diffs a page-level resume control against the approved resume (`§10.4`).
+ *
+ * @param page The page the fill ran on.
+ * @param plan The approved answers and resume.
+ * @param selector The page-level upload selector.
+ * @returns The file mismatch, or null when the control holds the approved file.
+ */
+async function pageResumeProblem(
+  page: Page,
+  plan: AdapterPlan,
+  selector: string,
+): Promise<AdapterProblem | null> {
+  if (plan.resume === null) {
+    return null;
+  }
+
+  const live = await page
+    .locator(selector)
+    .first()
+    .evaluate((element) => {
+      if (
+        !(element instanceof HTMLInputElement) ||
+        element.type !== "file" ||
+        element.files?.length !== 1
+      ) {
+        return null;
+      }
+
+      const [file] = [...element.files];
+
+      return file === undefined ? null : { name: file.name, size: file.size };
+    })
+    .catch(() => null);
+
+  if (
+    live !== null &&
+    live.name === plan.resume.filename &&
+    live.size === plan.resume.bytes.byteLength
+  ) {
+    return null;
+  }
+
   return {
-    captcha,
-    outcome: verdict.outcome,
-    problems: verdict.problems,
+    answer: plan.resume.filename,
+    fieldName: selector,
+    fieldType: "file",
+    kind: "file_mismatch",
+    label: "Resume",
+    options: [],
+    unexpected: false,
   };
 }
 

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="position">
+      <section class="position-description">
+        <h1>Sample Feature Analyst</h1>
+        <p class="location">Toronto, Ontario</p>
+        <p>Sample posting text. This role analyses product usage for a sample team.</p>
+      </section>
+
+      <form id="newsletter" class="newsletter" method="post" action="/newsletter">
+        <label for="newsletter-email">Email</label>
+        <input id="newsletter-email" name="email" type="email" />
+        <button type="submit">Subscribe</button>
+      </form>
+
+      <div id="react-root">
+        <form id="application-form" class="application-form" method="post" action="/p/101-sample-feature-analyst/apply" enctype="multipart/form-data">
+          <div class="form-group">
+            <label for="q-5f0ad0d4c1a2b3">First Name<span aria-hidden="true">*</span></label>
+            <input id="q-5f0ad0d4c1a2b3" name="5f0ad0d4c1a2b3" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="q-5f0ad0d4c1a2c4">Last Name<span aria-hidden="true">*</span></label>
+            <input id="q-5f0ad0d4c1a2c4" name="5f0ad0d4c1a2c4" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="q-5f0ad0d4c1a2d5">Email<span aria-hidden="true">*</span></label>
+            <input id="q-5f0ad0d4c1a2d5" name="5f0ad0d4c1a2d5" type="email" required />
+          </div>
+          <div class="form-group">
+            <label for="q-8cb2cdf5b5e901">Are you currently located in the sample area?<span aria-hidden="true">*</span></label>
+            <select id="q-8cb2cdf5b5e901" name="8cb2cdf5b5e901" required>
+              <option value="">Please select</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+          <fieldset class="form-group">
+            <legend>Are you able to work from the office?</legend>
+            <label for="q-b8c4719e8d1501_yes"><input id="q-b8c4719e8d1501_yes" name="b8c4719e8d1501" type="radio" value="Yes" />Yes</label>
+            <label for="q-b8c4719e8d1501_no"><input id="q-b8c4719e8d1501_no" name="b8c4719e8d1501" type="radio" value="No" />No</label>
+          </fieldset>
+          <div class="form-group">
+            <label for="q-d0cd5b667ddc01">Link to your website or portfolio</label>
+            <input id="q-d0cd5b667ddc01" name="d0cd5b667ddc01" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="q-a1b2c3d4e5f601">Anything else we should know?</label>
+            <textarea id="q-a1b2c3d4e5f601" name="a1b2c3d4e5f601" rows="4"></textarea>
+          </div>
+          <div class="form-group">
+            <label for="q-b7a1d5b1c20101">Resume<span aria-hidden="true">*</span></label>
+            <input id="q-b7a1d5b1c20101" name="b7a1d5b1c20101" type="file" accept=".pdf,.doc,.docx" required />
+          </div>
+          <button type="submit">Submit application</button>
+        </form>
+      </div>
+    </main>
+
+    <script id="portal-data" type="application/json">
+      {
+        "data": {
+          "questions": [
+            {
+              "questions": [
+                {
+                  "_id": "5f0ad0d4c1a2b3",
+                  "required": true,
+                  "text": "First Name",
+                  "type": { "id": "text", "name": "Text" }
+                },
+                {
+                  "_id": "5f0ad0d4c1a2c4",
+                  "required": true,
+                  "text": "Last Name",
+                  "type": { "id": "text", "name": "Text" }
+                },
+                {
+                  "_id": "5f0ad0d4c1a2d5",
+                  "required": true,
+                  "text": "Email",
+                  "type": { "id": "email", "name": "Email" }
+                },
+                {
+                  "_id": "8cb2cdf5b5e901",
+                  "options": [{ "text": "Yes" }, { "text": "No" }],
+                  "required": true,
+                  "text": "Are you currently located in the sample area?",
+                  "type": { "id": "dropdown", "name": "Dropdown List" }
+                },
+                {
+                  "_id": "b8c4719e8d1501",
+                  "options": [{ "text": "Yes" }, { "text": "No" }],
+                  "required": false,
+                  "text": "Are you able to work from the office?",
+                  "type": { "id": "multiplechoice", "name": "Multiple Choice" }
+                },
+                {
+                  "_id": "d0cd5b667ddc01",
+                  "required": false,
+                  "text": "Link to your website or portfolio",
+                  "type": { "id": "text", "name": "Text" }
+                },
+                {
+                  "_id": "a1b2c3d4e5f601",
+                  "required": false,
+                  "text": "Anything else we should know?",
+                  "type": { "id": "textarea", "name": "Long Text" }
+                },
+                {
+                  "_id": "b7a1d5b1c20101",
+                  "required": true,
+                  "text": "Resume",
+                  "type": { "id": "file", "name": "File" }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    </script>
+  </body>
+</html>

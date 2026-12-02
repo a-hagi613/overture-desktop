@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="posting">
+      <form id="new_application" class="application-form" method="post" action="/en/postings/ghi-789/applications">
+        <div class="form-field">
+          <label for="first_name">First name</label>
+          <input id="first_name" name="application_form[application][first_name]" type="text" required />
+        </div>
+        <div class="form-field">
+          <div class="h-captcha" data-sitekey="10000000-ffff-ffff-ffff-000000000004">
+            Please verify that you are human
+          </div>
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+  </body>
+</html>

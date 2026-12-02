@@ -45,11 +45,22 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+      - name: Cache the Rust build (cargo registry, target directory)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The Tauri workspace; its `target` directory sits beside Cargo.toml.
+          workspaces: shell/src-tauri
+          # One cache per OS and bundle target, so Windows NSIS and macOS DMG never restore each other's artifacts.
+          key: ${{ matrix.bundles }}
+          # A shared key lets the tag release reuse the nightly build's artifacts on the same OS.
+          shared-key: overture-shell
+          # A pull request (the reusable call from ci.yml) restores but never saves, so it cannot poison the cache
+          # main warms from; the nightly schedule saves on main, and a manual dispatch may save in its own branch
+          # scope, which is how the warm timing was measured.
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       - run: bun install --frozen-lockfile
       - name: Compile the engine sidecar and stage the migrations resource
         run: bun run scripts/build-sidecar.ts
-      - name: Rust unit tests for the sidecar contract and keep-awake policy
-        run: cargo test --manifest-path shell/src-tauri/Cargo.toml --lib
       - name: Build the ${{ matrix.bundles }} installer
         uses: tauri-apps/tauri-action@v0
         env:
@@ -58,6 +69,10 @@ jobs:
           projectPath: .
           tauriScript: bun run tauri
           args: --bundles ${{ matrix.bundles }}
+      - name: Rust unit tests for the sidecar contract and keep-awake policy
+        # After the installer on purpose: `tauri build` compiles the release dependencies, and `cargo test --release`
+        # then reuses them instead of a debug build compiling the whole Tauri tree a second time from scratch.
+        run: cargo test --manifest-path shell/src-tauri/Cargo.toml --release --lib
       - name: Packaged smoke test
         run: bun run scripts/packaged-smoke.ts
       - name: Upload the installer

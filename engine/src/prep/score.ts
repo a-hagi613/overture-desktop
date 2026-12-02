@@ -29,11 +29,14 @@ export const SCORE_BLOCKERS = [
 
 export type ScoreBlocker = (typeof SCORE_BLOCKERS)[number];
 
+/** The longest reason a card shows; a longer one is cut, never allowed to fail the whole score. */
+export const SCORE_REASON_MAX_CHARS = 110;
+
 const scoreReplySchema = z.object({
   blockers: z.array(z.enum(SCORE_BLOCKERS)),
   level: z.union([z.literal(0), z.literal(4), z.literal(12), z.literal(20)]),
   logistics: z.union([z.literal(0), z.literal(5), z.literal(10)]),
-  reasons: z.array(z.string().trim().min(1).max(110)).min(2).max(3),
+  reasons: z.array(z.string().trim().min(1)).min(2).max(3),
   role_fit: z.union([
     z.literal(0),
     z.literal(15),
@@ -64,7 +67,17 @@ export function parseScoreReply(text: string | null): ScoreReply | null {
   try {
     const parsed = scoreReplySchema.safeParse(JSON.parse(json));
 
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) {
+      return null;
+    }
+
+    // The model overshoots the 110-character limit; the score is still good, so the reason is cut to fit the card.
+    return {
+      ...parsed.data,
+      reasons: parsed.data.reasons.map((reason) =>
+        reason.slice(0, SCORE_REASON_MAX_CHARS).trim(),
+      ),
+    };
   } catch {
     return null;
   }
@@ -160,7 +173,9 @@ export function scoreRequestFor(input: {
     cachePrefix: scoreCandidatePrefix(input.candidate),
     customId: input.customId,
     purpose: "prep_score",
-    maxTokens: 400,
+    // The whole JSON object has to fit: 400 truncated a real reply mid-string, and a truncated reply is no score.
+    // 700 still cut the wordiest replies (sales postings the model explains at length), so the budget is 1200.
+    maxTokens: 1200,
     system: SCORE_SYSTEM_PROMPT,
     user: scoreJobBlock(input.job),
   };
