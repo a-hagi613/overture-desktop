@@ -892,7 +892,8 @@ test.describe("a fresh user against a real engine", () => {
           fullPage: true,
           path: join(SCREENSHOT_DIR, "real-plan-1280-light.png"),
         });
-        await page.getByRole("button", { name: "Use dark theme" }).click();
+        await page.getByRole("button", { name: "Account menu" }).click();
+        await page.getByRole("menuitem", { name: "Use dark theme" }).click();
         await page.screenshot({
           fullPage: true,
           path: join(SCREENSHOT_DIR, "real-plan-1280-dark.png"),

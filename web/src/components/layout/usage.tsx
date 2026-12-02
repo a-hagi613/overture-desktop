@@ -93,7 +93,7 @@ export function UsageCard() {
       )}
       <Link
         className={`${buttonVariants({ variant: subscribed ? "secondary" : "primary", size: "default" })} mt-2.5 w-full`}
-        to="/settings#settings-account"
+        to="/profile/billing"
       >
         <span>
           {subscribed ? copy.shell.usageManage : copy.shell.usageUpgrade}

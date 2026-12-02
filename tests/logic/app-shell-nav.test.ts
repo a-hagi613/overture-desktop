@@ -33,22 +33,22 @@ describe("app shell navigation", () => {
     ]);
   });
 
-  test("the Profile group uses Overture's labels, in Overture's order, and points at the Settings sections", () => {
+  test("the Profile group uses Overture's labels, in Overture's order, and points at the Profile pages", () => {
     expect(NAV_PROFILE.map((item) => item.label)).toEqual([
       "Resume & Cover Letter",
       "Job Preferences",
       "Saved answers",
     ]);
     expect(NAV_PROFILE.map((item) => item.to)).toEqual([
-      "/settings#settings-details",
-      "/settings#settings-preferences",
-      "/settings#settings-bank",
+      "/profile/resume",
+      "/profile/preferences",
+      "/profile/answers",
     ]);
   });
 
   test("Health sits in the account menu and Settings is reached from Account settings; Matches, Inbox, Calendar and Onboarding are not in the sidebar", () => {
     expect(NAV_ACCOUNT_EXTRAS.map((item) => item.to)).toEqual(["/health"]);
-    expect(NAV_SETTINGS.to).toBe("/settings");
+    expect(NAV_SETTINGS.to).toBe("/profile/account");
 
     const everything = [
       ...NAV_APPLICATIONS,
@@ -73,26 +73,21 @@ describe("app shell navigation", () => {
     expect(counts).toEqual({ ready: 2, needsYou: 1 });
   });
 
-  test("isNavActive matches a route; a Settings anchor needs its own hash; Settings alone matches the page", () => {
+  test("isNavActive matches a route by its path; a page with no hash matches its own path", () => {
     expect(isNavActive("/board", "/board", "")).toBe(true);
     expect(isNavActive("/board", "/review", "")).toBe(false);
-    expect(
-      isNavActive("/settings#settings-bank", "/settings", "#settings-bank"),
-    ).toBe(true);
-    expect(
-      isNavActive("/settings#settings-bank", "/settings", "#settings-mail"),
-    ).toBe(false);
-    expect(isNavActive("/settings", "/settings", "#settings-bank")).toBe(true);
-    expect(isNavActive("/settings", "/review", "")).toBe(false);
+    expect(isNavActive("/profile/answers", "/profile/answers", "")).toBe(true);
+    expect(isNavActive("/profile/answers", "/profile/billing", "")).toBe(false);
+    expect(isNavActive("/profile/account", "/profile/account/mail", "")).toBe(
+      false,
+    );
   });
 });
 
 describe("narrow-window title", () => {
   test("the top bar names the page on screen, and the Settings section it is on", () => {
     expect(navTitleForPath("/needs-you", "")).toBe("Review");
-    expect(navTitleForPath("/settings", "#settings-bank")).toBe(
-      "Saved answers",
-    );
+    expect(navTitleForPath("/profile/answers", "")).toBe("Saved answers");
     expect(navTitleForPath("/application/1", "")).toBe("Overture");
   });
 });

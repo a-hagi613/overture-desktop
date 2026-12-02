@@ -27,17 +27,17 @@ export const NAV_PROFILE: readonly NavDestination[] = [
   {
     key: "resume",
     label: copy.nav.profileMenu.resume,
-    to: "/settings#settings-details",
+    to: "/profile/resume",
   },
   {
     key: "preferences",
     label: copy.nav.profileMenu.preferences,
-    to: "/settings#settings-preferences",
+    to: "/profile/preferences",
   },
   {
     key: "details",
     label: copy.nav.profileMenu.details,
-    to: "/settings#settings-bank",
+    to: "/profile/answers",
   },
 ];
 
@@ -50,7 +50,7 @@ export const NAV_ACCOUNT_EXTRAS: readonly NavDestination[] = [
 export const NAV_SETTINGS: NavDestination = {
   key: "settings",
   label: copy.nav.settings,
-  to: "/settings",
+  to: "/profile/account",
 };
 
 /**

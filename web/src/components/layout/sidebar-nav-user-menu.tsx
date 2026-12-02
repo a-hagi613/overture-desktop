@@ -131,7 +131,7 @@ export function SidebarNavUserMenu({
           </Label>
           <Separator className="my-1 h-px bg-border" />
           <Item asChild className={ITEM_CLASS}>
-            <Link onClick={onNavigate} to="/settings#settings-account">
+            <Link onClick={onNavigate} to="/profile/billing">
               <CreditCard
                 aria-hidden="true"
                 className="h-4 w-4 shrink-0 text-muted-foreground"
@@ -140,7 +140,7 @@ export function SidebarNavUserMenu({
             </Link>
           </Item>
           <Item asChild className={ITEM_CLASS}>
-            <Link onClick={onNavigate} to="/settings#settings-account">
+            <Link onClick={onNavigate} to="/profile/account">
               <Settings
                 aria-hidden="true"
                 className="h-4 w-4 shrink-0 text-muted-foreground"
