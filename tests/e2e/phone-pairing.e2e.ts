@@ -185,6 +185,45 @@ async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
 }
 
 /**
+ * Writes one line to the test log.
+ * @param line The text to write.
+ * @returns Nothing.
+ */
+function log(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
+/**
+ * Prints what the page does while the card is under test, so a failure on a runner that cannot be reproduced locally
+ * shows the page's own errors in the CI log.
+ * @param page The page to watch.
+ * @returns Nothing.
+ */
+function reportPage(page: Page): void {
+  page.on("pageerror", (error) => {
+    log(`[pairing] pageerror: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") {
+      log(
+        `[pairing] console.${message.type()}: ${message.text().slice(0, 300)}`,
+      );
+    }
+  });
+}
+
+/**
+ * Logs the headings the Settings page renders, once it has loaded.
+ * @param page The page.
+ * @returns Nothing.
+ */
+async function logHeadings(page: Page): Promise<void> {
+  const headings = await page.locator("h1, h2").allTextContents();
+
+  log(`[pairing] headings: ${JSON.stringify(headings)}`);
+}
+
+/**
  * Opens Settings at one width and theme, starts a pairing, and saves the card as a screenshot.
  * @param page The page.
  * @param seed The engine state; reset to none first.
@@ -223,6 +262,7 @@ test.describe("phone pairing in Settings", () => {
   }) => {
     const seed = await freshSeed();
 
+    reportPage(page);
     await useTheme(page, "light");
     await page.route(`${ENGINE}/**`, async (route) => {
       await handleEngine(route, seed);
@@ -232,7 +272,13 @@ test.describe("phone pairing in Settings", () => {
 
     const card = page.getByRole("heading", { name: "Phone" });
 
-    await expect(card).toBeVisible();
+    try {
+      await expect(card).toBeVisible();
+    } catch (error: unknown) {
+      await logHeadings(page);
+      throw error;
+    }
+
     await page.getByRole("button", { name: "Pair a phone" }).click();
     await expect(
       page.getByRole("img", { name: "Pairing code for your phone" }),
@@ -273,9 +319,15 @@ test.describe("phone pairing in Settings", () => {
 
     await page.goto("/settings");
 
-    await expect(
-      page.getByRole("alert").filter({ hasText: "The code expired" }),
-    ).toBeVisible();
+    try {
+      await expect(
+        page.getByRole("alert").filter({ hasText: "The code expired" }),
+      ).toBeVisible();
+    } catch (error: unknown) {
+      await logHeadings(page);
+      throw error;
+    }
+
     await page.getByRole("button", { name: "Pair a phone" }).click();
     await expect(
       page.getByRole("img", { name: "Pairing code for your phone" }),
