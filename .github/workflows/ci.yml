@@ -283,9 +283,6 @@ jobs:
         run: >-
           xvfb-run -a bunx playwright test --config tests/e2e/playwright.config.ts
           ${PLAYWRIGHT_FILES}
-        run: >-
-          xvfb-run -a bunx playwright test --config tests/e2e/playwright.config.ts
-          ${{ steps.shard.outputs.playwright }}
       - name: Nothing selected
         if: steps.shard.outputs.files == ''
         run: echo "::notice::no browser fixture is reachable from this change; this shard is a no-op"
