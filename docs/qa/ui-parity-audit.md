@@ -16,6 +16,7 @@ without them.
 - Files live in `design/review/issue-182-audit/`. Overture reference images are named by their repository paths;
   where the pinned PNG is older than the current component, `0f52307d` code decides.
 - One GitHub issue per screen, all on **M1 · Approve without sending**.
+- Captures taken 2026-12-02. The audit is of `main` at `9fd13ec`; re-check the frame bullets once `ui-shell` lands.
 
 ## Summary
 
