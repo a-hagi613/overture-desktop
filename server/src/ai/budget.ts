@@ -116,6 +116,27 @@ export function estimateBatchCostMicros(body: JsonPayload): number {
   );
 }
 
+/**
+ * Whether every model in a batch is on the rate card.
+ *
+ * A batch the budget cannot price would be forwarded with a zero estimate and recorded at zero cost, so it would
+ * never be refused however much it spent. Only a well-formed, non-empty batch whose every request names a priced
+ * model may be forwarded.
+ * @param body The parsed batch request body.
+ * @returns True only for a batch the budget can price.
+ */
+export function batchModelsPriced(body: JsonPayload): boolean {
+  const parsed = batchEstimateSchema.safeParse(body);
+
+  if (!parsed.success || parsed.data.requests.length === 0) {
+    return false;
+  }
+
+  return parsed.data.requests.every((request) =>
+    isPricedModel(request.params.model),
+  );
+}
+
 export interface BudgetDecision {
   allowed: boolean;
   /** What the account has already spent this month. */

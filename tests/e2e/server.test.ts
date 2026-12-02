@@ -380,6 +380,26 @@ async function stripeSignature(payload: string): Promise<string> {
   return `t=${String(timestamp)},v1=${hex}`;
 }
 
+/**
+ * One batch request naming a model, with a large output ceiling, so the budget gate has something to price.
+ * @param model The model the batch asks Anthropic for.
+ * @returns The JSON batch body.
+ */
+function batchBody(model: string): string {
+  return JSON.stringify({
+    requests: [
+      {
+        custom_id: "c1",
+        params: {
+          max_tokens: 100_000,
+          messages: [{ content: "x".repeat(4000), role: "user" }],
+          model,
+        },
+      },
+    ],
+  });
+}
+
 async function deliverStripeEvent(body: StripeTestEvent): Promise<Response> {
   const payload = JSON.stringify(body);
 
@@ -1472,4 +1492,48 @@ describe("§15 server routes against wrangler dev", () => {
 
     expect(bad.status).toBe(400);
   }, 30_000);
+
+  test("the AI batch pass-through refuses a batch the budget cannot price", async () => {
+    const email = `ai-batch-guard-${String(Date.now())}@example.com`;
+
+    expect((await adminCall("invite", { email })).status).toBe(200);
+
+    google.setEmail(email);
+
+    // A fresh visitor address keeps this test out of the shared sign-in rate-limit bucket.
+    const flow = await startWebSignIn("198.51.100.31");
+
+    expect(flow.callback.status).toBe(302);
+
+    const auth = {
+      cookie: cookieHeader(flow.jar),
+      "content-type": "application/json",
+    };
+
+    // The same body priced properly crosses the month's allowance and is refused.
+    const priced = await fetch(`${base}/v1/ai/batches`, {
+      body: batchBody("claude-haiku-5-5"),
+      headers: auth,
+      method: "POST",
+    });
+
+    expect(priced.status).toBe(429);
+
+    // An unpriced model would estimate at zero and bypass the budget; a body the estimate cannot read is no better.
+    const unpriced = await fetch(`${base}/v1/ai/batches`, {
+      body: batchBody("claude-quantum-9"),
+      headers: auth,
+      method: "POST",
+    });
+
+    expect(unpriced.status).toBe(400);
+
+    const malformed = await fetch(`${base}/v1/ai/batches`, {
+      body: JSON.stringify({ requests: "not-an-array" }),
+      headers: auth,
+      method: "POST",
+    });
+
+    expect(malformed.status).toBe(400);
+  }, 60_000);
 });
