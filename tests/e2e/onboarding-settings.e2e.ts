@@ -487,7 +487,9 @@ test.describe("onboarding and settings", () => {
     await page.route(
       "**/src/components/settings/preferences-section.tsx*",
       async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 4000));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 4000);
+        });
         await route.continue();
       },
     );
