@@ -16,6 +16,7 @@ import type {
 import {
   liveMatchCount,
   preferencesFor,
+  previewMatches,
 } from "@overture/engine/sources/preferences";
 import type { SearchProfile } from "@overture/engine/sources/preferences";
 import {
@@ -50,15 +51,19 @@ function job(
 ): FreehireJobRecord {
   return normaliseFreehireJob({
     apply_url: `https://freehire.me/api/v1/go/${slug}`,
+    cities: ["Toronto"],
     company: "Northwind Labs",
     company_slug: "northwind-labs",
+    countries: ["ca"],
     created_at: new Date(NOW - ageMs).toISOString(),
     external_id: `northwindlabs:${slug}`,
-    location: "Remote",
+    location: "Toronto, ON, Canada",
     posted_at: new Date(NOW - ageMs).toISOString(),
     public_slug: slug,
+    regions: ["north_america"],
     source: "greenhouse",
     title: "Senior Backend Engineer",
+    work_mode: "onsite",
     ...overrides,
   });
 }
@@ -252,6 +257,87 @@ describe("the first run backfills seven days (§7.1)", () => {
   });
 });
 
+describe("the exact place match narrows the widened pull (ADR 0048)", () => {
+  test("drops a posting in the same country but outside the saved city", async () => {
+    const fake = fakeSource([
+      page([
+        job("toronto", 0, { cities: ["Toronto"], countries: ["ca"] }),
+        job("winnipeg", 0, { cities: ["Winnipeg"], countries: ["ca"] }),
+      ]),
+    ]);
+
+    const { service: search } = service(fake.source);
+
+    const report = await search.poll();
+
+    expect(report.found).toBe(2);
+    expect(report.kept).toBe(1);
+    expect(report.dropped.place_mismatch).toBe(1);
+  });
+
+  test("a remote posting open to the saved country still matches", async () => {
+    const fake = fakeSource([
+      page([
+        job("remote-ca", 0, {
+          cities: [],
+          countries: ["ca", "us"],
+          work_mode: "remote",
+        }),
+      ]),
+    ]);
+
+    const { service: search } = service(fake.source);
+
+    const report = await search.poll();
+
+    expect(report.kept).toBe(1);
+    expect(report.dropped.place_mismatch).toBe(0);
+  });
+
+  test("a same-named city in another country is not the saved place", async () => {
+    const fake = fakeSource([
+      page([job("ottawa-il", 0, { cities: ["Ottawa"], countries: ["us"] })]),
+    ]);
+
+    const { service: search } = service(fake.source, {
+      profiles: [profile({ places: ["city:ca:ottawa"] })],
+    });
+
+    const report = await search.poll();
+
+    expect(report.dropped.place_mismatch).toBe(1);
+    expect(report.kept).toBe(0);
+  });
+
+  test("the preview walks past non-matches and keeps FreeHire's order", async () => {
+    const fake = fakeSource([
+      page(
+        [
+          job("winnipeg", 0, { cities: ["Winnipeg"], countries: ["ca"] }),
+          job("toronto", 0, { cities: ["Toronto"], countries: ["ca"] }),
+          job("ottawa-il", 0, { cities: ["Ottawa"], countries: ["us"] }),
+          job("remote-ca", 0, {
+            cities: [],
+            countries: ["ca", "us"],
+            work_mode: "remote",
+          }),
+        ],
+        4,
+      ),
+    ]);
+
+    const matches = await previewMatches(
+      fake.source,
+      preferencesFor(profile()),
+    );
+
+    expect(matches.map((match) => match.public_slug)).toEqual([
+      "toronto",
+      "remote-ca",
+    ]);
+  });
+});
+
 describe("the poll turns postings into jobs (§7.1–§7.2)", () => {
   test("sends the profile's categories, title words and places, never a work mode", async () => {
     const fake = fakeSource([page([])]);
@@ -320,7 +406,9 @@ describe("the poll turns postings into jobs (§7.1–§7.2)", () => {
     const fake = fakeSource([
       page([
         normaliseFreehireJob({
+          cities: ["Toronto"],
           company: "Zeta",
+          countries: ["ca"],
           created_at: new Date(NOW).toISOString(),
           external_id: "zeta:1",
           public_slug: "zeta-roles",
@@ -364,7 +452,7 @@ describe("the poll turns postings into jobs (§7.1–§7.2)", () => {
       expect(stored?.applyUrl).toBe(
         "https://job-boards.greenhouse.io/northwindlabs/jobs/posting-a",
       );
-      expect(stored?.place).toBe("Remote");
+      expect(stored?.place).toBe("Toronto, ON, Canada");
       expect(stored?.companyId).toBe("company:northwindlabs.greenhouse.io");
     }
   });

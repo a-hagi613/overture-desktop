@@ -21,7 +21,11 @@ import { createMailService, openMailboxSession } from "./mail/service.ts";
 import { createEngineSourceService } from "./sources/engine-source-service.ts";
 import { createFreehireJobSource } from "./sources/freehire-client.ts";
 import { createCityLookup } from "./sources/place-catalog.ts";
-import { preferencesFor, searchQueryFor } from "./sources/preferences.ts";
+import {
+  preferencesFor,
+  previewMatches,
+  searchQueryFor,
+} from "./sources/preferences.ts";
 import type { SearchProfile } from "./sources/preferences.ts";
 import { createSearchService } from "./sources/search-service.ts";
 import { createSourceStore } from "./sources/store.ts";
@@ -158,21 +162,18 @@ async function startFromStdin(): Promise<void> {
       return [];
     }
 
-    const page = await freehire.search({
-      ...searchQueryFor(preferencesFor(withBackfill(profile))),
-      limit: 10,
-      offset: 0,
-    });
+    const matches = await previewMatches(
+      freehire,
+      preferencesFor(withBackfill(profile)),
+    );
 
-    return page.jobs
-      .filter((job) => job.closed_at === null)
-      .map((job) => ({
-        company: job.company,
-        id: job.public_slug,
-        place: job.location,
-        score: null,
-        title: job.title,
-      }));
+    return matches.map((job) => ({
+      company: job.company,
+      id: job.public_slug,
+      place: job.location,
+      score: null,
+      title: job.title,
+    }));
   };
 
   const aiEnvironment = aiConfigFromEnvironment(bunEnvironment());
