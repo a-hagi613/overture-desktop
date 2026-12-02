@@ -48,7 +48,20 @@ const PROVIDER_MARKERS: readonly {
 
 /** Text a challenge renders outside an iframe, used when no marker element survives. */
 const CAPTCHA_TEXT =
-  /\b(?:verify (?:that )?you are (?:a )?human|i'?m not a robot|complete the captcha|security check)\b/iu;
+  /\b(?:verify (?:that )?you are (?:a )?human|i'?m not a robot|complete the captcha|security check required)\b/iu;
+
+/**
+ * Whether page text carries a challenge's own copy.
+ *
+ * Ordinary security wording (a tenant's "security checks via SUPO" question, a "Security" footer link) is not a
+ * challenge; calling it one would pause a real submit for Live view.
+ *
+ * @param text The page's visible text.
+ * @returns True only for copy a captcha renders.
+ */
+export function captchaTextChallenge(text: string) {
+  return CAPTCHA_TEXT.test(text);
+}
 
 /**
  * Looks for a captcha on the page.
@@ -85,11 +98,11 @@ export async function detectCaptcha(page: Page): Promise<CaptchaDetection> {
     return { provider: found, present: true };
   }
 
-  const textPresent = await page.evaluate((pattern) => {
-    const body = document.body.textContent;
+  const bodyText = await page
+    .evaluate(() => document.body.textContent)
+    .catch(() => "");
 
-    return new RegExp(pattern, "iu").test(body);
-  }, CAPTCHA_TEXT.source);
-
-  return textPresent ? { provider: null, present: true } : NO_CAPTCHA;
+  return captchaTextChallenge(bodyText)
+    ? { provider: null, present: true }
+    : NO_CAPTCHA;
 }
