@@ -37,6 +37,7 @@ switches each one off, and `docs/SPEC.md` decides when a flag may flip. Flipping
 | `web/src/lib/auth-client.ts` | `authClient.revokeOtherSessions()` | A server-side session list and revoke endpoint reachable from the engine; the call refuses until then. |
 | `web/src/lib/auth-client.ts` | `authClient.signIn.magicLink()` | An email magic-link flow on the desktop; the engine only opens the Google sign-in page. |
 | `web/src/lib/auth-client.ts` | `authClient.signIn.social({ provider: "linkedin" })` | A LinkedIn provider on the account server; the desktop offers Google only and refuses the rest. |
+| `web/src/components/signin-card.tsx` | `GET /api/me` (`socialProviders`, `turnstileSiteKey`, `turnstileScriptUrl`, `adminOwnerEmail`) and `POST /api/auth/demo/sign-in` | A local answer the copied page can read: Google as the one provider, with no Turnstile and no demo account. Until then the copy hides its Google button and the desktop uses `/desktop/sign-in`. |
 | `web/src/lib/billing-api.ts` | `startCheckout()`, `openPortal()` returning a URL | The engine already opens the hosted page in the system browser, but the copied Overture page also assigns the URL in the webview. The desktop pages need a waiting state instead of navigating the app window; that is a UI decision outside this adapter. |
 
 | `web/src/lib/board-api.ts` | `ApplicationDetail.posting.salaryCurrency`, `salaryMinMinor`, `salaryMaxMinor`, `salaryPeriod` | Salary fields on the application detail (or the job posting read) |
