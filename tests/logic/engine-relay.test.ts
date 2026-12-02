@@ -456,3 +456,98 @@ describe("§13 engine relay is a no-op once stopped", () => {
     expect(connects).toBe(0);
   });
 });
+
+/**
+ * Waits until the value is set, up to a deadline.
+ * @param ready Returns the value once it is set, or null while it is not.
+ * @returns The value.
+ */
+async function settled<T>(ready: () => T | null): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const started = Date.now();
+
+    const timer = setInterval(() => {
+      const value = ready();
+
+      if (value !== null) {
+        clearInterval(timer);
+        resolve(value);
+      } else if (Date.now() - started > 3000) {
+        clearInterval(timer);
+        reject(new Error("the socket never received its handler"));
+      }
+    }, 5);
+  });
+}
+
+/** What the sign-out test's fake socket and token look like while the engine runs. */
+interface LiveSocket {
+  token: string | null;
+  deliver: ((text: string) => void) | null;
+  closedByEngine: boolean;
+}
+
+describe("§13 a signed-out desktop answers no frame on a socket it already opened", () => {
+  test("after sign-out, a phone frame on the open socket gets no answer and the socket is closed", async () => {
+    const { desktopKey, phoneKey } = await pairing();
+
+    const live: LiveSocket = {
+      token: "tok_one",
+      deliver: null,
+      closedByEngine: false,
+    };
+
+    const sent: string[] = [];
+    const replies: number[] = [];
+
+    const client = createRelayClient({
+      serverOrigin: "https://overture-next.example.test",
+      tokens: { get: () => live.token },
+      pairing: () => ({ relayId: RELAY_ID, key: desktopKey }),
+      answer: async () => {
+        replies.push(1);
+
+        return answered({ status: 200, body: "{}" });
+      },
+      connect: () => ({
+        send: (text: string) => {
+          sent.push(text);
+        },
+        close: () => {
+          live.closedByEngine = true;
+        },
+        onMessage: (handler: (text: string) => void) => {
+          live.deliver = handler;
+        },
+        onClose: () => undefined,
+      }),
+      wait: async () =>
+        new Promise<void>((resolve) => {
+          resolve();
+        }),
+    });
+
+    void client.start();
+
+    const deliver = await settled(() => live.deliver);
+
+    live.token = null;
+
+    const frame = await phoneFrame(phoneKey, "req_after_sign_out", 1, {
+      method: "GET",
+      path: "/api/v1/today",
+    });
+
+    deliver(frame);
+
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 100);
+    });
+
+    client.stop();
+
+    expect(replies).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(live.closedByEngine).toBe(true);
+  });
+});

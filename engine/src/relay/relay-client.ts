@@ -306,6 +306,20 @@ export function createRelayClient(
      * @param text The frame text as received.
      */
     async function deliver(text: string): Promise<void> {
+      // A socket opened while signed in must not answer after sign-out or unpairing: the token and the pairing are
+      // read again for every frame, and a socket that no longer has both is closed instead of answered.
+      const current = dependencies.pairing();
+
+      if (
+        dependencies.tokens.get() === null ||
+        current === null ||
+        current.key !== activeKey
+      ) {
+        socket.close();
+
+        return;
+      }
+
       const outcome = await answerFrame(text, {
         key: activeKey,
         relayId: activeRelayId,

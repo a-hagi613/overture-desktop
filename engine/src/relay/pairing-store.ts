@@ -1,7 +1,7 @@
 /**
  * The desktop's relay pairing, kept across restarts (`docs/SPEC.md` §13, §16). The relay key's raw bytes are sealed
  * with the database key, the same way the device token is, so a copied database file reveals neither the key nor the
- * relay id. A record that will not open or does not match the shape reads as no pairing, never as a guessed one.
+ * relay id. A record that will not open or does not match the shape reads as no pairing and is deleted, never guessed at.
  */
 
 import { eq } from "drizzle-orm";
@@ -71,11 +71,19 @@ export function createEncryptedRelayPairingStore(dependencies: {
           JSON.parse(plaintext),
         );
 
-        return parsed.success ? parsed.data : null;
+        if (parsed.success) {
+          return parsed.data;
+        }
       } catch {
-        // A record sealed under another key is unreadable: treat it as no pairing rather than guess.
-        return null;
+        // Sealed under another key or damaged: fall through and clear it, so it is not guessed at or left behind.
       }
+
+      dependencies.database.db
+        .delete(settings)
+        .where(eq(settings.key, RELAY_PAIRING_SETTING_KEY))
+        .run();
+
+      return null;
     },
     save: (pairing: StoredRelayPairing) => {
       const value = dependencies.vault.seal(

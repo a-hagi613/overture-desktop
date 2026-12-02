@@ -75,7 +75,7 @@ describe("§13 the relay pairing survives a restart, sealed with the database ke
     expect(rows[0]?.value).not.toContain("relay_store_2");
   });
 
-  test("a record that does not open or does not match the shape reads as no pairing", () => {
+  test("a record that does not open or does not match the shape is cleared, not left behind", () => {
     const { store, harness } = storeOnFreshDatabase();
 
     harness.database.sqlite
@@ -87,6 +87,12 @@ describe("§13 the relay pairing survives a restart, sealed with the database ke
       );
 
     expect(store.load()).toBeNull();
+
+    const rows = harness.database.sqlite
+      .query("SELECT key FROM settings WHERE key = ?")
+      .all("relay.pairing");
+
+    expect(rows).toEqual([]);
   });
 });
 
