@@ -101,8 +101,11 @@ export function ReviewCard(props: ReviewCardProps) {
       </header>
 
       {detail.flags === undefined || detail.flags.length === 0 ? null : (
-        <section aria-label={reviewCopy.review.knockout} className="space-y-2">
-          <h3 className="text-sm font-medium text-need">
+        <section aria-labelledby="knockout-flags-title" className="space-y-2">
+          <h3
+            className="text-sm font-medium text-need"
+            id="knockout-flags-title"
+          >
             {reviewCopy.review.knockout}
           </h3>
           <ul className="space-y-2">

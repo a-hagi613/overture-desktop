@@ -18,12 +18,11 @@ import {
   applicationAnswers,
   documents,
   facts,
-  questions,
 } from "@overture/shared/db/desktop-schema";
 
 import type { Vault } from "../db/crypto.ts";
 import type { EngineDatabase } from "../db/open.ts";
-import { normaliseQuestionText } from "../prep/question-bank.ts";
+import { questionFingerprint, upsertQuestion } from "./questions.ts";
 import type { Clock } from "./clock.ts";
 
 /** The collaborators an answer repository needs. */
@@ -246,16 +245,14 @@ export function patchAnswers(
           .run();
       }
 
-      if (edit.remember === true && edit.value.trim() !== "") {
-        // "Remember" answers this question on every later card (§8). The label is personal text, so the bank
+      if (
+        edit.remember === true &&
+        existing !== undefined &&
+        edit.value.trim() !== ""
+      ) {
+        // "Remember" answers this question on every later card (§8). The question text is personal, so the bank
         // keys on its HMAC and the value lives under a key derived from that HMAC, never under the label.
-        const label = existing?.label ?? edit.fieldId;
-
-        const fingerprint = dependencies.vault.fingerprint(
-          normaliseQuestionText(label),
-        );
-
-        const factKey = `remembered_${fingerprint}`;
+        const factKey = `remembered_${questionFingerprint(dependencies.vault, existing.label)}`;
 
         dependencies.database.db
           .insert(facts)
@@ -275,14 +272,11 @@ export function patchAnswers(
           })
           .run();
 
-        dependencies.database.db
-          .insert(questions)
-          .values({ factKey, kind: "fact", textHmac: fingerprint })
-          .onConflictDoUpdate({
-            set: { factKey, kind: "fact" },
-            target: questions.textHmac,
-          })
-          .run();
+        upsertQuestion(dependencies.database, dependencies.vault, {
+          factKey,
+          kind: "fact",
+          text: existing.label,
+        });
       }
     }
   })();

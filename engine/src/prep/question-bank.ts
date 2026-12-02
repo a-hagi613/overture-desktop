@@ -2,15 +2,15 @@
  * The user's question bank (`docs/SPEC.md` §8 step 4, §14.1 `questions`).
  *
  * The bank remembers what a question *is* once it has been decided, so the same wording never costs a second
- * mapping call. P2's database implementation keys the table by an HMAC of the normalised question text, because
- * the label itself is personal data that must not sit in a plain index (`§16`); this module is the port that
- * implementation fills, plus an in-memory version for tests and the browser preview.
+ * mapping call. The database version stores only the HMAC fingerprint of the folded text (`§16`) through the
+ * canonical `core/questions` repository, because the label itself is personal data.
  */
 
-import { eq } from "drizzle-orm";
-
-import { questions } from "@overture/shared/db/desktop-schema";
-
+import {
+  findQuestion,
+  normalizeQuestionText,
+  upsertQuestion,
+} from "../core/questions.ts";
 import type { EngineDatabase } from "../db/open.ts";
 import type { Vault } from "../db/crypto.ts";
 import { MODEL_ANSWER_KINDS } from "./mapping.ts";
@@ -29,21 +29,6 @@ export interface QuestionBank {
 }
 
 /**
- * Text the bank keys on: case, accents and punctuation do not make a new question.
- * @param label The label a form shows.
- * @returns The folded label a bank hashes.
- */
-export function normaliseQuestionText(label: string): string {
-  return label
-    .normalize("NFKD")
-    .replaceAll(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
-    .replaceAll(/\s+/gu, " ")
-    .trim();
-}
-
-/**
  * The in-memory bank.
  * @returns A bank that keeps mappings for the life of the process.
  */
@@ -51,9 +36,9 @@ export function memoryQuestionBank(): QuestionBank {
   const entries = new Map<string, BankEntry>();
 
   return {
-    lookup: (label) => entries.get(normaliseQuestionText(label)) ?? null,
+    lookup: (label) => entries.get(normalizeQuestionText(label)) ?? null,
     remember: (label, mapping) => {
-      entries.set(normaliseQuestionText(label), {
+      entries.set(normalizeQuestionText(label), {
         kind: mapping.kind,
         factKey: mapping.factKey,
       });
@@ -85,18 +70,9 @@ export function databaseQuestionBank(
 ): QuestionBank {
   return {
     lookup: (label) => {
-      const row = options.database.db
-        .select()
-        .from(questions)
-        .where(
-          eq(
-            questions.textHmac,
-            options.vault.fingerprint(normaliseQuestionText(label)),
-          ),
-        )
-        .get();
+      const row = findQuestion(options.database, options.vault, label);
 
-      if (row === undefined) {
+      if (row === null) {
         return null;
       }
 
@@ -105,16 +81,11 @@ export function databaseQuestionBank(
       return kind === null ? null : { factKey: row.factKey, kind };
     },
     remember: (label, mapping) => {
-      const textHmac = options.vault.fingerprint(normaliseQuestionText(label));
-
-      options.database.db
-        .insert(questions)
-        .values({ factKey: mapping.factKey, kind: mapping.kind, textHmac })
-        .onConflictDoUpdate({
-          set: { factKey: mapping.factKey, kind: mapping.kind },
-          target: questions.textHmac,
-        })
-        .run();
+      upsertQuestion(options.database, options.vault, {
+        factKey: mapping.factKey,
+        kind: mapping.kind,
+        text: label,
+      });
     },
   };
 }

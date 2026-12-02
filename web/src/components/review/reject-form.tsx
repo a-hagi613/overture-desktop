@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { reviewCopy } from "../../lib/review-copy.ts";
 import { Button } from "../ui/button.tsx";
@@ -22,6 +22,11 @@ export function RejectForm({
   onReject: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
 
   return (
     <form
@@ -41,6 +46,7 @@ export function RejectForm({
       <input
         className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm"
         id="reject-reason"
+        ref={input}
         onChange={(event) => setReason(event.target.value)}
         placeholder={reviewCopy.review.rejectReasonPlaceholder}
         value={reason}
