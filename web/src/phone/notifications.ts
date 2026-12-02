@@ -55,7 +55,10 @@ export async function enablePushFromPhone(): Promise<PushOptInOutcome> {
     needsHomeScreen: iosLike && !isInstalledApp(),
     requestPermission: async () => Notification.requestPermission(),
     registration: async () => {
-      await navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" });
+      await navigator.serviceWorker.register("/app/sw.js", {
+        scope: "/app/",
+        type: "module",
+      });
 
       const registration: PushRegistrationLike =
         await navigator.serviceWorker.ready;

@@ -25,7 +25,10 @@ const queryClient = new QueryClient({
 
 if ("serviceWorker" in navigator) {
   try {
-    await navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" });
+    await navigator.serviceWorker.register("/app/sw.js", {
+      scope: "/app/",
+      type: "module",
+    });
   } catch {
     // The app still works online without its offline shell, so a refused registration is not an error to show.
   }
