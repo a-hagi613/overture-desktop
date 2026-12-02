@@ -24,7 +24,7 @@ import { z } from "zod";
 const root = process.cwd();
 
 const importPattern =
-  /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](?<specifier>[^"']+)["']/gu;
+  /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'](?<specifier>[^"']+)["']/gu;
 
 const aliasRoots = {
   "@overture/engine": "engine/src",
@@ -305,7 +305,6 @@ function suiteFilePaths() {
 export function buildReach(): Reach[] {
   const files = listGraphFiles();
   const graph = buildGraph(files);
-  const known = new Set(files);
 
   return suiteFilePaths().map((file) => {
     const modules = [...closureFrom(graph, [file])]
@@ -316,8 +315,7 @@ export function buildReach(): Reach[] {
       browser: textOf(file).includes("camoufoxBuildInstalled"),
       file,
       modules,
-      runner:
-        known.has(file) && file.endsWith(".e2e.ts") ? "playwright" : "bun",
+      runner: file.endsWith(".e2e.ts") ? "playwright" : "bun",
     } satisfies Reach;
   });
 }
@@ -616,11 +614,24 @@ function shardCommand() {
     throw new Error(`unknown suite: ${suite}`);
   }
 
-  const shard = planBody.suites[suite].shards.find(
-    (entry) => entry.shard === shardNumber,
-  );
+  if (runner !== null && runner !== "bun" && runner !== "playwright") {
+    throw new Error(`unknown runner: ${runner}`);
+  }
 
-  const files = (shard?.files ?? []).filter(
+  const suitePlan = planBody.suites[suite];
+
+  if (suitePlan.shards.length === 0) {
+    // An empty selection still runs one no-op shard; it has no files to print.
+    return;
+  }
+
+  const shard = suitePlan.shards.find((entry) => entry.shard === shardNumber);
+
+  if (shard === undefined) {
+    throw new Error(`the ${suite} plan has no shard ${String(shardNumber)}`);
+  }
+
+  const files = shard.files.filter(
     (file) =>
       runner === null ||
       (file.endsWith(".e2e.ts") ? "playwright" : "bun") === runner,

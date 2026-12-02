@@ -61,10 +61,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Compile the engine sidecar and stage the migrations resource
         run: bun run scripts/build-sidecar.ts
-      - name: Rust unit tests for the sidecar contract and keep-awake policy
-        # Release profile on purpose: `tauri build` compiles the same release dependencies into the same target
-        # directory, so these tests warm the installer build instead of compiling the crate twice from scratch.
-        run: cargo test --manifest-path shell/src-tauri/Cargo.toml --release --lib
       - name: Build the ${{ matrix.bundles }} installer
         uses: tauri-apps/tauri-action@v0
         env:
@@ -73,6 +69,10 @@ jobs:
           projectPath: .
           tauriScript: bun run tauri
           args: --bundles ${{ matrix.bundles }}
+      - name: Rust unit tests for the sidecar contract and keep-awake policy
+        # After the installer on purpose: `tauri build` compiles the release dependencies, and `cargo test --release`
+        # then reuses them instead of a debug build compiling the whole Tauri tree a second time from scratch.
+        run: cargo test --manifest-path shell/src-tauri/Cargo.toml --release --lib
       - name: Packaged smoke test
         run: bun run scripts/packaged-smoke.ts
       - name: Upload the installer
