@@ -2,6 +2,7 @@ import { copy } from "../../lib/copy.ts";
 import type { OnboardingStep } from "../../lib/onboarding-flow.ts";
 import { GapsStep } from "./gaps-step.tsx";
 import { MatchesStep } from "./matches-step.tsx";
+import { PlanStep } from "./plan-step.tsx";
 import { PreferencesStep } from "./preferences-step.tsx";
 import { ResumeStepWithNext } from "./resume-step-with-next.tsx";
 import { SignInStep } from "./sign-in-step.tsx";
@@ -42,6 +43,10 @@ export function StepBody({
         submitLabel={copy.preferences.saveContinue}
       />
     );
+  }
+
+  if (step === "plan") {
+    return <PlanStep onChosen={onNext} />;
   }
 
   return <MatchesStep onStarted={onRecovery} />;

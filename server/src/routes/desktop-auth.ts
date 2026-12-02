@@ -26,6 +26,7 @@ import {
   OAUTH_STATE_TTL_MS,
   googleConfig,
   signingSecret,
+  stripeConfig,
 } from "../env.ts";
 import {
   constantTimeEqual,
@@ -39,9 +40,11 @@ import {
   admissionFor,
   admitInvitedUser,
   normaliseEmail,
+  planRecordFor,
   planRowFor,
 } from "../auth/accounts.ts";
 import { claimCounts } from "../ai/usage-store.ts";
+import { planLimits, planPriceUsd } from "@overture/shared/plans";
 import { planFromRow } from "../quota.ts";
 import { admissionRateLimit } from "../auth/rate-limit-policy.ts";
 import { clientIp } from "../client-ip.ts";
@@ -398,14 +401,42 @@ export function desktopAuthRoutes(context: AccountContext): Hono<{
     }
 
     const counts = claimCounts(context.db, account.user.id, plan, now);
+    const record = planRecordFor(context.db, account.user.id, now);
+    const config = stripeConfig(context.env);
+    const notice = c.req.query("billing");
 
     return c.html(
       accountPage({
-        name: account.user.name,
+        billing: {
+          cancelAtPeriodEnd: record?.cancelAtPeriodEnd ?? false,
+          currentPeriodEnd:
+            record?.periodEndMs === null || record?.periodEndMs === undefined
+              ? null
+              : new Date(record.periodEndMs).toISOString(),
+          enabled: config !== null,
+          hasCustomer:
+            record?.stripeCustomerId !== null &&
+            record?.stripeCustomerId !== undefined,
+          notice:
+            notice === "success" ||
+            notice === "cancelled" ||
+            notice === "unavailable"
+              ? notice
+              : null,
+          plans: (["week", "month"] as const).map((kind) => ({
+            applications: planLimits(kind).applications ?? 0,
+            available: config !== null && config.priceIds[kind] !== null,
+            kind,
+            periodDays: planLimits(kind).periodDays ?? 0,
+            priceUsd: planPriceUsd(kind) ?? 0,
+          })),
+          status: record?.stripeStatus ?? null,
+        },
         email: account.user.email,
+        name: account.user.name,
         plan,
-        usedToday: counts.usedToday,
         usedPeriod: counts.usedPeriod,
+        usedToday: counts.usedToday,
       }),
       200,
     );

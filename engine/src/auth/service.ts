@@ -7,11 +7,16 @@
  * `/v1/me` and uses the token for AI pass-through.
  */
 
+import { z } from "zod";
+
 import {
+  BillingResponseSchema,
+  BillingUrlResponseSchema,
   DesktopTokenResponseSchema,
   MeResponseSchema,
 } from "@overture/shared/server-api";
-import type { MeResponse } from "@overture/shared/server-api";
+import type { BillingResponse, MeResponse } from "@overture/shared/server-api";
+import type { PaidPlanKind } from "@overture/shared/plans";
 
 import type { Clock } from "../core/clock.ts";
 import type { BrowserOpener } from "./browser.ts";
@@ -47,6 +52,47 @@ export type MeOutcome =
   | { kind: "signed_out" }
   | { kind: "unreachable" };
 
+/** What `GET /v1/billing` means to the UI. */
+export type BillingOutcome =
+  | { kind: "ok"; billing: BillingResponse }
+  | { kind: "signed_out" }
+  | { kind: "unreachable" };
+
+const errorBodySchema = z.object({ error: z.string().optional() });
+
+/**
+ * The stable error code a failed server answer carried.
+ * @param response The response from the account server.
+ * @returns The code, or `stripe_error` when the body is not one.
+ */
+async function errorCode(response: Response): Promise<string> {
+  const parsed = errorBodySchema.safeParse(
+    await response.json().catch(() => null),
+  );
+
+  return parsed.success
+    ? (parsed.data.error ?? "stripe_error")
+    : "stripe_error";
+}
+
+/** Why Checkout or the portal could not open. */
+export class BillingError extends Error {
+  readonly code:
+    | "billing_disabled"
+    | "billing_not_configured"
+    | "plan_active"
+    | "billing_customer_missing"
+    | "stripe_error"
+    | "browser_unavailable"
+    | "signed_out";
+
+  constructor(code: BillingError["code"], message: string) {
+    super(message);
+    this.name = "BillingError";
+    this.code = code;
+  }
+}
+
 /** Everything the sign-in flow needs; all of it is injected so the tests never touch a network or a browser. */
 export interface SignInServiceDependencies {
   tokenStore: TokenStore;
@@ -74,6 +120,9 @@ export interface SignInService {
   handleCallback: (params: URLSearchParams) => Promise<CallbackPage>;
   me: () => Promise<MeOutcome>;
   signOut: () => void;
+  billing: () => Promise<BillingOutcome>;
+  startCheckout: (plan: PaidPlanKind) => Promise<{ url: string }>;
+  openPortal: () => Promise<{ url: string }>;
 }
 
 function page(title: string, body: string): string {
@@ -217,6 +266,89 @@ export function createSignInService(
     return successPage();
   }
 
+  function signOutIfUnauthorized(response: Response): boolean {
+    if (response.status !== 401) {
+      return false;
+    }
+
+    dependencies.tokenStore.clear();
+
+    return true;
+  }
+
+  async function openHostedPage(
+    path: string,
+    plan?: PaidPlanKind,
+  ): Promise<{ url: string }> {
+    const token = dependencies.tokenStore.get();
+
+    if (token === null) {
+      throw new BillingError("signed_out", "Sign in to change the plan");
+    }
+
+    let response: Response;
+    const headers = new Headers({ authorization: `Bearer ${token}` });
+    const init: RequestInit = { headers, method: "POST" };
+
+    if (plan !== undefined) {
+      headers.set("content-type", "application/json");
+      init.body = JSON.stringify({ plan });
+    }
+
+    try {
+      response = await dependencies.fetch(`${serverOrigin}${path}`, init);
+    } catch {
+      throw new BillingError(
+        "stripe_error",
+        "The Overture account server could not be reached",
+      );
+    }
+
+    if (signOutIfUnauthorized(response)) {
+      throw new BillingError("signed_out", "Sign in again to change the plan");
+    }
+
+    if (!response.ok) {
+      const code = await errorCode(response);
+
+      if (
+        code === "billing_disabled" ||
+        code === "billing_not_configured" ||
+        code === "plan_active" ||
+        code === "billing_customer_missing"
+      ) {
+        throw new BillingError(code, code.replaceAll("_", " "));
+      }
+
+      throw new BillingError(
+        "stripe_error",
+        "Stripe could not start that page",
+      );
+    }
+
+    const parsed = BillingUrlResponseSchema.safeParse(
+      await response.json().catch(() => null),
+    );
+
+    if (!parsed.success) {
+      throw new BillingError(
+        "stripe_error",
+        "The account server answered unexpectedly",
+      );
+    }
+
+    try {
+      await dependencies.openBrowser(parsed.data.url);
+    } catch {
+      throw new BillingError(
+        "browser_unavailable",
+        "The system browser did not open",
+      );
+    }
+
+    return { url: parsed.data.url };
+  }
+
   return {
     handleCallback,
     me: async (): Promise<MeOutcome> => {
@@ -261,5 +393,42 @@ export function createSignInService(
       dependencies.tokenStore.clear();
     },
     start,
+    billing: async (): Promise<BillingOutcome> => {
+      const token = dependencies.tokenStore.get();
+
+      if (token === null) {
+        return { kind: "signed_out" };
+      }
+
+      let response: Response;
+
+      try {
+        response = await dependencies.fetch(`${serverOrigin}/v1/billing`, {
+          headers: { authorization: `Bearer ${token}` },
+          method: "GET",
+        });
+      } catch {
+        return { kind: "unreachable" };
+      }
+
+      if (signOutIfUnauthorized(response)) {
+        return { kind: "signed_out" };
+      }
+
+      if (!response.ok) {
+        return { kind: "unreachable" };
+      }
+
+      const parsed = BillingResponseSchema.safeParse(
+        await response.json().catch(() => null),
+      );
+
+      return parsed.success
+        ? { billing: parsed.data, kind: "ok" }
+        : { kind: "unreachable" };
+    },
+    openPortal: async () => await openHostedPage("/v1/billing/portal"),
+    startCheckout: async (plan) =>
+      await openHostedPage("/v1/billing/checkout", plan),
   };
 }

@@ -14,3 +14,14 @@ ANTHROPIC_API_KEY=replace-me
 
 # Optional: per-account monthly AI allowance in micro-dollars (default 5000000 = $5).
 AI_MONTHLY_BUDGET_MICROS=5000000
+
+# Stripe billing (test mode only). Leave blank to keep billing off: the plan step then offers the trial and
+# `/v1/billing` reports `enabled: false`. STRIPE_WEBHOOK_SECRET comes from the endpoint you create in the
+# Stripe dashboard, not from the API key page.
+STRIPE_SECRET_KEY=sk_test_replace-me
+STRIPE_PUBLISHABLE_KEY=pk_test_replace-me
+STRIPE_WEBHOOK_SECRET=whsec_replace-me
+STRIPE_PRICE_WEEK=price_replace-me
+STRIPE_PRICE_MONTH=price_replace-me
+# Optional: point local runs at stripe-mock instead of the Stripe API.
+# STRIPE_API_BASE_URL=http://127.0.0.1:12111

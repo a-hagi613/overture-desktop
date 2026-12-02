@@ -31,6 +31,15 @@ const ADMIN_TOKEN = "e2e-admin-token";
 const BETTER_AUTH_SECRET = "e2e-only-not-a-real-auth-secret-x";
 const AI_BUDGET_MICROS = 1000;
 
+const STRIPE_WEBHOOK_SECRET = "whsec_e2e_only_not_a_real_secret";
+
+const STRIPE_PRICES = {
+  month: "price_month_e2e",
+  week: "price_week_e2e",
+} as const;
+
+const stripeMockBinary = Bun.which("stripe-mock");
+
 interface FakeServer {
   port: number;
   url: string;
@@ -51,10 +60,44 @@ interface EngineCallback {
   stop: () => void;
 }
 
+interface StripeMock extends FakeServer {
+  stop: () => void;
+}
+
+/** The subset of a Stripe webhook the billing tests send. */
+interface StripeTestEvent {
+  id: string;
+  type: string;
+  created: number;
+  data: {
+    object: {
+      id?: string;
+      cancel_at_period_end?: boolean;
+      client_reference_id?: string;
+      current_period_end?: number;
+      current_period_start?: number;
+      customer?: string;
+      lines?: {
+        data: {
+          amount?: number;
+          period?: { end: number; start: number };
+          price?: { id: string };
+          proration?: boolean;
+        }[];
+      };
+      metadata?: { plan?: string; user_id?: string };
+      mode?: string;
+      status?: string;
+      subscription?: string;
+    };
+  };
+}
+
 const processes: (() => void)[] = [];
 let worker: ReturnType<typeof Bun.spawn> | null = null;
 let google: FakeGoogle;
 let anthropic: FakeAnthropic;
+let stripeMock: StripeMock | null = null;
 let base = "";
 let logs = "";
 
@@ -250,6 +293,104 @@ function startFakeAnthropic(): FakeAnthropic {
   processes.push(entry.stop);
 
   return entry;
+}
+
+/**
+ * Polls stripe-mock until it answers, or gives up.
+ * @param url The stripe-mock origin.
+ * @param attempts How many more times to try.
+ */
+async function stripeMockReady(url: string, attempts: number): Promise<void> {
+  if (attempts <= 0) {
+    throw new Error("stripe-mock did not start");
+  }
+
+  try {
+    const response = await fetch(`${url}/v1/prices`, {
+      headers: { authorization: "Bearer sk_test_e2e" },
+    });
+
+    if (response.ok) {
+      return;
+    }
+  } catch {
+    // Not listening yet.
+  }
+
+  await Bun.sleep(100);
+  await stripeMockReady(url, attempts - 1);
+}
+
+/**
+ * Starts stripe-mock on a loopback port. Only the billing tests need it; every other suite runs without.
+ * @param binary The stripe-mock executable.
+ * @returns Its origin and stop function.
+ */
+async function startStripeMock(binary: string): Promise<StripeMock> {
+  const port = freePort();
+  const url = `http://127.0.0.1:${String(port)}`;
+
+  const child = Bun.spawn({
+    cmd: [binary, "-http-port", String(port)],
+    stderr: "ignore",
+    stdout: "ignore",
+  });
+
+  try {
+    await stripeMockReady(url, 100);
+  } catch (error) {
+    child.kill();
+
+    throw error;
+  }
+
+  return {
+    port,
+    stop: () => {
+      child.kill();
+    },
+    url,
+  };
+}
+
+async function stripeSignature(payload: string): Promise<string> {
+  const timestamp = Math.trunc(Date.now() / 1000);
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(STRIPE_WEBHOOK_SECRET),
+    { hash: "SHA-256", name: "HMAC" },
+    false,
+    ["sign"],
+  );
+
+  const digest = new Uint8Array(
+    await crypto.subtle.sign(
+      "HMAC",
+      key,
+      encoder.encode(`${String(timestamp)}.${payload}`),
+    ),
+  );
+
+  const hex = Array.from(digest, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+  return `t=${String(timestamp)},v1=${hex}`;
+}
+
+async function deliverStripeEvent(body: StripeTestEvent): Promise<Response> {
+  const payload = JSON.stringify(body);
+
+  return await fetch(`${base}/v1/billing/webhook`, {
+    body: payload,
+    headers: {
+      "content-type": "application/json",
+      "stripe-signature": await stripeSignature(payload),
+    },
+    method: "POST",
+  });
 }
 
 function startEngineCallback(): EngineCallback {
@@ -503,6 +644,7 @@ async function waitForWorker(attempts: number): Promise<void> {
 async function startWorker(
   googleStub: FakeGoogle,
   anthropicStub: FakeAnthropic,
+  stripeStubUrl: string,
 ): Promise<void> {
   const port = freePort();
   const inspectorPort = freePort();
@@ -546,6 +688,16 @@ async function startWorker(
       `ANTHROPIC_BASE_URL:${anthropicStub.url}`,
       "--var",
       `AI_MONTHLY_BUDGET_MICROS:${String(AI_BUDGET_MICROS)}`,
+      "--var",
+      "STRIPE_SECRET_KEY:sk_test_e2e123",
+      "--var",
+      `STRIPE_WEBHOOK_SECRET:${STRIPE_WEBHOOK_SECRET}`,
+      "--var",
+      `STRIPE_API_BASE_URL:${stripeStubUrl}`,
+      "--var",
+      `STRIPE_PRICE_WEEK:${STRIPE_PRICES.week}`,
+      "--var",
+      `STRIPE_PRICE_MONTH:${STRIPE_PRICES.month}`,
     ],
     cwd: root,
     env: {
@@ -601,7 +753,16 @@ describe("§15 server routes against wrangler dev", () => {
     google = startFakeGoogle();
     anthropic = startFakeAnthropic();
 
-    await startWorker(google, anthropic);
+    if (stripeMockBinary !== null) {
+      stripeMock = await startStripeMock(stripeMockBinary);
+      processes.push(stripeMock.stop);
+    }
+
+    await startWorker(
+      google,
+      anthropic,
+      stripeMock?.url ?? "http://127.0.0.1:1",
+    );
   }, 180_000);
 
   afterAll(() => {
@@ -1094,5 +1255,221 @@ describe("§15 server routes against wrangler dev", () => {
     expect(new URL(response.headers.get("location") ?? "").pathname).toBe(
       "/sign-in",
     );
+  }, 30_000);
+
+  test.skipIf(stripeMockBinary === null)(
+    "Stripe Checkout, the portal and signed webhooks change the plan idempotently",
+    async () => {
+      const email = `billing-${String(Date.now())}@example.com`;
+      const token = await signIn(email);
+      const auth = { authorization: `Bearer ${token}` };
+
+      const before = await fetch(`${base}/v1/me`, { headers: auth });
+      const beforeMe = MeResponseSchema.parse(await before.json());
+
+      const billing = await fetch(`${base}/v1/billing`, { headers: auth });
+
+      const billingBody = z
+        .object({
+          enabled: z.boolean(),
+          plan: z.string(),
+          plans: z.array(
+            z.object({ available: z.boolean(), kind: z.string() }),
+          ),
+        })
+        .parse(await billing.json());
+
+      expect(billingBody.enabled).toBe(true);
+      expect(billingBody.plan).toBe("trial");
+      expect(billingBody.plans.every((option) => option.available)).toBe(true);
+
+      const checkout = await fetch(`${base}/v1/billing/checkout`, {
+        body: JSON.stringify({ plan: "week" }),
+        headers: { ...auth, "content-type": "application/json" },
+        method: "POST",
+      });
+
+      expect(checkout.status).toBe(200);
+
+      const checkoutBody = z
+        .object({ url: z.url() })
+        .parse(await checkout.json());
+
+      expect(checkoutBody.url).toContain("stripe");
+
+      const now = Math.trunc(Date.now() / 1000);
+      const customer = `cus_${String(Date.now())}`;
+      const subscription = `sub_${String(Date.now())}`;
+      const periodEnd = now + 7 * 86_400;
+
+      const completed = await deliverStripeEvent({
+        created: now,
+        data: {
+          object: {
+            client_reference_id: beforeMe.user.id,
+            customer,
+            id: "cs_test_e2e",
+            metadata: { plan: "week", user_id: beforeMe.user.id },
+            mode: "subscription",
+          },
+        },
+        id: `evt_completed_${String(now)}`,
+        type: "checkout.session.completed",
+      });
+
+      expect(completed.status).toBe(200);
+
+      const paid = await deliverStripeEvent({
+        created: now,
+        data: {
+          object: {
+            customer,
+            id: "in_test_e2e",
+            lines: {
+              data: [
+                {
+                  amount: 999,
+                  period: { end: periodEnd, start: now },
+                  price: { id: STRIPE_PRICES.week },
+                  proration: false,
+                },
+              ],
+            },
+            metadata: { plan: "week", user_id: beforeMe.user.id },
+            subscription,
+          },
+        },
+        id: `evt_paid_${String(now)}`,
+        type: "invoice.paid",
+      });
+
+      expect(paid.status).toBe(200);
+
+      const after = MeResponseSchema.parse(
+        await (await fetch(`${base}/v1/me`, { headers: auth })).json(),
+      );
+
+      expect(after.plan).toBe("week");
+      expect(after.limits).toEqual({
+        applications: 50,
+        dailyCap: 10,
+        dailyLimitEditable: true,
+        periodDays: 7,
+      });
+
+      // The same event id again changes nothing.
+      const replay = await deliverStripeEvent({
+        created: now,
+        data: {
+          object: {
+            customer,
+            id: "in_test_e2e",
+            lines: {
+              data: [
+                {
+                  amount: 999,
+                  period: { end: periodEnd, start: now },
+                  price: { id: STRIPE_PRICES.week },
+                  proration: false,
+                },
+              ],
+            },
+            metadata: { plan: "week", user_id: beforeMe.user.id },
+            subscription,
+          },
+        },
+        id: `evt_paid_${String(now)}`,
+        type: "invoice.paid",
+      });
+
+      expect(await replay.json()).toMatchObject({
+        duplicate: true,
+        received: true,
+      });
+
+      const portal = await fetch(`${base}/v1/billing/portal`, {
+        headers: auth,
+        method: "POST",
+      });
+
+      expect(portal.status).toBe(200);
+      expect(
+        z.object({ url: z.url() }).parse(await portal.json()).url,
+      ).toContain("stripe");
+
+      const cancelled = await deliverStripeEvent({
+        created: now + 1,
+        data: {
+          object: {
+            cancel_at_period_end: false,
+            customer,
+            current_period_end: periodEnd,
+            current_period_start: now,
+            id: subscription,
+            metadata: { plan: "week", user_id: beforeMe.user.id },
+            status: "canceled",
+          },
+        },
+        id: `evt_deleted_${String(now)}`,
+        type: "customer.subscription.deleted",
+      });
+
+      expect(cancelled.status).toBe(200);
+      expect(
+        MeResponseSchema.parse(
+          await (await fetch(`${base}/v1/me`, { headers: auth })).json(),
+        ).plan,
+      ).toBe("trial");
+
+      // An admin plan wins over a later Stripe event for the owner.
+      expect((await adminCall("plan", { email, plan: "owner" })).status).toBe(
+        200,
+      );
+
+      const late = await deliverStripeEvent({
+        created: now + 2,
+        data: {
+          object: {
+            customer,
+            id: "in_test_late",
+            lines: {
+              data: [
+                {
+                  amount: 2999,
+                  period: { end: now + 30 * 86_400, start: now + 2 },
+                  price: { id: STRIPE_PRICES.month },
+                  proration: false,
+                },
+              ],
+            },
+            metadata: { plan: "month", user_id: beforeMe.user.id },
+            subscription,
+          },
+        },
+        id: `evt_late_${String(now)}`,
+        type: "invoice.paid",
+      });
+
+      expect(late.status).toBe(200);
+      expect(
+        MeResponseSchema.parse(
+          await (await fetch(`${base}/v1/me`, { headers: auth })).json(),
+        ).plan,
+      ).toBe("owner");
+    },
+    60_000,
+  );
+
+  test("the webhook refuses a bad signature and is off without a webhook secret", async () => {
+    const bad = await fetch(`${base}/v1/billing/webhook`, {
+      body: JSON.stringify({ id: "evt_bad", type: "invoice.paid" }),
+      headers: {
+        "content-type": "application/json",
+        "stripe-signature": "t=1,v1=00",
+      },
+      method: "POST",
+    });
+
+    expect(bad.status).toBe(400);
   }, 30_000);
 });

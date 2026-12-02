@@ -45,7 +45,12 @@ import {
   TodaySummarySchema,
 } from "@overture/shared/api";
 import type { Place, SearchProfile } from "@overture/shared/api";
-import { MeResponseSchema } from "@overture/shared/server-api";
+import {
+  BillingCheckoutRequestSchema,
+  BillingResponseSchema,
+  MeResponseSchema,
+} from "@overture/shared/server-api";
+import { BillingError } from "../auth/service.ts";
 import { ROLE_CATEGORIES } from "@overture/shared/freehire-role-data";
 import type { AiClient } from "../ai/client.ts";
 import type { SignInService } from "../auth/service.ts";
@@ -249,6 +254,24 @@ function badRequest(context: Context, message: string) {
   return context.json(errorBody("invalid_request", message), 400);
 }
 
+function billingErrorStatus(
+  code: InstanceType<typeof BillingError>["code"],
+): 400 | 401 | 409 | 502 | 503 {
+  if (code === "signed_out") {
+    return 401;
+  }
+
+  if (code === "plan_active" || code === "billing_customer_missing") {
+    return 409;
+  }
+
+  if (code === "browser_unavailable" || code === "stripe_error") {
+    return 502;
+  }
+
+  return 503;
+}
+
 function refusalMessage(code: string): string {
   if (code === "forbidden_origin") {
     return "this Origin may not call the engine";
@@ -409,6 +432,94 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     }
 
     return context.json(MeResponseSchema.parse(outcome.me));
+  });
+
+  app.get("/api/v1/billing", async (context) => {
+    if (dependencies.auth === undefined) {
+      return context.json(
+        errorBody("signed_out", "sign in to see the plan"),
+        401,
+      );
+    }
+
+    const outcome = await dependencies.auth.billing();
+
+    if (outcome.kind === "signed_out") {
+      clearSignedIn();
+
+      return context.json(
+        errorBody("signed_out", "sign in to see the plan"),
+        401,
+      );
+    }
+
+    if (outcome.kind === "unreachable") {
+      return context.json(
+        errorBody(
+          "server_unreachable",
+          "the Overture account server could not be reached",
+        ),
+        503,
+      );
+    }
+
+    return context.json(BillingResponseSchema.parse(outcome.billing));
+  });
+
+  app.post("/api/v1/billing/checkout", async (context) => {
+    if (dependencies.auth === undefined) {
+      return context.json(
+        errorBody("signed_out", "sign in to change the plan"),
+        401,
+      );
+    }
+
+    const parsed = BillingCheckoutRequestSchema.safeParse(
+      await readOptionalJsonBody(context),
+    );
+
+    if (!parsed.success) {
+      return badRequest(context, "plan must be week or month");
+    }
+
+    try {
+      const { url } = await dependencies.auth.startCheckout(parsed.data.plan);
+
+      return context.json(AuthSignInResponseSchema.parse({ ok: true, url }));
+    } catch (error) {
+      if (error instanceof BillingError) {
+        return context.json(
+          errorBody(error.code, error.message),
+          billingErrorStatus(error.code),
+        );
+      }
+
+      throw error;
+    }
+  });
+
+  app.post("/api/v1/billing/portal", async (context) => {
+    if (dependencies.auth === undefined) {
+      return context.json(
+        errorBody("signed_out", "sign in to manage billing"),
+        401,
+      );
+    }
+
+    try {
+      const { url } = await dependencies.auth.openPortal();
+
+      return context.json(AuthSignInResponseSchema.parse({ ok: true, url }));
+    } catch (error) {
+      if (error instanceof BillingError) {
+        return context.json(
+          errorBody(error.code, error.message),
+          billingErrorStatus(error.code),
+        );
+      }
+
+      throw error;
+    }
   });
 
   app.get("/api/v1/today", (context) =>
@@ -718,6 +829,16 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
     markOnboarding(
       { clock: dependencies.clock, database: dependencies.database },
       { signedIn: true },
+    );
+
+    return context.json(OnboardingStartResponseSchema.parse({ ok: true }));
+  });
+
+  app.post("/api/v1/onboarding/plan", (context) => {
+    // The plan itself lives on the account server; this only records that the person saw and chose the step.
+    markOnboarding(
+      { clock: dependencies.clock, database: dependencies.database },
+      { planChosen: true },
     );
 
     return context.json(OnboardingStartResponseSchema.parse({ ok: true }));

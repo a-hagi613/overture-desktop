@@ -18,6 +18,8 @@ export const DEFAULT_GOOGLE_USERINFO_URL =
 
 export const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
+export const DEFAULT_STRIPE_API_BASE_URL = "https://api.stripe.com";
+
 /** The scopes the desktop sign-in asks Google for, and nothing else (§11.1, §16). */
 export const GOOGLE_SCOPES = "openid email profile";
 
@@ -57,7 +59,35 @@ export interface ServerEnv {
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE_URL?: string;
   AI_MONTHLY_BUDGET_MICROS?: string;
+  /** Stripe test-mode secrets (`§11.2`); absent means billing is off and Checkout is never offered. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Where the Stripe API lives; stripe-mock in CI, the real API otherwise. */
+  STRIPE_API_BASE_URL?: string;
+  /** The Stripe price ids each paid plan sells, configured as Worker variables. */
+  STRIPE_PRICE_WEEK?: string;
+  STRIPE_PRICE_MONTH?: string;
 }
+
+export interface StripeConfig {
+  secretKey: string;
+  webhookSecret: string;
+  apiBaseUrl: string;
+  priceIds: {
+    week: string | null;
+    month: string | null;
+  };
+}
+
+/** The environment keys Stripe reads, so a test can pass a plain object. */
+export type StripeEnv = Pick<
+  ServerEnv,
+  | "STRIPE_SECRET_KEY"
+  | "STRIPE_WEBHOOK_SECRET"
+  | "STRIPE_API_BASE_URL"
+  | "STRIPE_PRICE_WEEK"
+  | "STRIPE_PRICE_MONTH"
+>;
 
 export interface GoogleConfig {
   clientId: string;
@@ -166,4 +196,38 @@ export function monthlyAiBudgetMicros(env: ServerEnv): number {
   }
 
   return Math.floor(configured);
+}
+
+/**
+ * The Stripe test-mode configuration, or null when billing is not set up on this deployment.
+ *
+ * Both secrets are required: without a webhook secret no signed event can be trusted, and without a secret key
+ * no Checkout session can be created. Missing price ids only hide that one plan (`§11.2`).
+ * @param env The bindings.
+ * @returns The Stripe configuration, or null when billing is off.
+ */
+export function stripeConfig(env: StripeEnv): StripeConfig | null {
+  const secretKey = text(env.STRIPE_SECRET_KEY);
+  const webhookSecret = text(env.STRIPE_WEBHOOK_SECRET);
+
+  if (secretKey === null || webhookSecret === null) {
+    return null;
+  }
+
+  // Test mode only (`§11.2`): a live key means somebody deployed the wrong secret, so billing stays off.
+  if (secretKey.startsWith("sk_live_")) {
+    return null;
+  }
+
+  return {
+    apiBaseUrl: normaliseOrigin(
+      text(env.STRIPE_API_BASE_URL) ?? DEFAULT_STRIPE_API_BASE_URL,
+    ),
+    priceIds: {
+      month: text(env.STRIPE_PRICE_MONTH),
+      week: text(env.STRIPE_PRICE_WEEK),
+    },
+    secretKey,
+    webhookSecret,
+  };
 }

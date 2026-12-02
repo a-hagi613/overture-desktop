@@ -51,13 +51,41 @@ export const invites = sqliteTable("invites", {
   consumedAt: text("consumed_at"),
 });
 
-export const plans = sqliteTable("plans", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => users.id),
-  kind: text("kind").notNull(),
-  assignedAt: text("assigned_at").notNull(),
-  assignedBy: text("assigned_by").notNull(),
+export const plans = sqliteTable(
+  "plans",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => users.id),
+    kind: text("kind").notNull(),
+    assignedAt: text("assigned_at").notNull(),
+    /** `invite`, `default`, `admin` or `stripe`; an admin assignment wins over Stripe (`§11.2`, §11.4). */
+    assignedBy: text("assigned_by").notNull(),
+    /** The end of the paid period, ISO text; null for the trial, owner and admin plans. */
+    periodEndAt: text("period_end_at"),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    /** The Stripe subscription status last seen (`active`, `past_due`, `canceled`…). */
+    stripeStatus: text("stripe_status"),
+    /** Whether Stripe will end the subscription at `periodEndAt`. */
+    cancelAtPeriodEnd: integer("cancel_at_period_end", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /** The Stripe event time of the newest applied event, in epoch milliseconds; older events never regress. */
+    stripeEventAt: integer("stripe_event_at"),
+  },
+  (table) => [
+    uniqueIndex("plans_stripe_customer_unique").on(table.stripeCustomerId),
+    index("plans_stripe_subscription_index").on(table.stripeSubscriptionId),
+  ],
+);
+
+/** The Stripe webhook ids already handled, so a redelivered event changes nothing (`§11.2`). */
+export const stripeEvents = sqliteTable("stripe_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  receivedAt: text("received_at").notNull(),
+  processedAt: text("processed_at"),
 });
 
 export const quotaClaims = sqliteTable(
@@ -148,4 +176,5 @@ export const SERVER_TABLES = [
   aiUsage,
   pushSubscriptions,
   pairings,
+  stripeEvents,
 ] as const;

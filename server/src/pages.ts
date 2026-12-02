@@ -7,7 +7,7 @@
  * `security.ts` needs no external script, font or image, and none of these pages needs JavaScript at all.
  */
 
-import { planLimits, planSummaryText } from "@overture/shared/plans";
+import { formatUsd, planLimits, planSummaryText } from "@overture/shared/plans";
 import type { PlanKind } from "@overture/shared/plans";
 
 /** The exact §16 sentence the website must show, word for word. */
@@ -401,6 +401,26 @@ export function downloadPage(): string {
 /**
  * What the account page renders.
  */
+/** One paid plan as the account page offers it. */
+export interface AccountBillingPlan {
+  kind: "week" | "month";
+  priceUsd: number;
+  applications: number;
+  periodDays: number;
+  available: boolean;
+}
+
+/** What the account page needs to show the plan and billing card. */
+export interface AccountBilling {
+  enabled: boolean;
+  status: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  hasCustomer: boolean;
+  plans: AccountBillingPlan[];
+  notice: "success" | "cancelled" | "unavailable" | null;
+}
+
 export interface AccountPageInput {
   /** The Google display name, or null when Google sent none. */
   name: string | null;
@@ -412,6 +432,8 @@ export interface AccountPageInput {
   usedToday: number;
   /** Applications claimed in the plan's period, or over all time for the trial. */
   usedPeriod: number;
+  /** Billing state; omitted in a test that only renders the account card. */
+  billing?: AccountBilling;
 }
 
 function planNote(plan: PlanKind): string {
@@ -420,10 +442,127 @@ function planNote(plan: PlanKind): string {
   }
 
   if (plan === "trial") {
-    return `Your trial covers ${String(planLimits(plan).applications ?? 0)} applications in total. Ask the person who invited you when you need a larger plan.`;
+    return `Your trial covers ${String(planLimits(plan).applications ?? 0)} applications in total. Choose a paid plan below when you want more.`;
   }
 
-  return "Plans are assigned by the owner of this Overture server. There is no billing in Overture.";
+  return "Your plan renews through Stripe. Manage or cancel it in the billing portal.";
+}
+
+function billingNotice(notice: AccountBilling["notice"]): string {
+  if (notice === "success") {
+    return "Payment received. Stripe confirms the plan as soon as the webhook arrives; reload this page in a moment if it still shows your old plan.";
+  }
+
+  if (notice === "cancelled") {
+    return "Checkout was cancelled. Nothing was charged.";
+  }
+
+  if (notice === "unavailable") {
+    return "That billing action did not go through. Nothing was charged; try again in a moment.";
+  }
+
+  return "";
+}
+
+function planLabel(kind: "week" | "month"): string {
+  return kind === "week" ? "Weekly" : "Monthly";
+}
+
+function currentPeriodLine(billing: AccountBilling): string {
+  if (billing.currentPeriodEnd === null) {
+    return "";
+  }
+
+  const renewal = Date.parse(billing.currentPeriodEnd);
+
+  if (!Number.isFinite(renewal)) {
+    return "";
+  }
+
+  const renews = new Date(renewal).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  if (billing.cancelAtPeriodEnd) {
+    return `<p class="note">Your plan ends on ${escapeHtml(renews)} and is not renewed.</p>`;
+  }
+
+  const confirming =
+    renewal > Date.now() ? "" : " (Stripe is confirming the renewal)";
+
+  return `<p class="note">Renews on ${escapeHtml(renews)}${confirming}.</p>`;
+}
+
+function planButtonsFor(billing: AccountBilling, plan: PlanKind): string {
+  if (plan === "owner") {
+    return "";
+  }
+
+  return billing.plans
+    .filter((option) => option.available && option.kind !== plan)
+    .map(
+      (option) => `<form method="post" action="/account/billing/checkout">
+<input type="hidden" name="plan" value="${option.kind}">
+<button class="button primary" type="submit">Choose ${planLabel(option.kind)} · ${escapeHtml(formatUsd(option.priceUsd))}</button>
+</form>`,
+    )
+    .join("\n");
+}
+
+function unavailablePlans(billing: AccountBilling, plan: PlanKind): string {
+  return billing.plans
+    .filter((option) => option.kind !== plan)
+    .map(
+      (option) =>
+        `${planLabel(option.kind)} (${String(option.applications)} applications per ${String(option.periodDays)} days · ${escapeHtml(formatUsd(option.priceUsd))})`,
+    )
+    .join(" · ");
+}
+
+function billingCard(input: AccountPageInput, plan: PlanKind): string {
+  const { billing } = input;
+
+  if (billing === undefined) {
+    return "";
+  }
+
+  const notice = billingNotice(billing.notice);
+  const currentLine = currentPeriodLine(billing);
+  const planButtons = planButtonsFor(billing, plan);
+
+  const portal =
+    billing.hasCustomer && billing.enabled
+      ? `<form method="post" action="/account/billing/portal"><button class="button secondary" type="submit">Manage billing</button></form>`
+      : "";
+
+  let offer = `<p class="note">Billing is not set up on this server yet. ${escapeHtml(unavailablePlans(billing, plan))}.</p>`;
+
+  if (billing.enabled) {
+    offer =
+      planButtons === ""
+        ? `<p class="note">You are on the top plan this server sells.</p>`
+        : `<div class="actions">${planButtons}</div>`;
+  }
+
+  const noticeLine =
+    notice === ""
+      ? ""
+      : `<p class="note" role="status">${escapeHtml(notice)}</p>`;
+
+  const portalLine =
+    portal === "" ? "" : `<div class="actions">${portal}</div>`;
+
+  return `<div class="card">
+<h2>Plan &amp; billing</h2>
+<p class="plan">${escapeHtml(planSummaryText(plan))}</p>
+${currentLine}
+${noticeLine}
+${offer}
+${portalLine}
+<p class="note">Payments are handled by Stripe in test mode. Overture never stores card numbers.</p>
+</div>`;
 }
 
 /**
@@ -467,6 +606,7 @@ export function accountPage(input: AccountPageInput): string {
 </dl>
 </div>
 <p class="note">${escapeHtml(planNote(input.plan))}</p>
+${billingCard(input, input.plan)}
 <div class="actions">
 <a class="button secondary" href="/download">Download desktop app</a>
 <form class="signout" method="post" action="/account/sign-out"><button class="button secondary" type="submit">Sign out</button></form>

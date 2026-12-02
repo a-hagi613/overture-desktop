@@ -38,6 +38,7 @@ interface Seed {
   resumeUploaded: boolean;
   gapsDone: boolean;
   preferencesSaved: boolean;
+  planChosen: boolean;
   started: boolean;
   facts: FactValues;
   savedSettings: z.infer<typeof SettingsSchema> | null;
@@ -56,6 +57,7 @@ function freshSeed(): Seed {
     resumeUploaded: false,
     gapsDone: false,
     preferencesSaved: false,
+    planChosen: false,
     started: false,
     facts: {},
     savedSettings: null,
@@ -228,6 +230,7 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
       resumeUploaded: seed.resumeUploaded,
       gapsDone: seed.gapsDone,
       preferencesSaved: seed.preferencesSaved,
+      planChosen: seed.planChosen,
       started: seed.started,
     });
 
@@ -317,6 +320,42 @@ async function handleEngine(route: Route, seed: Seed): Promise<void> {
   if (pathname === "/api/v1/onboarding/signed-in" && method === "POST") {
     seed.signedIn = true;
     await answer(route, 200, { ok: true });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/onboarding/plan" && method === "POST") {
+    seed.planChosen = true;
+    await answer(route, 200, { ok: true });
+
+    return;
+  }
+
+  if (pathname === "/api/v1/billing" && method === "GET") {
+    await answer(route, 200, {
+      cancelAtPeriodEnd: false,
+      currentPeriodEnd: null,
+      enabled: false,
+      hasCustomer: false,
+      plan: "trial",
+      plans: [
+        {
+          applications: 50,
+          available: false,
+          kind: "week",
+          periodDays: 7,
+          priceUsd: 9.99,
+        },
+        {
+          applications: 250,
+          available: false,
+          kind: "month",
+          periodDays: 30,
+          priceUsd: 29.99,
+        },
+      ],
+      status: null,
+    });
 
     return;
   }
@@ -440,7 +479,7 @@ async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
 }
 
 test.describe("onboarding and settings", () => {
-  test("a fresh user completes onboarding Steps 1–5, then changes Settings", async ({
+  test("a fresh user completes onboarding Steps 1–6, then changes Settings", async ({
     page,
   }) => {
     const seed = freshSeed();
@@ -524,7 +563,15 @@ test.describe("onboarding and settings", () => {
 
     await page.getByTestId("preferences-submit").click();
 
-    // Step 5: the first matches, then Start. The recovery prompt follows.
+    // Step 5: the plan. Billing is off in this fixture, so the trial is the only choice.
+    await expect(page).toHaveURL(/\/onboarding\/plan$/u);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(
+      page.getByText("Billing is not set up on this server yet."),
+    ).toBeVisible();
+    await page.getByTestId("plan-continue").click();
+
+    // Step 6: the first matches, then Start. The recovery prompt follows.
     await expect(page).toHaveURL(/\/onboarding\/matches$/u);
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     await expect(page.getByText("Backend engineer")).toBeVisible();

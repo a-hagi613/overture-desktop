@@ -452,6 +452,7 @@ export const OnboardingProgressSchema = z.object({
   resumeUploaded: z.boolean(),
   gapsDone: z.boolean(),
   preferencesSaved: z.boolean(),
+  planChosen: z.boolean(),
   started: z.boolean(),
 });
 
@@ -573,6 +574,7 @@ export const ENGINE_ROUTES = [
 export const ONBOARDING_ENGINE_ROUTES = [
   { method: "GET", path: "/api/v1/onboarding" },
   { method: "POST", path: "/api/v1/onboarding/signed-in" },
+  { method: "POST", path: "/api/v1/onboarding/plan" },
   { method: "POST", path: "/api/v1/onboarding/start" },
   { method: "GET", path: "/api/v1/facts" },
   { method: "PUT", path: "/api/v1/facts" },
@@ -604,6 +606,16 @@ export const AUTH_ENGINE_ROUTES = [
   { method: "POST", path: "/api/v1/auth/sign-in" },
   { method: "POST", path: "/api/v1/auth/sign-out" },
   { method: "GET", path: "/api/v1/me" },
+] as const;
+
+/**
+ * The engine's billing proxy (`§11.2`): it opens Checkout and the Customer Portal in the system browser with
+ * the device token, so the webview never sees a Stripe key or a token.
+ */
+export const BILLING_ENGINE_ROUTES = [
+  { method: "GET", path: "/api/v1/billing" },
+  { method: "POST", path: "/api/v1/billing/checkout" },
+  { method: "POST", path: "/api/v1/billing/portal" },
 ] as const;
 
 /** The messages the Live view socket accepts from the shell (`§10.6`). */

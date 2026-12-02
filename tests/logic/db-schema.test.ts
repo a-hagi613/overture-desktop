@@ -115,7 +115,7 @@ describe("§14.1 desktop database", () => {
 });
 
 describe("§14.2 server AccountDO", () => {
-  test("has the eight tables the spec lists and nothing else", () => {
+  test("has the eight tables the spec lists, plus the Stripe event log", () => {
     expect(SERVER_TABLES.map((table) => getTableConfig(table).name)).toEqual([
       "users",
       "sessions",
@@ -125,6 +125,7 @@ describe("§14.2 server AccountDO", () => {
       "ai_usage",
       "push_subscriptions",
       "pairings",
+      "stripe_events",
     ]);
   });
 

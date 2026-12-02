@@ -17,6 +17,7 @@ import {
   pushSubscriptions,
   quotaClaims,
   sessions,
+  stripeEvents,
   users,
 } from "@overture/shared/db/server-schema";
 
@@ -32,6 +33,7 @@ const schema = {
   aiUsage,
   pushSubscriptions,
   pairings,
+  stripeEvents,
 };
 
 export type ServerDb = DrizzleSqliteDODatabase<typeof schema>;

@@ -52,6 +52,11 @@ export const copy = {
       title: "Pick what you want",
       lede: "These choices are the search. You can change them any time in Settings.",
     },
+    plan: {
+      label: "Plan",
+      title: "Choose how you start",
+      lede: "Your trial is ready. Pick a paid plan when you want more applications; Stripe handles the payment in your browser.",
+    },
     matches: {
       label: "Matches",
       title: "Your first matches",
@@ -142,6 +147,31 @@ export const copy = {
     saveContinue: "Save and continue",
     savePreferences: "Save preferences",
     preferencesHeading: "Preferences",
+  },
+  plan: {
+    heading: "Your plan",
+    intro:
+      "The trial is included with your invitation. Weekly and Monthly are paid plans; both have the same daily cap.",
+    current: (summary: string) => `You are on: ${summary}`,
+    trialName: "Free trial",
+    trialPrice: "$0",
+    trialDetail: "3 applications in total · 10 a day",
+    weekName: "Weekly",
+    weekDetail: "50 applications a week · 10 a day",
+    monthName: "Monthly",
+    monthDetail: "250 applications a month · 10 a day",
+    choose: (name: string, price: string) => `Choose ${name} · ${price}`,
+    opening: "Opening Stripe in your browser",
+    waiting:
+      "Finish in your browser. This step moves on as soon as Stripe confirms the plan.",
+    failed:
+      "Stripe could not start the checkout. Nothing was charged; try again.",
+    unavailable:
+      "Billing is not set up on this server yet. Continue on the trial, or ask the owner for a plan.",
+    continue: "Continue",
+    saving: "Saving",
+    saveFailed: "The step did not save. Try again.",
+    portal: "Manage billing",
   },
   matches: {
     heading: "Your first matches",

@@ -20,6 +20,7 @@ import {
   NeedsYouResolveRequestSchema,
   NeedsYouReasonSchema,
   AUTH_ENGINE_ROUTES,
+  BILLING_ENGINE_ROUTES,
   ONBOARDING_ENGINE_ROUTES,
   OnboardingProgressSchema,
   OnboardingStartResponseSchema,
@@ -350,6 +351,10 @@ describe("§15 server routes and bodies", () => {
     expect(routes).toContain("GET /desktop/sign-in");
     expect(routes).toContain("POST /v1/desktop/token");
     expect(routes).toContain("GET /v1/me");
+    expect(routes).toContain("GET /v1/billing");
+    expect(routes).toContain("POST /v1/billing/checkout");
+    expect(routes).toContain("POST /v1/billing/portal");
+    expect(routes).toContain("POST /v1/billing/webhook");
     expect(routes).toContain("POST /v1/quota/claim");
     expect(routes).toContain("POST /v1/quota/release");
     expect(routes).toContain("POST /v1/ai/messages");
@@ -577,6 +582,16 @@ describe("§11.1 desktop sign-in contracts", () => {
       "GET /api/v1/me",
     ]);
   });
+
+  test("declares the engine's billing proxy routes", () => {
+    expect(
+      BILLING_ENGINE_ROUTES.map((route) => `${route.method} ${route.path}`),
+    ).toEqual([
+      "GET /api/v1/billing",
+      "POST /api/v1/billing/checkout",
+      "POST /api/v1/billing/portal",
+    ]);
+  });
 });
 
 describe("§15 onboarding and recovery contracts", () => {
@@ -586,6 +601,7 @@ describe("§15 onboarding and recovery contracts", () => {
     ).toEqual([
       "GET /api/v1/onboarding",
       "POST /api/v1/onboarding/signed-in",
+      "POST /api/v1/onboarding/plan",
       "POST /api/v1/onboarding/start",
       "GET /api/v1/facts",
       "PUT /api/v1/facts",
@@ -608,6 +624,7 @@ describe("§15 onboarding and recovery contracts", () => {
         resumeUploaded: false,
         gapsDone: false,
         preferencesSaved: false,
+        planChosen: false,
         started: false,
       }).signedIn,
     ).toBe(true);

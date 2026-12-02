@@ -13,24 +13,29 @@ const NOTHING_DONE: OnboardingProgress = {
   resumeUploaded: false,
   gapsDone: false,
   preferencesSaved: false,
+  planChosen: false,
   started: false,
 };
 
 describe("onboarding steps (SPEC §7.0)", () => {
-  test("are exactly the five steps in order, with no billing or plan step", () => {
+  test("are the five Overture steps plus the plan step, in order", () => {
     expect(ONBOARDING_STEPS).toEqual([
       "sign-in",
       "resume",
       "gaps",
       "preferences",
+      "plan",
       "matches",
     ]);
   });
 
-  test("walk forward and backward through the five steps", () => {
+  test("walk forward and backward through the steps", () => {
     expect(stepAfter("sign-in")).toBe("resume");
+    expect(stepAfter("preferences")).toBe("plan");
+    expect(stepAfter("plan")).toBe("matches");
     expect(stepAfter("matches")).toBeNull();
     expect(stepBefore("resume")).toBe("sign-in");
+    expect(stepBefore("plan")).toBe("preferences");
     expect(stepBefore("sign-in")).toBeNull();
   });
 });
@@ -61,7 +66,7 @@ describe("resumeStepFor: the user can leave and come back to the same step", () 
     ).toBe("preferences");
   });
 
-  test("after preferences are saved, the matches step is next", () => {
+  test("after preferences are saved, the plan step is next", () => {
     expect(
       resumeStepFor({
         ...NOTHING_DONE,
@@ -69,6 +74,19 @@ describe("resumeStepFor: the user can leave and come back to the same step", () 
         resumeUploaded: true,
         gapsDone: true,
         preferencesSaved: true,
+      }),
+    ).toBe("plan");
+  });
+
+  test("after the plan step is recorded, the matches step is next", () => {
+    expect(
+      resumeStepFor({
+        ...NOTHING_DONE,
+        signedIn: true,
+        resumeUploaded: true,
+        gapsDone: true,
+        preferencesSaved: true,
+        planChosen: true,
       }),
     ).toBe("matches");
   });
@@ -80,6 +98,7 @@ describe("resumeStepFor: the user can leave and come back to the same step", () 
         resumeUploaded: true,
         gapsDone: true,
         preferencesSaved: true,
+        planChosen: true,
         started: true,
       }),
     ).toBe("done");
