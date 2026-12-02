@@ -1285,8 +1285,18 @@ async function readLiveForm(scope: FormScope) {
           return forId;
         }
 
-        return dom.labelBeforeOf(element)?.text ?? "";
+        return dom.namelessOf(element)
+          ? (dom.labelBeforeOf(element)?.text ?? "")
+          : "";
       },
+      /**
+       * Whether a control carries neither a name nor an id.
+       * @param element The control being read.
+       * @returns True when only the printed label can identify it.
+       */
+      namelessOf: (element: Element) =>
+        (element.getAttribute("name") ?? "") === "" &&
+        (element.getAttribute("id") ?? "") === "",
       /**
        * The label a field wrapper prints before its control, for a form whose controls carry no name, id or
        * `label[for]`. Screen-reader-only text and help text are skipped, and the required asterisk is removed
@@ -1478,7 +1488,9 @@ async function readLiveForm(scope: FormScope) {
           return true;
         }
 
-        return dom.labelBeforeOf(element)?.required ?? false;
+        return dom.namelessOf(element)
+          ? (dom.labelBeforeOf(element)?.required ?? false)
+          : false;
       },
       textOf: (node: Node | null) =>
         (node?.textContent ?? "").replaceAll(/\s+/gu, " ").trim(),
