@@ -492,21 +492,41 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   expect(approved.approvedHash).toBe(hashAnswers(approved.answers));
   expect(approved.submittedAt).toBeNull();
 
-  // 8. The board moves the card to Approved / Queued and keeps the rejection in Rejected / Closed.
+  // 8. The board moves the card to Approved / Queued and keeps the rejection in Rejected / Closed. The seeded
+  //    mid-fill card was recovered to `queued` (§6) and then parked by the submit executor: this development build
+  //    may only submit to a fixture host, and the seeded board is a real ATS host (§2 rule 8).
   await page.goto("/board");
   await expect(page.getByTestId("column-approved")).toContainText(
     "Example Labs",
   );
   await expect(page.getByTestId("column-approved")).toContainText(
-    "Approved / Queued (2)",
+    "Approved / Queued (1)",
   );
-  await expect(page.getByTestId("column-approved")).toContainText("Demo Works");
+  await expect(page.getByTestId("column-needs_you")).toContainText(
+    "Demo Works",
+  );
   await expect(page.getByTestId("column-closed")).toContainText(
     "Contoso Analytics",
   );
   await expect(page.getByTestId("column-ready")).toContainText(
     "Fabrikam Health",
   );
+
+  // The guard parked the recovered card with a reason the user can read, and the browser was never opened.
+  const parked = await api(
+    `/api/v1/applications/${seed.fillingId}`,
+    ApplicationDetailSchema,
+  );
+
+  expect(parked.state).toBe("needs_you");
+  expect(parked.needsYouReason).toBe("adapter_error");
+  expect(parked.timeline.map((event) => event.summary)).toEqual(
+    expect.arrayContaining([
+      "recovered filling -> queued",
+      "submission blocked: a development build may only submit to fixture hosts",
+    ]),
+  );
+  expect(parked.submittedAt).toBeNull();
 
   await page.setViewportSize({ height: 900, width: 1280 });
   await page.screenshot({
@@ -527,13 +547,16 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
   });
   await page.setViewportSize({ height: 900, width: 1280 });
 
-  // 9. The timeline shows the approval, and the Live panel is view-only.
+  // 9. The timeline shows the approval, and the Live panel waits with no page to stream and no controls until a
+  //    frame arrives (§10.6); take-over only exists while the engine has a page open.
   await page.goto(`/applications/${example.applicationId}`);
   await expect(page.getByTestId("timeline-event").last()).toContainText(
     "approved",
   );
   await expect(page.getByTestId("live-view")).toBeVisible();
-  await expect(page.getByText("View only", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("live-view")).toContainText(
+    "Waiting for the browser",
+  );
   await expect(page.getByTestId("live-view").locator("button")).toHaveCount(0);
   await expect(page.getByTestId("live-view").locator("input")).toHaveCount(0);
   await expect(page.getByTestId("live-frame")).toHaveCount(0);
@@ -543,12 +566,20 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
     path: join(SCREENSHOT_DIR, "application-live-1280-light.png"),
   });
 
-  // 10. Needs you and Health show the engine's real data.
+  // 10. Needs you and Health show the engine's real data: the seeded captcha card, and the recovered card the
+  //     development-build guard parked instead of submitting it to a real ATS host.
   await page.goto("/needs-you");
-  await expect(page.getByTestId("needs-you-item")).toContainText("Fixture Co");
-  await expect(page.getByTestId("needs-you-item")).toContainText(
-    "Captcha to solve",
-  );
+
+  const captchaCard = page
+    .getByTestId("needs-you-item")
+    .filter({ hasText: "Fixture Co" });
+
+  await expect(captchaCard).toContainText("Captcha to solve");
+
+  await expect(
+    page.getByTestId("needs-you-item").filter({ hasText: "Demo Works" }),
+  ).toContainText("Form could not be read");
+
   await page.setViewportSize({ height: 844, width: 390 });
   await page.screenshot({
     fullPage: true,
@@ -642,7 +673,8 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
     expect(url).not.toContain("submit");
   }
 
-  // 13. A restart mid-review keeps every state consistent, and recovers the interrupted fill (§6).
+  // 13. A restart mid-review keeps every state consistent, never retries a submit (§6), and the dev-build guard
+  //     parks the approved card on the restart's first send tick instead of opening its real ATS host.
   const beforeRestart = applications.map((application) => ({
     id: application.id,
     state: application.state,
@@ -655,34 +687,61 @@ test("reviewing, remembering, rejecting and approving real cards, with nothing s
     port: 0,
   });
 
+  await expect
+    .poll(
+      async () =>
+        (
+          await api(
+            `/api/v1/applications/${example.applicationId}`,
+            ApplicationDetailSchema,
+          )
+        ).state,
+    )
+    .toBe("needs_you");
+
   const afterRestart = await api(
     "/api/v1/applications",
     ApplicationSummarySchema.array(),
   );
 
   for (const row of beforeRestart) {
-    const now = afterRestart.find((application) => application.id === row.id);
-
-    if (row.id === seed.fillingId) {
-      expect(now?.state).toBe("queued");
+    // The approved card is the one the restart's send tick picks up; every other row must come back unchanged.
+    if (row.id === example.applicationId) {
       continue;
     }
+
+    const now = afterRestart.find((application) => application.id === row.id);
 
     expect(now?.state).toBe(row.state);
   }
 
+  // The recovered card keeps its full history: the §6 recovery and the guard's refusal, with nothing sent.
   const recovered = await api(
     `/api/v1/applications/${seed.fillingId}`,
     ApplicationDetailSchema,
   );
 
-  expect(recovered.timeline.at(-1)?.summary).toContain("recovered");
+  expect(recovered.state).toBe("needs_you");
+  expect(recovered.timeline.map((event) => event.summary)).toEqual(
+    expect.arrayContaining([
+      "recovered filling -> queued",
+      "submission blocked: a development build may only submit to fixture hosts",
+    ]),
+  );
 
-  const approvedAfterRestart = await api(
+  // A restart never loses the approval the user gave: the hash is still the one the card approved, and no
+  // dossier exists because nothing was sent.
+  const parkedAfterRestart = await api(
     `/api/v1/applications/${example.applicationId}`,
     ApplicationDetailSchema,
   );
 
-  expect(approvedAfterRestart.state).toBe("approved");
-  expect(approvedAfterRestart.approvedHash).toBe(hashAnswers(approved.answers));
+  expect(parkedAfterRestart.state).toBe("needs_you");
+  expect(parkedAfterRestart.approvedHash).toBe(hashAnswers(approved.answers));
+  expect(parkedAfterRestart.submittedAt).toBeNull();
+  expect(
+    parkedAfterRestart.documents.some(
+      (document) => document.kind === "dossier",
+    ),
+  ).toBe(false);
 });

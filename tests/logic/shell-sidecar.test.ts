@@ -31,6 +31,11 @@ import {
   SIDECAR_NAME,
 } from "../../scripts/sidecar-contract.ts";
 
+import {
+  SIDECAR_EXTERNALS,
+  sidecarCompileArgs,
+} from "../../scripts/build-sidecar.ts";
+
 const TOKEN = "a".repeat(64);
 const DB_KEY = Buffer.alloc(32, 7).toString("base64");
 
@@ -220,6 +225,31 @@ describe("packaged migrations lookup", () => {
         () => false,
       ),
     ).toBeNull();
+  });
+});
+
+describe("sidecar compile arguments", () => {
+  test("keeps the browser packages out of the compiled bundle", () => {
+    const args = sidecarCompileArgs({
+      entryPoint: "engine/src/index.ts",
+      output: "shell/src-tauri/binaries/overture-engine-aarch64-apple-darwin",
+      triple: "aarch64-apple-darwin",
+    });
+
+    // `chromium-bidi` is an optional `playwright-core` dependency that is not installed, so it must be resolved at
+    // runtime rather than bundled; only the WebDriver-BiDi path, which Camoufox never takes, would import it.
+    expect(SIDECAR_EXTERNALS).toEqual(["chromium-bidi"]);
+
+    for (const name of SIDECAR_EXTERNALS) {
+      const index = args.indexOf(name);
+
+      expect(index).toBeGreaterThan(0);
+      expect(args[index - 1]).toBe("--external");
+    }
+
+    expect(args).toContain("--compile");
+    expect(args).toContain("bun-darwin-arm64");
+    expect(args.at(-1)).toBe("engine/src/index.ts");
   });
 });
 

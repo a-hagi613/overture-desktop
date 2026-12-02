@@ -10,7 +10,11 @@ import {
   EventStreamMessageSchema,
   LiveServerMessageSchema,
 } from "@overture/shared";
-import type { EventStreamMessage, LiveServerMessage } from "@overture/shared";
+import type {
+  EventStreamMessage,
+  LiveClientMessage,
+  LiveServerMessage,
+} from "@overture/shared";
 import type { z } from "zod";
 
 import { readConfig } from "./engine.ts";
@@ -18,6 +22,8 @@ import { readConfig } from "./engine.ts";
 /** A socket that reconnects with a growing delay, and closes for good when its owner unmounts. */
 export interface ManagedSocket {
   close: () => void;
+  /** Sends one message; a socket that is still connecting drops it rather than queueing stale input. */
+  send: (message: LiveClientMessage) => void;
 }
 
 interface SocketOptions<Message> {
@@ -103,6 +109,11 @@ function openManaged<Message>(options: SocketOptions<Message>): ManagedSocket {
       }
 
       socket?.close();
+    },
+    send: (message) => {
+      if (socket !== null && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(message));
+      }
     },
   };
 }
