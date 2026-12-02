@@ -168,6 +168,45 @@ async function readValue(field: Locator) {
   }
 }
 
+const digitsOf = (value: string) => value.replaceAll(/\D+/gu, "");
+
+/**
+ * Whether the live control now holds the value that was typed.
+ *
+ * A phone widget may reformat the number it was given (`+1 555 0100` becomes `+1 555 010 0`), so the phone
+ * half compares digits rather than the printed text. Everything else must match exactly.
+ *
+ * @param field The control that was typed into.
+ * @param wanted The value the plan approved.
+ * @returns True when the control holds that value.
+ */
+async function holdsValue(field: Locator, wanted: string) {
+  const live = await readValue(field);
+
+  if (live === null) {
+    return false;
+  }
+
+  if (live === wanted) {
+    return true;
+  }
+
+  const type = await field
+    .evaluate((element) =>
+      element instanceof HTMLInputElement ? element.type : "",
+    )
+    .catch(() => "");
+
+  if (type !== "tel" && type !== "phone") {
+    return false;
+  }
+
+  const left = digitsOf(live);
+  const right = digitsOf(wanted);
+
+  return left !== "" && left === right;
+}
+
 const ISO_DATE = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})(?:$|[T ])/u;
 
 async function dateValueFor(field: Locator, value: string) {
@@ -240,7 +279,7 @@ export async function fillControlledField(
   const settled = async () => {
     await page.waitForTimeout(300);
 
-    return (await readValue(field)) === wanted;
+    return await holdsValue(field, wanted);
   };
 
   // §10.2: a person types at 40–90 ms per character after the field is scrolled into view, so type first.

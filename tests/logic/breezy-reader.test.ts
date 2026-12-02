@@ -86,6 +86,7 @@ describe("§8 step 2 Breezy portal-data reader", () => {
     const page = await fixtureFetcher("breezy")(
       "http://127.0.0.1/p/105-sample-live-analyst/apply",
     );
+
     const read = readBreezyFormHtml(page.body);
 
     expect(read?.questions.slice(0, 8)).toEqual([

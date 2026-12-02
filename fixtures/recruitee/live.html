@@ -43,6 +43,14 @@
           <label for="input-candidate.openQuestionAnswers.7553048.content">Please describe your sample experience.<span aria-hidden="true">*</span></label>
           <textarea id="input-candidate.openQuestionAnswers.7553048.content" name="candidate.openQuestionAnswers.7553048.content" required></textarea>
         </div>
+        <section data-cy="segment-legal-agreements" data-testid="segment-legal-agreements">
+          <fieldset>
+            <legend>Legal Agreements</legend>
+            <input name="candidate.agreements.0.agreementId" type="hidden" value="328" />
+            <input id="input-candidate.agreements.0.consent" name="candidate.agreements.0.consent" type="checkbox" value="false" required aria-labelledby="agreement-text" />
+            <div id="agreement-text">I agree to the privacy policy and terms.</div>
+          </fieldset>
+        </section>
         <button type="submit">Submit application</button>
       </form>
     </main>

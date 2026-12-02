@@ -24,6 +24,7 @@ import {
   readRecruiteeFormHtml,
 } from "@overture/engine/ats/recruitee/reader";
 import type { FormFetcher } from "@overture/engine/ats/portal/questions";
+import { SUBMIT_GUARD_SCRIPT } from "@overture/engine/proofs/s1-fill-only";
 
 import type { AtsFixtureBoard } from "./ats-fixture-server.ts";
 import { startAtsFixtureBoard } from "./ats-fixture-server.ts";
@@ -91,6 +92,7 @@ describe("§8 Recruitee reads the posting page's live form", () => {
       "candidate.openQuestionAnswers.7553046.content",
       "candidate.openQuestionAnswers.7553047.flag",
       "candidate.openQuestionAnswers.7553048.content",
+      "candidate.agreements.0.consent",
     ]);
   });
 
@@ -113,6 +115,12 @@ describe("§8 Recruitee reads the posting page's live form", () => {
       fieldName: "candidate.openQuestionAnswers.7553047.flag",
       fieldType: "radio",
       options: ["Yes", "No"],
+    });
+    expect(read?.questions.at(-1)).toMatchObject({
+      fieldName: "candidate.agreements.0.consent",
+      fieldType: "checkbox",
+      label: "I agree to the privacy policy and terms",
+      required: true,
     });
   });
 });
@@ -226,6 +234,13 @@ describeBrowser("§10.2 live markup fill and verify", () => {
           "Sample answer.",
           { required: true },
         ),
+        field(
+          "candidate.agreements.0.consent",
+          "I agree to the privacy policy and terms",
+          "checkbox",
+          "Yes",
+          { required: true },
+        ),
       ],
       resume: {
         bytes: RESUME_BYTES,
@@ -240,7 +255,7 @@ describeBrowser("§10.2 live markup fill and verify", () => {
 
     expect(filled.formFound).toBe(true);
     expect(filled.failures).toEqual([]);
-    expect(filled.filled).toBe(7);
+    expect(filled.filled).toBe(8);
 
     const verified = await recruiteeAdapter.verify(page, plan);
 
@@ -253,6 +268,11 @@ describeBrowser("§10.2 live markup fill and verify", () => {
       await page
         .locator("input[name='candidate.openQuestionAnswers.7553047.flag']")
         .first()
+        .isChecked(),
+    ).toBe(true);
+    expect(
+      await page
+        .locator("input[name='candidate.agreements.0.consent']")
         .isChecked(),
     ).toBe(true);
     expect(
@@ -342,5 +362,28 @@ describeBrowser("§10.2 live markup fill and verify", () => {
         .locator("select[name='app[answer_sets_attributes][0][answer_id]']")
         .inputValue(),
     ).toBe("11");
+  });
+
+  test("does not count a click inside a form whose class says submit as a submit click", async () => {
+    const page = await driver.open(
+      `${careerplugBoard.url}/jobs/sample-live/apps/new`,
+    );
+
+    await page.addInitScript(SUBMIT_GUARD_SCRIPT);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page
+      .locator("input[name='app[applicant_attributes][email]']")
+      .click();
+
+    const guard = await page.evaluate(() => {
+      const state = globalThis.overtureS1Guard;
+
+      return {
+        submitClicks: state?.submitClicks ?? 0,
+        submitEvents: state?.submitEvents ?? 0,
+      };
+    });
+
+    expect(guard).toEqual({ submitClicks: 0, submitEvents: 0 });
   });
 });

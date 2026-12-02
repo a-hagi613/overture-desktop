@@ -130,6 +130,17 @@ export function formatFactValue(input: {
     return chooseOption(field.options, trimmed);
   }
 
+  if (field.fieldType === "number") {
+    const numeric = /-?\d[\d,.\s]*/u.exec(trimmed)?.[0] ?? "";
+    const cleaned = numeric.replaceAll(/[^\d.-]/gu, "");
+
+    if (cleaned === "" || cleaned === "-" || cleaned === ".") {
+      return null;
+    }
+
+    return cleaned;
+  }
+
   if (field.fieldType === "url" && !/^https?:\/\//iu.test(trimmed)) {
     return `https://${trimmed}`;
   }

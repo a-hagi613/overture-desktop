@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core";
 
+import type { PortalQuestion } from "../portal/html-form.ts";
 import type { FormFetcher } from "../portal/questions.ts";
 
 import { readPortalFormQuestions } from "../portal/dom-form.ts";
@@ -81,6 +82,31 @@ export function recruiteePostingUrl(url: string) {
 }
 
 /**
+ * Recruitee's live controls that do not carry the label the applicant reads.
+ *
+ * The agreements block prints its text through a WYSIWYG node, so the parsed label is only the fieldset's
+ * "Your personal data". The control is still the board's privacy-consent checkbox, and the plan must see it as
+ * one (otherwise a required consent stays unanswered and the diff asks the user to review an untouched form).
+ *
+ * @param question One parsed control.
+ * @returns The control with the label the plan can classify.
+ */
+function labelRecruiteeQuestion(question: PortalQuestion): PortalQuestion {
+  const agreement =
+    /\.agreements\.\d+\.consent$/u.test(question.fieldName) ||
+    (question.fieldType === "checkbox" &&
+      /agreement|consent|privacy|terms/iu.test(question.label));
+
+  return agreement
+    ? {
+        ...question,
+        fieldType: "checkbox",
+        label: "I agree to the privacy policy and terms",
+      }
+    : question;
+}
+
+/**
  * Parses a Recruitee apply page from its HTML response.
  *
  * @param rawHtml The server-rendered apply page.
@@ -93,7 +119,9 @@ export async function readRecruiteeFormHtml(rawHtml: string) {
     skipNames: RECRUITEE_SKIPPED_NAMES,
   });
 
-  return read.formLoaded ? read : null;
+  return read.formLoaded
+    ? { ...read, questions: read.questions.map(labelRecruiteeQuestion) }
+    : null;
 }
 
 /**

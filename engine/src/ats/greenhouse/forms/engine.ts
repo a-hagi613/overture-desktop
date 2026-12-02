@@ -2524,9 +2524,23 @@ export async function fillField(scope: FormScope, id: string, value: string) {
     const positive =
       norm(value) !== "" && norm(value) !== "false" && norm(value) !== "no";
 
-    await field.setChecked(positive);
+    try {
+      await field.setChecked(positive);
+    } catch {
+      // A styled checkbox is often covered by its own label; its input still takes a programmatic click.
+      await field
+        .evaluate((element, next) => {
+          if (element instanceof HTMLInputElement && element.checked !== next) {
+            element.click();
+          }
+        }, positive)
+        .catch(() => undefined);
+    }
 
-    return true;
+    return await field
+      .isChecked()
+      .then((checked) => checked === positive)
+      .catch(() => false);
   }
 
   if (widget.type === "radio") {
@@ -2557,6 +2571,14 @@ export async function fillField(scope: FormScope, id: string, value: string) {
       await options
         .nth(index)
         .check({ force: true })
+        .catch(() => undefined);
+      await options
+        .nth(index)
+        .evaluate((element) => {
+          if (element instanceof HTMLInputElement && !element.checked) {
+            element.click();
+          }
+        })
         .catch(() => undefined);
     }
 

@@ -55,20 +55,26 @@ const portalGroupSchema = portalQuestionSchema.extend({
   questions: z.array(portalQuestionSchema).optional(),
 });
 
+const formSettingSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.boolean()]),
+);
+
+const positionSchema = z.object({
+  application_form: formSettingSchema.optional(),
+  locations: z
+    .array(
+      z
+        .object({ name: z.string().optional() })
+        .transform((value) => cleanOption(value.name ?? "")),
+    )
+    .optional(),
+});
+
 const portalDataSchema = z.object({
   data: z.object({
-    application_form: z.record(z.string(), z.string()).optional(),
-    position: z
-      .object({
-        locations: z
-          .array(
-            z
-              .object({ name: z.string().optional() })
-              .transform((value) => cleanOption(value.name ?? "")),
-          )
-          .optional(),
-      })
-      .optional(),
+    application_form: formSettingSchema.optional(),
+    position: positionSchema.optional(),
     questions: z.array(portalGroupSchema).optional(),
   }),
 });
@@ -243,11 +249,12 @@ const BASE_FIELDS: readonly BreezyBaseField[] = [
  * @returns The normalized setting.
  */
 function settingFor(
-  settings: Readonly<Record<string, string>>,
+  settings: Readonly<Record<string, string | boolean>>,
   key: string,
   fallback: "required" | "optional",
 ) {
-  const raw = settings[key]?.trim().toLowerCase();
+  const parsed = z.string().safeParse(settings[key]);
+  const raw = parsed.success ? parsed.data.trim().toLowerCase() : "";
 
   if (raw === "hidden") {
     return "hidden";
@@ -272,7 +279,7 @@ function settingFor(
  * @returns The base questions the filler must answer.
  */
 function baseQuestions(
-  settings: Readonly<Record<string, string>>,
+  settings: Readonly<Record<string, string | boolean>>,
   locations: readonly string[],
 ) {
   const questions: PortalQuestion[] = [];
@@ -337,7 +344,10 @@ export function readBreezyFormHtml(html: string): SignedPortalFormRead | null {
   const questions: PortalQuestion[] = [];
   const seen = new Set<string>();
 
-  const settings = parsed.data.data.application_form;
+  const settings =
+    parsed.data.data.application_form ??
+    parsed.data.data.position?.application_form;
+
   const locations = parsed.data.data.position?.locations ?? [];
 
   if (settings !== undefined) {
@@ -349,6 +359,7 @@ export function readBreezyFormHtml(html: string): SignedPortalFormRead | null {
 
   for (const group of parsed.data.data.questions ?? []) {
     const entries = group.questions ?? [group];
+
     const sectionId =
       group.questions === undefined
         ? ""

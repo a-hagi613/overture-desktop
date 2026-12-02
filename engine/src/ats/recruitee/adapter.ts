@@ -14,6 +14,12 @@ import { RECRUITEE_FORM_SELECTOR, recruiteeApplyUrl } from "./reader.ts";
  * follows `/c/new` when it is not, so a posting URL fills either layout without a 404 detour.
  */
 
+/**
+ * Whether the page already shows Recruitee's application form.
+ *
+ * @param page The posting page the driver opened.
+ * @returns True when the form is visible.
+ */
 const hasForm = async (page: Page) =>
   await page
     .locator(RECRUITEE_FORM_SELECTOR)
