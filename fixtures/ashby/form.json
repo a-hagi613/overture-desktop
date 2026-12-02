@@ -1,0 +1,93 @@
+{
+  "data": {
+    "jobPosting": {
+      "id": "ashby-2001",
+      "title": "Sample Feature Analyst",
+      "applicationForm": {
+        "sections": [
+          {
+            "fieldEntries": [
+              {
+                "field": { "path": "_systemfield_name", "title": "Full Name", "type": "String", "selectableValues": [] },
+                "isRequired": true,
+                "isHidden": false
+              },
+              {
+                "field": { "path": "_systemfield_email", "title": "Email", "type": "Email", "selectableValues": [] },
+                "isRequired": true,
+                "isHidden": false
+              },
+              {
+                "field": { "path": "_systemfield_phone", "title": "Phone", "type": "Phone", "selectableValues": [] },
+                "isRequired": false,
+                "isHidden": false
+              },
+              {
+                "field": { "path": "_systemfield_resume", "title": "Resume", "type": "File", "selectableValues": [] },
+                "isRequired": true,
+                "isHidden": false
+              },
+              {
+                "field": { "path": "question_18", "title": "Are you 18 or older?", "type": "Boolean", "selectableValues": [] },
+                "isRequired": true,
+                "isHidden": false
+              },
+              {
+                "field": {
+                  "path": "question_auth",
+                  "title": "Are you legally authorized to work in Canada?",
+                  "type": "ValueSelect",
+                  "selectableValues": [
+                    { "label": "Yes", "value": "yes" },
+                    { "label": "No", "value": "no" }
+                  ]
+                },
+                "isRequired": true,
+                "isHidden": false
+              },
+              {
+                "field": {
+                  "path": "question_tools",
+                  "title": "Which tools do you use?",
+                  "type": "MultiValueSelect",
+                  "selectableValues": [
+                    { "label": "TypeScript", "value": "ts" },
+                    { "label": "SQL", "value": "sql" },
+                    { "label": "Figma", "value": "figma" }
+                  ]
+                },
+                "isRequired": false,
+                "isHidden": false
+              },
+              {
+                "field": {
+                  "path": "question_hear",
+                  "title": "How did you hear about us?",
+                  "type": "DimensionSelect",
+                  "selectableValues": [
+                    { "label": "Job board", "value": "job_board" },
+                    { "label": "LinkedIn", "value": "linkedin" },
+                    { "label": "Referral", "value": "referral" }
+                  ]
+                },
+                "isRequired": false,
+                "isHidden": false
+              },
+              {
+                "field": { "path": "question_note", "title": "Anything else?", "type": "LongText", "selectableValues": [] },
+                "isRequired": false,
+                "isHidden": false
+              },
+              {
+                "field": { "path": "question_hidden", "title": "Internal score", "type": "Score", "selectableValues": [] },
+                "isRequired": false,
+                "isHidden": true
+              }
+            ]
+          }
+        ]
+      },
+      "surveyForms": []
+    }
+  }
+}

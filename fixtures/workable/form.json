@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Profile",
+    "fields": [
+      { "id": "first_name", "label": "First name", "type": "text", "required": true },
+      { "id": "last_name", "label": "Last name", "type": "text", "required": true },
+      { "id": "email", "label": "Email", "type": "email", "required": true },
+      { "id": "phone", "label": "Phone", "type": "phone", "required": false },
+      { "id": "resume", "label": "Resume", "type": "file", "required": true },
+      { "id": "cover_letter", "label": "Cover letter", "type": "paragraph", "required": false },
+      { "id": "heading", "label": "Contact details", "type": "info", "required": false }
+    ]
+  },
+  {
+    "name": "Questions",
+    "fields": [
+      {
+        "id": "hear_about",
+        "label": "How did you hear about us?",
+        "type": "dropdown",
+        "required": false,
+        "options": [
+          { "name": "job_board", "value": "Job board" },
+          { "name": "linkedin", "value": "LinkedIn" },
+          { "name": "referral", "value": "Referral" }
+        ]
+      },
+      { "id": "work_auth", "label": "Are you authorized to work in Canada?", "type": "boolean", "required": true },
+      {
+        "id": "tools",
+        "label": "Which tools do you use?",
+        "type": "multiple",
+        "required": false,
+        "options": [
+          { "name": "ts", "value": "TypeScript" },
+          { "name": "sql", "value": "SQL" },
+          { "name": "figma", "value": "Figma" }
+        ]
+      }
+    ]
+  }
+]

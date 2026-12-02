@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="job-show">
+      <form id="new_candidate" method="post" action="/o/recruitee-6001/c/new">
+        <div class="form-field">
+          <label for="candidate_name">Full name<span aria-hidden="true">*</span></label>
+          <input id="candidate_name" name="candidate[name]" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="candidate_email">Email<span aria-hidden="true">*</span></label>
+          <input id="candidate_email" name="candidate[email]" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="candidate_phone">Phone</label>
+          <input id="candidate_phone" name="candidate[phone]" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="candidate_location">Location</label>
+          <input id="candidate_location" name="candidate[location]" type="text" />
+        </div>
+        <div class="form-field">
+          <label for="candidate_cv">Resume<span aria-hidden="true">*</span></label>
+          <input id="candidate_cv" name="candidate[cv]" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-field">
+          <label for="candidate_cover_letter">Cover letter</label>
+          <textarea id="candidate_cover_letter" name="candidate[cover_letter]" rows="4"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="candidate_linkedin">LinkedIn</label>
+          <input id="candidate_linkedin" name="candidate[linkedin]" type="url" />
+        </div>
+        <button type="submit">Send application</button>
+      </form>
+    </main>
+  </body>
+</html>

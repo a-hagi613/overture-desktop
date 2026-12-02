@@ -1,0 +1,107 @@
+import type { Page } from "playwright-core";
+
+import type { FormFetcher } from "../shared/questions.ts";
+
+import { readDomFormQuestions } from "../shared/dom-form.ts";
+import { readHtmlForm } from "../shared/html-form.ts";
+import { readFormOverHttp } from "../shared/questions.ts";
+
+/**
+ * Teamtailor's form reader (`docs/SPEC.md` §7.3, §8 step 2).
+ *
+ * Ported from Overture `0f52307d:src/server/pipeline/wave1a-forms.ts` (`TEAMTAILOR_LABELS`,
+ * `teamtailorApplyUrl`, `readTeamtailorFormHtml`) and `src/server/dispatch/ats/teamtailor.ts`. Teamtailor
+ * serves the form at the posting's `/applications/new` page, so prep reads that page over plain HTTP; the
+ * browser reader is the fallback.
+ */
+
+export const TEAMTAILOR_FORM_SELECTOR =
+  "form#new_candidate, form#application_form, form[action*='/applications'], form[data-testid='application-form']";
+
+export const TEAMTAILOR_LABELS: ReadonlyMap<string, string> = new Map([
+  ["candidate[first_name]", "First name"],
+  ["candidate[last_name]", "Last name"],
+  ["candidate[email]", "Email"],
+  ["candidate[phone]", "Phone"],
+  ["candidate[location]", "Location"],
+  ["candidate[linkedin]", "LinkedIn"],
+  ["candidate[resume]", "Resume"],
+  ["candidate[cover_letter]", "Cover letter"],
+  ["candidate[consent]", "Privacy policy"],
+]);
+
+const TEAMTAILOR_SKIPPED_NAMES: ReadonlySet<string> = new Set([
+  "candidate[utm_source]",
+  "candidate[website_url]",
+]);
+
+/**
+ * The apply URL for one Teamtailor posting: `/jobs/{id}` becomes `/jobs/{id}/applications/new`.
+ *
+ * @param url A posting or apply URL, absolute.
+ * @returns The apply URL, or null when the URL is not a Teamtailor posting.
+ */
+export function teamtailorApplyUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/u, "");
+
+    if (path.endsWith("/applications/new")) {
+      return `${parsed.origin}${path}${parsed.search}`;
+    }
+
+    if (!/\/jobs\/[^/]+$/u.test(path)) {
+      return null;
+    }
+
+    return `${parsed.origin}${path}/applications/new${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parses a Teamtailor apply page from its HTML response.
+ *
+ * @param rawHtml The server-rendered apply page.
+ * @returns The form read, or null when the page has no application form.
+ */
+export async function readTeamtailorFormHtml(rawHtml: string) {
+  const read = await readHtmlForm(rawHtml, {
+    labels: TEAMTAILOR_LABELS,
+    path: "teamtailor_html",
+    skipNames: TEAMTAILOR_SKIPPED_NAMES,
+  });
+
+  return read.formLoaded ? read : null;
+}
+
+/**
+ * Reads a Teamtailor posting's form over HTTP.
+ *
+ * @param applyUrl The posting or apply URL.
+ * @param fetcher The HTTP function; tests pass a fixture-backed one.
+ * @returns The parsed form, or null when the page could not be read.
+ */
+export async function fetchTeamtailorForm(
+  applyUrl: string,
+  fetcher?: FormFetcher,
+): Promise<Awaited<ReturnType<typeof readTeamtailorFormHtml>>> {
+  const url = teamtailorApplyUrl(applyUrl) ?? applyUrl;
+
+  return await readFormOverHttp(
+    url,
+    async (body) => await readTeamtailorFormHtml(body),
+    fetcher,
+  );
+}
+
+/**
+ * The browser fallback: reads Teamtailor's rendered form controls.
+ *
+ * @param page The apply page the browser opened.
+ * @returns The questions, with their labels, kinds, options and required flags.
+ */
+export async function readTeamtailorQuestions(page: Page) {
+  return await readDomFormQuestions(page, TEAMTAILOR_FORM_SELECTOR);
+}

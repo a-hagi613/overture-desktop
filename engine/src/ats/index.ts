@@ -2,6 +2,13 @@ import type { Ats } from "@overture/shared/ats";
 import type { Page } from "playwright-core";
 
 import { greenhouseAdapter } from "./greenhouse/adapter.ts";
+import { ashbyAdapter } from "./ashby/adapter.ts";
+import { leverAdapter } from "./lever/adapter.ts";
+import { personioAdapter } from "./personio/adapter.ts";
+import { recruiteeAdapter } from "./recruitee/adapter.ts";
+import { smartRecruitersAdapter } from "./smartrecruiters/adapter.ts";
+import { teamtailorAdapter } from "./teamtailor/adapter.ts";
+import { workableAdapter } from "./workable/adapter.ts";
 
 import type { QuestionFieldType } from "./greenhouse/forms/types.ts";
 import { applicantproAdapter } from "./applicantpro/adapter.ts";
@@ -119,12 +126,33 @@ export interface AtsAdapter {
 
 export { greenhouseAdapter } from "./greenhouse/adapter.ts";
 
+export { ashbyAdapter } from "./ashby/adapter.ts";
+
+export { leverAdapter } from "./lever/adapter.ts";
+
+export { personioAdapter } from "./personio/adapter.ts";
+
+export { recruiteeAdapter } from "./recruitee/adapter.ts";
+
+export { smartRecruitersAdapter } from "./smartrecruiters/adapter.ts";
+
+export { teamtailorAdapter } from "./teamtailor/adapter.ts";
+
+export { workableAdapter } from "./workable/adapter.ts";
+
 /** The adapters that ship today, keyed by family. */
 export const ATS_ADAPTERS: ReadonlyMap<Ats, AtsAdapter> = new Map<
   Ats,
   AtsAdapter
 >([
   ["greenhouse", greenhouseAdapter],
+  ["lever", leverAdapter],
+  ["ashby", ashbyAdapter],
+  ["workable", workableAdapter],
+  ["smartrecruiters", smartRecruitersAdapter],
+  ["teamtailor", teamtailorAdapter],
+  ["recruitee", recruiteeAdapter],
+  ["personio", personioAdapter],
   ["manatal", manatalAdapter],
   ["careerplug", careerplugAdapter],
   ["zoho_recruit", zohoRecruitAdapter],
