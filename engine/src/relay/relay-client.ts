@@ -223,7 +223,7 @@ async function sleep(ms: number): Promise<void> {
 }
 
 /** What a connect attempt reports. */
-export type ConnectResult = "connected" | "signed_out" | "unpaired";
+export type ConnectResult = "connected" | "signed_out" | "unpaired" | "stopped";
 
 /**
  * Runs one task after the previous one has settled. A task that throws does not stop the queue behind it.
@@ -264,7 +264,7 @@ export function createRelayClient(
   let nextDesktopCounter = 1;
 
   const wait = dependencies.wait ?? sleep;
-  const supervision = { running: false };
+  const supervision = { running: false, stopped: false };
   let activeSocket: RelaySocket | null = null;
   let servedSinceOpen = false;
 
@@ -306,6 +306,20 @@ export function createRelayClient(
      * @param text The frame text as received.
      */
     async function deliver(text: string): Promise<void> {
+      // A socket opened while signed in must not answer after sign-out or unpairing: the token and the pairing are
+      // read again for every frame, and a socket that no longer has both is closed instead of answered.
+      const current = dependencies.pairing();
+
+      if (
+        dependencies.tokens.get() === null ||
+        current === null ||
+        current.key !== activeKey
+      ) {
+        socket.close();
+
+        return;
+      }
+
       const outcome = await answerFrame(text, {
         key: activeKey,
         relayId: activeRelayId,
@@ -380,15 +394,21 @@ export function createRelayClient(
 
   const client: RelayClient = {
     connect(): ConnectResult {
+      if (supervision.stopped) {
+        return "stopped";
+      }
+
       return openOnce().result;
     },
     async start(): Promise<void> {
       supervision.running = true;
+      supervision.stopped = false;
 
       return supervise(0);
     },
     stop(): void {
       supervision.running = false;
+      supervision.stopped = true;
       activeSocket?.close();
       activeSocket = null;
     },

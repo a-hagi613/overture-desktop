@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { generatePairingSecret } from "@overture/shared/pairing";
 import {
+  exportRelayKey,
+  importRelayKey,
   generatePhoneKeyPair,
   deriveRelayKey,
   openRelayEnvelope,
@@ -270,5 +272,67 @@ describe("phone relay crypto (§13)", () => {
 
     expect(publicKey).toMatch(/^[A-Za-z0-9_-]+$/u);
     expect(Buffer.from(publicKey, "base64url").length).toBe(65);
+  });
+});
+
+describe("§13 the relay key can be stored and restored", () => {
+  test("an extractable key exports to 32 bytes and an imported copy opens the same frames", async () => {
+    const desktop = await generatePhoneKeyPair();
+    const phone = await generatePhoneKeyPair();
+    const secret = generatePairingSecret();
+
+    const original = await deriveRelayKey(
+      desktop.privateKey,
+      phone.publicKey,
+      RELAY_ID,
+      secret,
+      { extractable: true },
+    );
+
+    const exported = await exportRelayKey(original);
+    const restored = await importRelayKey(exported);
+
+    const phoneKey = await deriveRelayKey(
+      phone.privateKey,
+      desktop.publicKey,
+      RELAY_ID,
+      secret,
+    );
+
+    expect(Buffer.from(exported, "base64url").length).toBe(32);
+
+    const sealed = await sealRelayEnvelope(
+      restored,
+      {
+        sender: "desktop",
+        relayId: RELAY_ID,
+        id: "stored1",
+        kind: "response",
+        counter: 1,
+      },
+      { status: 200, body: "{}" },
+    );
+
+    expect((await openRelayEnvelope(phoneKey, sealed, 0, "desktop")).ok).toBe(
+      true,
+    );
+  });
+
+  test("a relay key derived without the extractable option cannot be exported", async () => {
+    const desktop = await generatePhoneKeyPair();
+    const phone = await generatePhoneKeyPair();
+
+    const key = await deriveRelayKey(
+      desktop.privateKey,
+      phone.publicKey,
+      RELAY_ID,
+      generatePairingSecret(),
+    );
+
+    const exported = await exportRelayKey(key)
+      .then(() => true)
+      .catch(() => false);
+
+    expect(exported).toBe(false);
   });
 });

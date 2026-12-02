@@ -420,6 +420,32 @@ describe("the engine's /v1/me proxy", () => {
     expect(testSetup.tokenStore.get()).toBeNull();
     expect(await testSetup.service.me()).toEqual({ kind: "signed_out" });
   });
+
+  test("signing out also forgets the phone pairing, so a signed-out desktop serves no phone", () => {
+    const engine = createHarness();
+    const tokenStore = createEncryptedTokenStore(engine);
+    let pairingForgotten = 0;
+
+    harnesses.push(engine);
+    tokenStore.set(TOKEN);
+
+    const service = createSignInService({
+      callbackPort: () => ENGINE_PORT,
+      clearRelayPairing: () => {
+        pairingForgotten += 1;
+      },
+      clock: engine.clock,
+      fetch: async () => await Promise.reject(new Error("offline")),
+      openBrowser: async () => await Promise.resolve(),
+      serverOrigin: SERVER_ORIGIN,
+      tokenStore,
+    });
+
+    service.signOut();
+
+    expect(pairingForgotten).toBe(1);
+    expect(tokenStore.get()).toBeNull();
+  });
 });
 
 describe("the engine's billing proxy (§11.2)", () => {

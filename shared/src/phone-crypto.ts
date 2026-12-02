@@ -128,6 +128,7 @@ export async function generatePhoneKeyPair(): Promise<PhoneKeyPair> {
  * @param relayId The pairing's relay id.
  * @param pairingSecret The one-time secret from the QR code. It is mixed into the key material, so only the device
  *   that scanned the QR can derive the key, even if the server relayed both public keys.
+ * @param options Set `extractable` only when the key must be stored as raw bytes; the default keeps it non-extractable.
  * @returns A non-extractable AES-GCM key usable for encrypt and decrypt.
  */
 export async function deriveRelayKey(
@@ -135,6 +136,7 @@ export async function deriveRelayKey(
   peerPublicKey: string,
   relayId: string,
   pairingSecret: string,
+  options: { extractable?: boolean } = {},
 ): Promise<CryptoKey> {
   const peerRaw = publicKeySchema.parse(peerPublicKey);
 
@@ -176,7 +178,7 @@ export async function deriveRelayKey(
     },
     hkdfKey,
     { name: "AES-GCM", length: 256 },
-    false,
+    options.extractable ?? false,
     ["encrypt", "decrypt"],
   );
 }
@@ -343,4 +345,34 @@ export async function pairingCode(
   const value = new DataView(digest.buffer, digest.byteOffset, 4).getUint32(0);
 
   return String(value % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * Exports a relay key's raw bytes so the engine can store it, sealed. Only a key derived with `extractable` can be
+ * exported; any other key refuses, so a key is never copied out by accident.
+ * @param key The relay key.
+ * @returns The 32 key bytes, base64url.
+ */
+export async function exportRelayKey(key: CryptoKey): Promise<string> {
+  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", key));
+
+  return toBase64Url(raw);
+}
+
+/**
+ * Restores a stored relay key. It is imported non-extractable again, since nothing needs to copy it after this.
+ * @param text The 32 key bytes, base64url, as `exportRelayKey` wrote them.
+ * @returns The relay key.
+ */
+export async function importRelayKey(text: string): Promise<CryptoKey> {
+  const bytes = fromBase64Url(text);
+
+  if (bytes.length !== 32) {
+    throw new Error("a stored relay key must be 32 bytes");
+  }
+
+  return crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
 }
