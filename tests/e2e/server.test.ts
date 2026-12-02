@@ -753,6 +753,130 @@ async function startWorker(
   await waitForWorker(120);
 }
 
+/**
+ * Starts a second `wrangler dev` with no Stripe variables, for the disabled-billing path (`§11.2`).
+ * It stops itself when the caller's promise settles.
+ * @param googleStub The Google stand-in the sign-in flow needs.
+ * @returns The origin and a stop function.
+ */
+async function startWorkerWithoutStripe(
+  googleStub: FakeGoogle,
+): Promise<{ stop: () => void; url: string }> {
+  const port = freePort();
+  const inspectorPort = freePort();
+  const persistence = mkdtempSync(join(tmpdir(), "overture-server-nostripe-"));
+  const url = `http://127.0.0.1:${String(port)}`;
+
+  const child = Bun.spawn({
+    cmd: [
+      wrangler,
+      "dev",
+      "--config",
+      "server/wrangler.jsonc",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--inspector-port",
+      String(inspectorPort),
+      "--persist-to",
+      persistence,
+      "--var",
+      `PUBLIC_ORIGIN:${url}`,
+      "--var",
+      `ADMIN_TOKEN:${ADMIN_TOKEN}`,
+      "--var",
+      `BETTER_AUTH_SECRET:${BETTER_AUTH_SECRET}`,
+      "--var",
+      "GOOGLE_CLIENT_ID:e2e-client",
+      "--var",
+      "GOOGLE_CLIENT_SECRET:e2e-secret",
+      "--var",
+      `GOOGLE_AUTHORIZE_URL:${googleStub.url}/o/oauth2/v2/auth`,
+      "--var",
+      `GOOGLE_TOKEN_URL:${googleStub.url}/token`,
+      "--var",
+      `GOOGLE_USERINFO_URL:${googleStub.url}/userinfo`,
+    ],
+    cwd: root,
+    env: {
+      ...process.env,
+      CI: "1",
+      NO_COLOR: "1",
+      WRANGLER_SEND_METRICS: "false",
+    },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+
+  const stop = (): void => {
+    child.kill();
+  };
+
+  const ready = async (attempts: number): Promise<boolean> => {
+    if (attempts === 0) {
+      return false;
+    }
+
+    try {
+      if ((await fetch(`${url}/download`)).ok) {
+        return true;
+      }
+    } catch {
+      // Still starting.
+    }
+
+    await Bun.sleep(500);
+
+    return await ready(attempts - 1);
+  };
+
+  if (!(await ready(120))) {
+    stop();
+
+    throw new Error("the no-Stripe worker did not start");
+  }
+
+  return { stop, url };
+}
+
+/**
+ * Signs a browser session in against a Worker origin, returning its cookie header.
+ * @param origin The Worker origin.
+ * @param email The invited address the Google stand-in returns.
+ * @param ip The TEST-NET address, so this visitor has its own rate-limit budget.
+ * @returns The cookie header for that session.
+ */
+async function browserSession(
+  origin: string,
+  email: string,
+  ip: string,
+): Promise<string> {
+  google.setEmail(email);
+
+  const jar = new Map<string, string>();
+
+  const start = await fetch(`${origin}/sign-in`, {
+    redirect: "manual",
+    headers: { "cf-connecting-ip": ip },
+  });
+
+  absorbCookies(jar, start);
+
+  const authorize = await fetch(start.headers.get("location") ?? "", {
+    redirect: "manual",
+  });
+
+  const callback = await fetch(authorize.headers.get("location") ?? "", {
+    redirect: "manual",
+    headers: { cookie: cookieHeader(jar), "cf-connecting-ip": ip },
+  });
+
+  absorbCookies(jar, callback);
+
+  return cookieHeader(jar);
+}
+
 async function claimEach(
   token: string,
   applicationIds: readonly string[],
@@ -1266,6 +1390,60 @@ describe("§15 server routes against wrangler dev", () => {
     expect(revoked.callback.status).toBe(403);
     expect(await revoked.callback.text()).toContain("Access revoked");
   }, 30_000);
+
+  test("billing is 503 and the trial is offered when Stripe is not configured", async () => {
+    const email = `nostripe-${String(Date.now())}@example.com`;
+    const noStripe = await startWorkerWithoutStripe(google);
+
+    try {
+      const invited = await fetch(`${noStripe.url}/v1/admin/invite`, {
+        body: JSON.stringify({ email }),
+        headers: {
+          authorization: `Bearer ${ADMIN_TOKEN}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      });
+
+      expect(invited.status).toBe(200);
+
+      const cookie = await browserSession(noStripe.url, email, "198.51.100.31");
+
+      const billing = await fetch(`${noStripe.url}/v1/billing`, {
+        headers: { cookie },
+      });
+
+      expect(billing.status).toBe(503);
+      expect(await billing.json()).toMatchObject({
+        error: "billing_disabled",
+      });
+
+      const checkout = await fetch(`${noStripe.url}/account/billing/checkout`, {
+        body: "plan=week",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          cookie,
+        },
+        method: "POST",
+        redirect: "manual",
+      });
+
+      expect(checkout.status).toBe(303);
+      expect(checkout.headers.get("location")).toContain(
+        "/account?billing=unavailable",
+      );
+
+      const account = await fetch(`${noStripe.url}/account`, {
+        headers: { cookie },
+      });
+
+      expect(await account.text()).toContain(
+        "Billing is not set up on this server yet.",
+      );
+    } finally {
+      noStripe.stop();
+    }
+  }, 180_000);
 
   test("/account without a session redirects to /sign-in and is never cached", async () => {
     const response = await fetch(`${base}/account`, { redirect: "manual" });
