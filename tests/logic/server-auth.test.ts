@@ -327,6 +327,37 @@ describe("§11.1 web sign-in state and account pages", () => {
     expect(page).toContain("unlimited");
     expect(page).not.toContain("of 3");
   });
+
+  test("an admin-assigned month plan says the owner set it and never claims Stripe renewal", () => {
+    const page = accountPage({
+      assignedBy: "admin",
+      email: "person@example.com",
+      name: null,
+      plan: "month",
+      usedPeriod: 0,
+      usedToday: 0,
+    });
+
+    expect(page).toContain(
+      "The owner set this plan. It does not renew through Stripe.",
+    );
+    expect(page).not.toContain("renews through Stripe");
+  });
+
+  test("a Stripe-paid plan still sends the person to the billing portal", () => {
+    const page = accountPage({
+      assignedBy: "stripe",
+      email: "person@example.com",
+      name: null,
+      plan: "month",
+      usedPeriod: 0,
+      usedToday: 0,
+    });
+
+    expect(page).toContain(
+      "Your plan renews through Stripe. Manage or cancel it in the billing portal.",
+    );
+  });
 });
 
 describe("§16 cookies and cross-site writes", () => {
