@@ -36,7 +36,7 @@ const STYLE = `
     --line: rgba(21, 19, 17, 0.14); --acc: #D2561F; --acct: #933712; --acc-soft: rgba(210, 86, 31, 0.10);
     --mark-bg: #151311; --mark-ring: #F3EEE4; --mark-orange: #D2561F;
     --btn-bg: #151311; --btn-ink: #F3EEE4;
-    --serif: ui-serif, Newsreader, Georgia, "Times New Roman", serif;
+    --serif: ui-serif, Newsreader, "Times New Roman", serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -73,6 +73,7 @@ const STYLE = `
   .button.secondary { border-color: var(--line); color: var(--ink); background: transparent; }
   .button.secondary:hover { border-color: var(--ink); }
   .button.compact { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.9rem; font-size: 0.9rem; margin: 0; }
+  .site-top .end > a:not(.button), footer.site nav a { display: inline-flex; align-items: center; min-height: 44px; }
   button.button { cursor: pointer; }
   .card {
     margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--line);
@@ -197,7 +198,14 @@ ${body}
 /** The one link every download call to action points at: the newest GitHub Release, which lists its assets. */
 const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`;
 
-/** A section of the landing page: an eyebrow, a serif heading and the body markup. */
+/**
+ * One landing section: an eyebrow, a serif heading and the body markup.
+ * @param id The anchor id, also used to label the section.
+ * @param eyebrow The small caps label above the heading.
+ * @param heading The heading markup, with its italic final word.
+ * @param body The already-escaped body markup.
+ * @returns The section markup.
+ */
 function section(
   id: string,
   eyebrow: string,
@@ -297,7 +305,7 @@ ${section(
   "faq",
   "FAQ",
   `Answers before you <em>start.</em>`,
-  `${[
+  [
     [
       "Does Overture edit my resume?",
       "No. Your resume PDF goes out unchanged with every application. Only the cover letter adapts to each role when one is asked for.",
@@ -327,7 +335,7 @@ ${section(
       ([question, answer]) =>
         `<details class="faq"><summary>${escapeHtml(question ?? "")}</summary><p class="text-sm">${escapeHtml(answer ?? "")}</p></details>`,
     )
-    .join("\n")}`,
+    .join("\n"),
 )}
 
 <section class="block" id="privacy" aria-labelledby="privacy-title">
@@ -389,6 +397,7 @@ export function downloadPage(): string {
 </div>`,
   );
 }
+
 /**
  * What the account page renders.
  */
