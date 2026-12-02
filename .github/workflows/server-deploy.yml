@@ -112,7 +112,6 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
@@ -124,8 +123,10 @@ jobs:
           put ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
           put BETTER_AUTH_SECRET "$BETTER_AUTH_SECRET"
           put ADMIN_TOKEN "$ADMIN_TOKEN"
-          # Stripe is optional: an unset secret keeps billing off and the routes answer 503.
-          for name in STRIPE_SECRET_KEY STRIPE_PUBLISHABLE_KEY STRIPE_WEBHOOK_SECRET; do
+          # Stripe is optional: an unset secret keeps billing off and the routes answer 503. The publishable key
+          # is a Worker variable set by the deploy step, so it must not also be uploaded here (a binding name can
+          # only exist once).
+          for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
             if [ -n "${!name:-}" ]; then
               put "$name" "${!name}"
             fi
