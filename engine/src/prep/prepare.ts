@@ -332,6 +332,19 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
     return unansweredCard(job.id, "skipped", null, read.detail);
   }
 
+  // The person must authenticate, enter a code or verify an identity before any form exists. The engine never does
+  // that itself, so the job goes to Needs you with the family's own reason instead of ending as an adapter error.
+  if (read.kind === "person_required") {
+    timeline.push(`person needed: ${read.gate.detail}`);
+
+    return unansweredCard(
+      job.id,
+      "needs_you",
+      read.gate.reason,
+      read.gate.detail,
+    );
+  }
+
   const readProblem = readStep(read, timeline);
 
   if (readProblem !== null || read.kind !== "questions") {

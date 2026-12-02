@@ -457,6 +457,50 @@ describe("§10.2 the submit executor", () => {
     );
   });
 
+  test("parks a person-only gate for Live view and resumes after the person passes it", async () => {
+    const seeded = seedApproved();
+
+    let gate: Awaited<ReturnType<NonNullable<AtsAdapter["personGate"]>>> = {
+      detail: "the board asks the person to sign in before the form",
+      reason: "login_failed",
+    };
+
+    let fills = 0;
+
+    const submit = executor({
+      adapter: fakeAdapter({
+        fill: async () => {
+          fills += 1;
+          await settle();
+
+          return { failures: [], filled: 2, formFound: true, skipped: 0 };
+        },
+        personGate: async () => {
+          await settle();
+
+          return gate;
+        },
+      }),
+    });
+
+    expect(await submit.runNext()).toBe("needs_you");
+    expect(harness.applications.detail(seeded.applicationId)).toMatchObject({
+      needsYouReason: "login_failed",
+      state: "needs_you",
+    });
+    expect(submit.activeApplicationId()).toBe(seeded.applicationId);
+    expect(fills).toBe(0);
+    expect(recorded.clicks).toBe(0);
+
+    gate = null;
+
+    expect(await submit.runNext()).toBe("submitted");
+    expect(harness.applications.detail(seeded.applicationId).state).toBe(
+      "confirmed",
+    );
+    expect(fills).toBe(1);
+  });
+
   test("waits while the user holds the wheel and resumes on hand-back", async () => {
     const seeded = seedApproved();
     const live = createLiveViewHub({ clock: harness.clock });

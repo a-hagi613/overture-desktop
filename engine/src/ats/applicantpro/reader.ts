@@ -7,6 +7,7 @@
  */
 
 import { createPortalHtmlReader } from "../portal/reader.ts";
+import type { PersonGate } from "../../prep/form.ts";
 
 /** The one ApplicantPro guest application form. */
 export const APPLICANTPRO_FORM_SELECTOR =
@@ -14,8 +15,35 @@ export const APPLICANTPRO_FORM_SELECTOR =
 
 /** ApplicantPro's HTTP form read, keyed by its own path. */
 export const applicantproReader = createPortalHtmlReader({
+  gateFor: applicantProPersonGate,
   path: "applicantpro",
 });
+
+/**
+ * Recognises ApplicantPro's identity check before the form.
+ *
+ * Live postings mount the same `inline-auth` component as isolved Hire and offer "Continue with email" or
+ * "Continue with phone" plus a one-time code. The engine never creates an account or answers an identity check.
+ *
+ * @param rawHtml The posting response.
+ * @returns The gate, or null when the page carries a guest application form.
+ */
+export function applicantProPersonGate(rawHtml: string): PersonGate | null {
+  if (
+    /id="inline_auth"/u.test(rawHtml) ||
+    /<inline-auth\b/u.test(rawHtml) ||
+    /Continue with (?:email|phone)/iu.test(rawHtml) ||
+    /Verify with a one-time code/iu.test(rawHtml)
+  ) {
+    return {
+      detail:
+        "ApplicantPro asks the candidate to verify their identity with an email or phone code before the form",
+      reason: "login_failed",
+    };
+  }
+
+  return null;
+}
 
 /**
  * Reads an ApplicantPro apply page's form from its first HTML response.

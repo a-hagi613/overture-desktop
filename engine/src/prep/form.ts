@@ -87,6 +87,20 @@ export interface FormPlan {
   fields: FormField[];
 }
 
+/**
+ * A step only the person can complete: an employer's email authentication, one-time code or identity check.
+ *
+ * The engine never creates an account, never asks for an email code and never verifies an identity. A family that
+ * shows this gate before its form reports it, so prep parks the job in `needs_you` with a plain reason and submit
+ * hands the open page to Live view. No card is ever built from the gate.
+ */
+export interface PersonGate {
+  /** The `needs_you` reason the list shows: sign-in, a missing code, or an account that already exists. */
+  reason: "login_failed" | "code_not_found" | "account_exists";
+  /** Value-free copy naming the gate, safe for the timeline and Health. */
+  detail: string;
+}
+
 /** The outcome of reading a form, or the reason it could not be read. */
 export type FormRead =
   | { kind: "questions"; plan: FormPlan }
@@ -95,6 +109,8 @@ export type FormRead =
    * Prep stops here: nothing is approved yet, so it creates no account and builds no card (issue #156).
    */
   | { kind: "sign_in_required"; detail: string }
+  /** The page asks the person to authenticate, enter a code or verify an identity before the form (§8 step 2). */
+  | { kind: "person_required"; gate: PersonGate; detail: string }
   | { kind: "unavailable"; detail: string };
 
 /**
