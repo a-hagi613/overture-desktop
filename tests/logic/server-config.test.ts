@@ -227,11 +227,24 @@ describe("§20 the deploy workflow", () => {
       "STRIPE_PRICE_WEEK",
       "STRIPE_PRICE_MONTH",
       "STRIPE_WEBHOOK_SECRET",
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
     ]) {
       expect(workflow).toContain(name);
     }
 
     expect(workflow).toContain("configured=false");
     expect(workflow).toContain("configured == 'true'");
+  });
+
+  test("publishes the VAPID keys in the supported binding types, without a name clash", () => {
+    // The public key and subject are Worker variables; the private key is a secret. A secret with the same name as
+    // a variable fails the deploy (Cloudflare code 10053), so the public key must never be `secret put`.
+    expect(workflow).toContain('--var "VAPID_PUBLIC_KEY:');
+    expect(workflow).toContain('--var "VAPID_SUBJECT:');
+    expect(workflow).toContain("put VAPID_PRIVATE_KEY");
+    expect(workflow).not.toContain("put VAPID_PUBLIC_KEY");
+    expect(workflow).not.toContain("secret put VAPID_PUBLIC_KEY");
   });
 });
