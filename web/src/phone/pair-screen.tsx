@@ -135,9 +135,10 @@ export function PairScreen() {
           {step.kind === "refused" ? (
             <p role="alert" className="text-sm text-need">
               {`${phoneCopy.pair.refused} `}
-              <Link className="underline" to="/sign-in">
+              {/* The website's sign-in is outside the phone router, whose basename would turn it into /app/sign-in. */}
+              <a className="underline" href="/sign-in">
                 {phoneCopy.pair.signIn}
-              </Link>
+              </a>
             </p>
           ) : null}
           <button
