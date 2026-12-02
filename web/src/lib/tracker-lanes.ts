@@ -7,11 +7,7 @@
  * interviewing or offer state, so there is nothing to put in it.
  */
 
-import type {
-  ApplicationState,
-  ApplicationSummary,
-  NeedsYouReason,
-} from "@overture/shared";
+import type { ApplicationState, ApplicationSummary } from "@overture/shared";
 
 import { trackerCopy } from "./tracker-copy.ts";
 
@@ -37,12 +33,6 @@ export interface CardPill {
   label: string;
   variant: "ok" | "outline" | "secondary" | "signal" | "need";
 }
-
-/** Reasons that mean the employer wants an account before the form, so the card waits for one. */
-const ACCOUNT_REASONS: ReadonlySet<NeedsYouReason> = new Set([
-  "account_exists",
-  "login_failed",
-]);
 
 /**
  * The lane a state belongs to.
@@ -95,7 +85,7 @@ export function laneForApplication(
  * @returns The pill's label and colour variant.
  */
 export function cardPillFor(
-  application: Pick<ApplicationSummary, "state" | "needsYouReason">,
+  application: Pick<ApplicationSummary, "state">,
 ): CardPill {
   switch (application.state) {
     case "ready": {
@@ -114,13 +104,9 @@ export function cardPillFor(
     }
 
     case "needs_you": {
-      const waiting =
-        application.needsYouReason !== null &&
-        ACCOUNT_REASONS.has(application.needsYouReason);
-
-      return waiting
-        ? { label: trackerCopy.pills.waitingForAccount, variant: "need" }
-        : { label: trackerCopy.pills.needsYou, variant: "need" };
+      // Follow-up for #158 slice 3: show "Waiting for an account" for jobs whose read returned sign_in_required
+      // (docs/design/workday-sf-accounts.md §4.1). Those cards do not exist yet, so the pill is not invented here.
+      return { label: trackerCopy.pills.needsYou, variant: "need" };
     }
 
     case "maybe_submitted": {
@@ -130,6 +116,11 @@ export function cardPillFor(
     case "submitted":
     case "confirmed": {
       return { label: trackerCopy.pills.applied, variant: "secondary" };
+    }
+
+    case "rejected":
+    case "closed": {
+      return { label: trackerCopy.pills.closed, variant: "outline" };
     }
 
     default: {

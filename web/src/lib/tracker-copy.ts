@@ -16,7 +16,6 @@ export const trackerCopy = {
     queued: "Queued · next in line",
     sending: "Sending",
     needsYou: "Needs you",
-    waitingForAccount: "Waiting for an account",
     checking: "Checking with the employer",
     applied: "Applied",
     closed: "Closed",

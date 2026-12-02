@@ -1,5 +1,6 @@
 import type { ApplicationSummary } from "@overture/shared";
 
+import { reasonLabel } from "../lib/needs-you.ts";
 import { trackerCopy } from "../lib/tracker-copy.ts";
 import { cardPillFor } from "../lib/tracker-lanes.ts";
 import { CompanyAvatar } from "./company-avatar.tsx";
@@ -7,6 +8,9 @@ import { Badge } from "./ui/badge.tsx";
 import { dsMono } from "./ui/ds.ts";
 
 const EMPTY_SCORE = "—";
+
+/** Match score from which the card shows the strong-match dot (Overture's threshold). */
+const STRONG_MATCH_SCORE = 80;
 
 /**
  * Compact application card in a Tracker lane (Overture `tracker-card.tsx`, `0f52307d`), without the drag handle:
@@ -26,7 +30,9 @@ export function TrackerCard(props: {
 }) {
   const { ageDays, application, onOpen, selected } = props;
   const pill = cardPillFor(application);
-  const strongMatch = application.score !== null && application.score >= 80;
+
+  const strongMatch =
+    application.score !== null && application.score >= STRONG_MATCH_SCORE;
 
   return (
     <article
@@ -55,13 +61,19 @@ export function TrackerCard(props: {
           <span className={`${dsMono} shrink-0`}>{`${String(ageDays)}d`}</span>
         </div>
 
-        <h3 className="mt-1.5 line-clamp-2 break-words text-sm font-semibold leading-snug text-foreground">
+        <span className="mt-1.5 line-clamp-2 block break-words text-sm font-semibold leading-snug text-foreground">
           {application.title}
-        </h3>
+        </span>
 
-        <p className="mt-1 truncate text-xs text-muted-foreground">
+        <span className="mt-1 block truncate text-xs text-muted-foreground">
           {application.place ?? trackerCopy.locationFallback}
-        </p>
+        </span>
+
+        {application.needsYouReason === null ? null : (
+          <span className="mt-1 block truncate text-xs text-need">
+            {reasonLabel(application.needsYouReason)}
+          </span>
+        )}
 
         <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-border/60 pt-2">
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums">

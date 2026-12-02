@@ -54,12 +54,12 @@ export function TrackerListRow(props: {
         <div className="flex min-w-0 items-center gap-3.5 lg:flex-1">
           <CompanyAvatar company={application.company} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold leading-snug text-foreground">
+            <span className="block truncate text-sm font-semibold leading-snug text-foreground">
               {application.title}
-            </p>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
+            </span>
+            <span className="mt-1 block truncate text-xs text-muted-foreground">
               {companyLine}
-            </p>
+            </span>
           </div>
         </div>
 

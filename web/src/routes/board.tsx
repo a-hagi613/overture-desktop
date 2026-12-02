@@ -180,7 +180,6 @@ export function BoardRoute() {
           <div className="flex flex-wrap items-center gap-2 max-md:w-full">
             {closedCount > 0 ? (
               <Button
-                ariaExpanded={showClosed}
                 ariaPressed={showClosed}
                 className="max-md:min-h-11"
                 onClick={() => {

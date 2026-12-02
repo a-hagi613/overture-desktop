@@ -19,20 +19,6 @@ const PROOF_STATES: ReadonlySet<string> = new Set([
 export type BoardTab = "timeline" | "answers" | "cover" | "proof";
 
 /**
- * Whether a value is one of the sheet's tabs.
- * @param value A tab name read from the tab list.
- * @returns True for a tab the sheet knows.
- */
-export function isBoardTab(value: string): value is BoardTab {
-  return (
-    value === "timeline" ||
-    value === "answers" ||
-    value === "cover" ||
-    value === "proof"
-  );
-}
-
-/**
  * The tabs a detail has data for. A tab with nothing behind it is left out. Proof holds the dossier and the Live view,
  * which show while the application is being filled or has been sent.
  * @param detail The application detail.

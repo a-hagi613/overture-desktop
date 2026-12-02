@@ -98,19 +98,17 @@ describe("the Tracker lanes (Overture tracker-lanes.ts, desktop states)", () => 
     });
   });
 
-  test("a needs_you card asks for an account when the employer wants one, and for the user otherwise", () => {
-    expect(cardPillFor(summary("a", "needs_you", "account_exists"))).toEqual({
-      label: "Waiting for an account",
-      variant: "need",
-    });
-    expect(cardPillFor(summary("a", "needs_you", "login_failed"))).toEqual({
-      label: "Waiting for an account",
-      variant: "need",
-    });
-    expect(cardPillFor(summary("a", "needs_you", "captcha"))).toEqual({
-      label: "Needs you",
-      variant: "need",
-    });
+  test("every needs_you card shows the Needs you pill with its reason in the card, whatever the reason", () => {
+    for (const reason of [
+      "account_exists",
+      "login_failed",
+      "captcha",
+    ] as const) {
+      expect(cardPillFor(summary("a", "needs_you", reason))).toEqual({
+        label: "Needs you",
+        variant: "need",
+      });
+    }
   });
 
   test("groups applications per lane and keeps the engine's order inside a lane", () => {

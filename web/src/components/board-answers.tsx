@@ -1,45 +1,9 @@
-import type { ApplicationAnswer, ApplicationDetail } from "@overture/shared";
+import type { ApplicationDetail } from "@overture/shared";
 
+import { answerSource } from "../lib/answer-source.ts";
 import { trackerCopy } from "../lib/tracker-copy.ts";
 import { SourceChip } from "./source-chip.tsx";
 import { dsEyebrow } from "./ui/ds.ts";
-
-function answerSource(answer: ApplicationAnswer) {
-  switch (answer.source) {
-    case "fact":
-    case "bank": {
-      return {
-        label: trackerCopy.answers.fromSaved,
-        variant: "solid" as const,
-      };
-    }
-
-    case "writing": {
-      return {
-        label: trackerCopy.answers.fromResume,
-        variant: "solid" as const,
-      };
-    }
-
-    case "guess": {
-      return { label: trackerCopy.answers.guessed, variant: "dashed" as const };
-    }
-
-    case "blank": {
-      return {
-        label: trackerCopy.answers.notAnswered,
-        variant: "dashed" as const,
-      };
-    }
-
-    default: {
-      return {
-        label: trackerCopy.answers.typedHere,
-        variant: "dashed" as const,
-      };
-    }
-  }
-}
 
 /**
  * The sheet's Answers tab (Overture `board-answers.tsx`, `0f52307d`): each question the form asked, its answer, and
