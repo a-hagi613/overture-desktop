@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CardPlaceholder } from "../components/review/card-placeholder.tsx";
+import { RejectForm } from "../components/review/reject-form.tsx";
 import { ReviewCard } from "../components/review/review-card.tsx";
 import { LoadingNote } from "../components/onboarding/loading-note.tsx";
 import { reviewCopy } from "../lib/review-copy.ts";
@@ -28,6 +29,7 @@ export function ReviewRoute() {
   const queue = useReadyQueue();
   const [index, setIndex] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = queue.data?.map((application) => application.id) ?? [];
   const current = ids.length === 0 ? 0 : Math.min(index, ids.length - 1);
@@ -49,6 +51,7 @@ export function ReviewRoute() {
     }
 
     if (action === "later") {
+      setRejecting(false);
       setIndex(Math.min(current + 1, ids.length - 1));
 
       return;
@@ -56,12 +59,13 @@ export function ReviewRoute() {
 
     if (action === "reject") {
       setError(null);
-      reject.mutate(currentId);
+      setRejecting(true);
 
       return;
     }
 
     if (action === "edit") {
+      setRejecting(false);
       setEditingId(currentId);
 
       return;
@@ -138,53 +142,71 @@ export function ReviewRoute() {
           failed={detail.isError}
         />
       ) : (
-        <div
-          onTouchEnd={(event) => {
-            const start = touchStart.current;
-            touchStart.current = null;
-            const end = event.changedTouches[0]?.clientX;
+        <>
+          <div
+            onTouchEnd={(event) => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              const end = event.changedTouches[0]?.clientX;
 
-            if (start === null || end === undefined) {
-              return;
-            }
+              if (start === null || end === undefined) {
+                return;
+              }
 
-            const action = actionForSwipe(end - start);
+              const action = actionForSwipe(end - start);
 
-            if (action !== null) {
-              runRef.current(action);
-            }
-          }}
-          onTouchStart={(event) => {
-            const onControl =
-              event.target instanceof HTMLElement &&
-              event.target.closest(
-                "button, input, textarea, select, label, a",
-              ) !== null;
-
-            touchStart.current = swipeStartAllowed({
-              editing,
-              startedOnControl: onControl,
-            })
-              ? (event.touches[0]?.clientX ?? null)
-              : null;
-          }}
-        >
-          <ReviewCard
-            busy={busy}
-            detail={detail.data}
-            editing={editing}
-            error={error}
-            onApprove={() => run("approve")}
-            onEditingChange={(next) => setEditingId(next ? currentId : null)}
-            onLater={() => run("later")}
-            onReject={() => run("reject")}
-            onSaveEdits={(edits) => {
-              setError(null);
-              edit.mutate({ id: detail.data.id, edits });
+              if (action !== null) {
+                runRef.current(action);
+              }
             }}
-            position={{ index: current + 1, total: ids.length }}
-          />
-        </div>
+            onTouchStart={(event) => {
+              const onControl =
+                event.target instanceof HTMLElement &&
+                event.target.closest(
+                  "button, input, textarea, select, label, a",
+                ) !== null;
+
+              touchStart.current = swipeStartAllowed({
+                editing,
+                startedOnControl: onControl,
+              })
+                ? (event.touches[0]?.clientX ?? null)
+                : null;
+            }}
+          >
+            <ReviewCard
+              busy={busy}
+              detail={detail.data}
+              editing={editing}
+              error={error}
+              onApprove={() => run("approve")}
+              onEditingChange={(next) => setEditingId(next ? currentId : null)}
+              onLater={() => run("later")}
+              onReject={() => run("reject")}
+              onSaveEdits={(edits) => {
+                setError(null);
+                edit.mutate({ id: detail.data.id, edits });
+              }}
+              position={{ index: current + 1, total: ids.length }}
+            />
+          </div>
+          {rejecting ? (
+            <RejectForm
+              busy={reject.isPending}
+              onCancel={() => setRejecting(false)}
+              onReject={(reason) => {
+                setError(null);
+                reject.mutate(
+                  { id: detail.data.id, reason },
+                  {
+                    onError: () => setError(reviewCopy.review.rejectFailed),
+                    onSuccess: () => setRejecting(false),
+                  },
+                );
+              }}
+            />
+          ) : null}
+        </>
       )}
     </div>
   );

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="jobs-show">
+      <form
+        id="new_candidate"
+        method="post"
+        action="/jobs/teamtailor-5001/applications"
+        class="candidate-form"
+      >
+        <fieldset>
+          <label for="candidate_first_name">First name<span aria-hidden="true">*</span></label>
+          <input id="candidate_first_name" name="candidate[first_name]" type="text" required />
+        </fieldset>
+        <fieldset>
+          <label for="candidate_last_name">Last name<span aria-hidden="true">*</span></label>
+          <input id="candidate_last_name" name="candidate[last_name]" type="text" required />
+        </fieldset>
+        <fieldset>
+          <label for="candidate_email">Email<span aria-hidden="true">*</span></label>
+          <input id="candidate_email" name="candidate[email]" type="email" required />
+        </fieldset>
+        <fieldset>
+          <label for="candidate_phone">Phone</label>
+          <input id="candidate_phone" name="candidate[phone]" type="tel" />
+        </fieldset>
+        <fieldset>
+          <label for="candidate_location">Location</label>
+          <input id="candidate_location" name="candidate[location]" type="text" />
+        </fieldset>
+        <fieldset>
+          <label for="candidate_resume">Resume<span aria-hidden="true">*</span></label>
+          <input
+            id="candidate_resume"
+            name="candidate[resume]"
+            type="file"
+            accept=".pdf,.doc,.docx"
+            required
+          />
+        </fieldset>
+        <fieldset>
+          <label for="candidate_cover_letter">Cover letter</label>
+          <textarea id="candidate_cover_letter" name="candidate[cover_letter]" rows="4"></textarea>
+        </fieldset>
+        <fieldset>
+          <label for="candidate_linkedin">LinkedIn</label>
+          <input id="candidate_linkedin" name="candidate[linkedin]" type="url" />
+        </fieldset>
+        <button type="submit">Send application</button>
+      </form>
+    </main>
+  </body>
+</html>

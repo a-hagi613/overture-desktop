@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="job-application">
+      <form method="post" action="/job/personio-7001/apply" class="application-form">
+        <div class="form-group">
+          <label for="first_name">First name<span class="required">*</span></label>
+          <input id="first_name" name="first_name" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="last_name">Last name<span class="required">*</span></label>
+          <input id="last_name" name="last_name" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="email">Email<span class="required">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-group">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" />
+        </div>
+        <div class="form-group">
+          <label for="documents.cv">Resume<span class="required">*</span></label>
+          <input id="documents.cv" name="documents.cv" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-group">
+          <label for="available_from">Earliest start date</label>
+          <input id="available_from" name="available_from" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="custom_attribute_1">How did you hear about us?</label>
+          <select id="custom_attribute_1" name="custom_attribute_1">
+            <option value="">Please select</option>
+            <option value="job_board">Job board</option>
+            <option value="linkedin">LinkedIn</option>
+            <option value="referral">Referral</option>
+          </select>
+        </div>
+        <fieldset class="form-group">
+          <legend>Are you authorized to work in Canada?</legend>
+          <label><input type="radio" name="custom_attribute_2" value="yes" id="auth_yes" required /> Yes</label>
+          <label><input type="radio" name="custom_attribute_2" value="no" id="auth_no" /> No</label>
+        </fieldset>
+        <fieldset class="form-group">
+          <legend>Which tools do you use?</legend>
+          <label><input type="checkbox" name="custom_attribute_3" value="ts" id="tools_ts" /> TypeScript</label>
+          <label><input type="checkbox" name="custom_attribute_3" value="sql" id="tools_sql" /> SQL</label>
+          <label><input type="checkbox" name="custom_attribute_3" value="figma" id="tools_figma" /> Figma</label>
+        </fieldset>
+        <div class="form-group">
+          <label for="custom_attribute_4">Anything else?</label>
+          <textarea id="custom_attribute_4" name="custom_attribute_4" rows="4"></textarea>
+        </div>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+  </body>
+</html>

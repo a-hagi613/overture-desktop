@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body class="posting-page">
+    <main class="content-wrapper">
+      <div class="posting-headline">
+        <h2>Sample Feature Analyst</h2>
+        <div class="location">Toronto, Ontario, Canada</div>
+      </div>
+      <form
+        id="application-form"
+        method="post"
+        action="/sampleco/lever-1001/apply"
+        class="application-form"
+      >
+        <div class="section page-centered">
+          <h3>Submit your application</h3>
+          <div class="application-question">
+            <div class="application-label">
+              <span class="text">Full name</span><span class="required">✱</span>
+            </div>
+            <input type="text" name="name" id="name" required autocomplete="name" />
+          </div>
+          <div class="application-question">
+            <div class="application-label">
+              <span class="text">Email</span><span class="required">✱</span>
+            </div>
+            <input type="email" name="email" id="email" required />
+          </div>
+          <div class="application-question">
+            <div class="application-label"><span class="text">Phone</span></div>
+            <input type="tel" name="phone" id="phone" />
+          </div>
+          <div class="application-question">
+            <div class="application-label"><span class="text">Current location</span></div>
+            <input
+              type="text"
+              name="location"
+              id="location"
+              class="location-input"
+              data-options="Toronto, Ontario, Canada|Vancouver, British Columbia, Canada"
+              autocomplete="off"
+            />
+            <input type="hidden" name="selectedLocation" id="selectedLocation" value="" />
+            <div class="dropdown-results" hidden></div>
+          </div>
+          <div class="application-question">
+            <div class="application-label">
+              <span class="text">Resume/CV</span><span class="required">✱</span>
+            </div>
+            <input type="file" name="resume" id="resume" accept=".pdf,.doc,.docx" required />
+          </div>
+          <div class="application-question">
+            <div class="application-label"><span class="text">Cover Letter</span></div>
+            <textarea name="comments" id="comments" rows="4"></textarea>
+          </div>
+          <div class="application-question">
+            <div class="application-label">
+              <span class="text">Are you legally authorized to work in Canada?</span
+              ><span class="required">✱</span>
+            </div>
+            <label class="application-answer-alternative"
+              ><input type="radio" name="work_auth" value="yes" id="work_auth_yes" required />
+              Yes</label
+            >
+            <label class="application-answer-alternative"
+              ><input type="radio" name="work_auth" value="no" id="work_auth_no" /> No</label
+            >
+          </div>
+          <div class="application-question">
+            <div class="application-label"><span class="text">Which tools do you use?</span></div>
+            <label class="application-answer-alternative"
+              ><input type="checkbox" name="skills[]" value="ts" id="skills_ts" />
+              TypeScript</label
+            >
+            <label class="application-answer-alternative"
+              ><input type="checkbox" name="skills[]" value="sql" id="skills_sql" /> SQL</label
+            >
+            <label class="application-answer-alternative"
+              ><input type="checkbox" name="skills[]" value="figma" id="skills_figma" />
+              Figma</label
+            >
+          </div>
+          <div class="application-question">
+            <div class="application-label"><span class="text">How did you hear about us?</span></div>
+            <select name="hear_about" id="hear_about">
+              <option value="">Please select</option>
+              <option value="job_board">Job board</option>
+              <option value="linkedin">LinkedIn</option>
+              <option value="referral">Referral</option>
+            </select>
+          </div>
+        </div>
+        <div class="application-submit">
+          <button type="submit" class="btn">Submit application</button>
+        </div>
+      </form>
+    </main>
+    <script src="/fixture-runtime.js"></script>
+  </body>
+</html>

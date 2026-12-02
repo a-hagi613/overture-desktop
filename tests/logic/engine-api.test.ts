@@ -381,9 +381,11 @@ describe("§15 review actions", () => {
     const bank = await jsonCall(server, "/api/v1/question-bank");
     const { entries } = QuestionBankSchema.parse(bank.body);
 
-    expect(entries.find((entry) => entry.key === "f_name")?.value).toBe(
-      "Ada Byron",
-    );
+    // The answer is banked under a key derived from the question's HMAC, never under the question's own text,
+    // so two different questions can never share one remembered answer.
+    const remembered = entries.find((entry) => entry.value === "Ada Byron");
+
+    expect(remembered?.key.startsWith("remembered_")).toBe(true);
   });
 
   test("reject moves a ready application to rejected", async () => {
@@ -398,7 +400,11 @@ describe("§15 review actions", () => {
     );
 
     expect(rejected.status).toBe(200);
-    expect(ApplicationDetailSchema.parse(rejected.body).state).toBe("rejected");
+
+    const detail = ApplicationDetailSchema.parse(rejected.body);
+
+    expect(detail.state).toBe("rejected");
+    expect(detail.timeline.at(-1)?.summary).toContain("not a fit");
   });
 
   test("needs-you resolves back to the prior state", async () => {

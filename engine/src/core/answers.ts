@@ -22,6 +22,7 @@ import {
 
 import type { Vault } from "../db/crypto.ts";
 import type { EngineDatabase } from "../db/open.ts";
+import { questionFingerprint, upsertQuestion } from "./questions.ts";
 import type { Clock } from "./clock.ts";
 
 /** The collaborators an answer repository needs. */
@@ -254,26 +255,38 @@ export function patchAnswers(
           .run();
       }
 
-      if (edit.remember === true) {
-        const factId = edit.fieldId;
+      if (
+        edit.remember === true &&
+        existing !== undefined &&
+        edit.value.trim() !== ""
+      ) {
+        // "Remember" answers this question on every later card (§8). The question text is personal, so the bank
+        // keys on its HMAC and the value lives under a key derived from that HMAC, never under the label.
+        const factKey = `remembered_${questionFingerprint(dependencies.vault, existing.label)}`;
 
         dependencies.database.db
           .insert(facts)
           .values({
-            key: factId,
-            value: dependencies.vault.seal("facts", factId, edit.value),
+            key: factKey,
+            value: dependencies.vault.seal("facts", factKey, edit.value),
             source: "user",
             updatedAt: now,
           })
           .onConflictDoUpdate({
             target: facts.key,
             set: {
-              value: dependencies.vault.seal("facts", factId, edit.value),
+              value: dependencies.vault.seal("facts", factKey, edit.value),
               source: "user",
               updatedAt: now,
             },
           })
           .run();
+
+        upsertQuestion(dependencies.database, dependencies.vault, {
+          factKey,
+          kind: "fact",
+          text: existing.label,
+        });
       }
     }
   })();

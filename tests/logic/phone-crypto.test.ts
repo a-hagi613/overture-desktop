@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { generatePairingSecret } from "@overture/shared/pairing";
 import {
   generatePhoneKeyPair,
   deriveRelayKey,
@@ -22,17 +23,20 @@ const RELAY_ID = "relay_test_0001";
 async function pairedKeys() {
   const desktop = await generatePhoneKeyPair();
   const phone = await generatePhoneKeyPair();
+  const secret = generatePairingSecret();
 
   const desktopKey = await deriveRelayKey(
     desktop.privateKey,
     phone.publicKey,
     RELAY_ID,
+    secret,
   );
 
   const phoneKey = await deriveRelayKey(
     phone.privateKey,
     desktop.publicKey,
     RELAY_ID,
+    secret,
   );
 
   return { desktop, phone, desktopKey, phoneKey };
@@ -224,7 +228,12 @@ describe("phone relay crypto (§13)", () => {
   test("a peer public key that is not a P-256 point is refused before any key is derived", async () => {
     const desktop = await generatePhoneKeyPair();
 
-    const refused = await deriveRelayKey(desktop.privateKey, "AAAA", RELAY_ID)
+    const refused = await deriveRelayKey(
+      desktop.privateKey,
+      "AAAA",
+      RELAY_ID,
+      generatePairingSecret(),
+    )
       .then(() => false)
       .catch(() => true);
 

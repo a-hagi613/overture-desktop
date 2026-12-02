@@ -1,0 +1,122 @@
+{
+  "code": "success",
+  "meta": {
+    "is_eeo_enabled": false,
+    "portal_user": { "is_loggedin": false }
+  },
+  "webforms": [
+    {
+      "type": "application",
+      "sections": [
+        {
+          "display_label": "Basic Info",
+          "fields": [
+            {
+              "api_name": "First_Name",
+              "data_type": "text",
+              "field_label": "First Name",
+              "id": "900000000000000101",
+              "required": false,
+              "visible": true
+            },
+            {
+              "api_name": "Last_Name",
+              "data_type": "text",
+              "field_label": "Last Name",
+              "id": "900000000000000102",
+              "required": true,
+              "visible": true
+            },
+            {
+              "api_name": "Email",
+              "data_type": "email",
+              "field_label": "Email",
+              "id": "900000000000000103",
+              "required": true,
+              "visible": true
+            },
+            {
+              "api_name": "Phone",
+              "data_type": "phone",
+              "field_label": "Phone",
+              "id": "900000000000000104",
+              "required": false,
+              "visible": true
+            },
+            {
+              "api_name": "City",
+              "data_type": "text",
+              "field_label": "City",
+              "id": "900000000000000105",
+              "required": false,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "display_label": "Questions",
+          "fields": [
+            {
+              "api_name": "Gender",
+              "data_type": "picklist",
+              "field_label": "Gender",
+              "id": "900000000000000201",
+              "pick_list_values": [
+                { "actual_value": "Male", "display_value": "Male" },
+                { "actual_value": "Female", "display_value": "Female" },
+                { "actual_value": "Other", "display_value": "Other" }
+              ],
+              "required": true,
+              "visible": true
+            },
+            {
+              "api_name": "Message",
+              "data_type": "textarea",
+              "field_label": "Cover Letter",
+              "id": "900000000000000202",
+              "required": false,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "display_label": "Verification",
+          "fields": [
+            {
+              "api_name": "CAPTCHA",
+              "data_type": "captcha",
+              "field_label": "CAPTCHA",
+              "id": "900000000000000203",
+              "required": true,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "display_label": "Experience",
+          "fields": [
+            {
+              "api_name": "Work_Experience",
+              "data_type": "tabular",
+              "field_label": "Work Experience",
+              "id": "900000000000000301",
+              "required": false,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "display_label": "Attachments",
+          "isattachment": true,
+          "attachmenttypes": [
+            {
+              "field_label": "Resume",
+              "id": "900000000000000401",
+              "required": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

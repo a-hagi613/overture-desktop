@@ -544,6 +544,76 @@ describe("§7.3/§8: a stored job becomes a card", () => {
   });
 });
 
+describe("§8 step 6: a failed score is asked again on the next pass", () => {
+  const SCORE_REPLY = JSON.stringify({
+    blockers: [],
+    level: 20,
+    logistics: 10,
+    reasons: ["A concrete reason from the posting.", "A second reason."],
+    role_fit: 40,
+    skills: 30,
+  });
+
+  test("a ready card left unscored by a failed call is graded next time", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    saveFact(engine, "legal_name", "Jordan Avery");
+
+    engine.seedJob();
+
+    // The first prep run cannot reach the model, so the card is ready with no score.
+    const failing = createPrepService({
+      ai: {
+        ...clientReturning([]),
+        message: async () => {
+          await Promise.resolve();
+
+          throw new Error("the model could not be reached");
+        },
+      },
+      applications: engine.applications,
+      clock: engine.clock,
+      database: engine.database,
+      reader: simpleReader(),
+      send: livePage,
+      store: engine.store,
+      vault: engine.vault,
+    });
+
+    expect(await failing.prepareNext()).toBe("ready");
+
+    const [unscored] = engine.applications.list();
+
+    expect(unscored?.score).toBeNull();
+
+    // The next pass asks again and writes the score on the same card.
+    const working = prepService(engine, { ai: clientReturning([SCORE_REPLY]) });
+
+    expect(await working.scoreUnscored()).toBe(1);
+
+    const [scored] = engine.applications.list();
+
+    expect(scored?.id).toBe(unscored?.id);
+    expect(scored?.score).toBe(100);
+  });
+
+  test("a paused budget is not asked again until it resumes", async () => {
+    const engine = createHarness();
+    harnesses.push(engine);
+
+    engine.seedJob();
+    engine.seed({ state: "ready" });
+
+    const paused = {
+      ...clientReturning([SCORE_REPLY]),
+      pauseState: () => ({ paused: true, reason: "budget" as const }),
+    };
+
+    expect(await prepService(engine, { ai: paused }).scoreUnscored()).toBe(0);
+  });
+});
+
 describe("§4.1/§8: the scheduler prepares what the poll stored", () => {
   test("asks for discovered jobs after the poll and stops when the queue is empty", async () => {
     const clock = mutableClock("2026-12-01T10:00:00.000Z");
@@ -553,6 +623,7 @@ describe("§4.1/§8: the scheduler prepares what the poll stored", () => {
     const services = createServices({
       prep: {
         prepare: async () => await Promise.resolve("skipped"),
+        scoreUnscored: async () => await Promise.resolve(0),
         prepareNext: async () => {
           polls += 1;
           asked += 1;
@@ -601,6 +672,7 @@ describe("§4.1/§8: the scheduler prepares what the poll stored", () => {
 
           return await Promise.resolve("ready");
         },
+        scoreUnscored: async () => await Promise.resolve(0),
       },
     });
 

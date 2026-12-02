@@ -12,9 +12,12 @@ import { adminRoutes } from "./routes/admin.ts";
 import { aiRoutes } from "./routes/ai.ts";
 import { desktopAuthRoutes } from "./routes/desktop-auth.ts";
 import { meRoutes } from "./routes/me.ts";
+import { pairingRoutes } from "./routes/pairing.ts";
+import { pushRoutes } from "./routes/push.ts";
+import { relayAdmitRoutes } from "./routes/relay.ts";
 import { quotaRoutes } from "./routes/quota.ts";
 import { crossSiteRefusal } from "./auth/origin.ts";
-import { originFor, readAccount, unauthorized } from "./account-context.ts";
+import { originFor } from "./account-context.ts";
 import type { AccountContext } from "./account-context.ts";
 import type { ServerEnv } from "./env.ts";
 
@@ -44,26 +47,10 @@ export function createAccountApp(context: AccountContext): Hono<{
   app.route("/", meRoutes(context));
   app.route("/", quotaRoutes(context));
   app.route("/", aiRoutes(context));
+  app.route("/", pairingRoutes(context));
+  app.route("/", relayAdmitRoutes(context));
+  app.route("/", pushRoutes(context));
   app.route("/", adminRoutes(context));
-
-  // Phone relay and push are P14. They answer clearly instead of a misleading success.
-  for (const path of [
-    "/v1/push",
-    "/v1/push/subscribe",
-    "/v1/pair/start",
-    "/v1/pair/finish",
-    "/v1/relay",
-  ]) {
-    app.all(path, async (c) => {
-      const account = await readAccount(c, context);
-
-      if (account === null) {
-        return unauthorized(c);
-      }
-
-      return c.json({ error: "not_implemented" }, 501);
-    });
-  }
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

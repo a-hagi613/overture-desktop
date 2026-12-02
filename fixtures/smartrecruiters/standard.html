@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sample Feature Analyst - Sample Company</title>
+  </head>
+  <body>
+    <main class="application">
+      <form id="application-form" method="post" action="/sampleco/job/smart-4001/apply">
+        <div class="form-field">
+          <label for="firstName">First name<span class="required">*</span></label>
+          <input id="firstName" name="firstName" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="lastName">Last name<span class="required">*</span></label>
+          <input id="lastName" name="lastName" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="email">Email<span class="required">*</span></label>
+          <input id="email" name="email" type="email" required />
+        </div>
+        <div class="form-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" />
+        </div>
+        <div class="form-field">
+          <label for="resume">Resume<span class="required">*</span></label>
+          <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx" required />
+        </div>
+        <div class="form-field">
+          <label for="coverLetter">Cover letter</label>
+          <textarea id="coverLetter" name="coverLetter" rows="4"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="hearAbout">How did you hear about us?</label>
+          <select id="hearAbout" name="hearAbout">
+            <option value="">Select an option</option>
+            <option value="job_board">Job board</option>
+            <option value="linkedin">LinkedIn</option>
+            <option value="referral">Referral</option>
+          </select>
+        </div>
+        <fieldset>
+          <legend>Are you authorized to work in Canada?</legend>
+          <label><input type="radio" name="workAuth" value="yes" id="workAuthYes" required /> Yes</label>
+          <label><input type="radio" name="workAuth" value="no" id="workAuthNo" /> No</label>
+        </fieldset>
+        <fieldset>
+          <legend>Which tools do you use?</legend>
+          <label><input type="checkbox" name="tools" value="ts" id="toolsTs" /> TypeScript</label>
+          <label><input type="checkbox" name="tools" value="sql" id="toolsSql" /> SQL</label>
+          <label><input type="checkbox" name="tools" value="figma" id="toolsFigma" /> Figma</label>
+        </fieldset>
+        <button type="submit">Submit application</button>
+      </form>
+    </main>
+  </body>
+</html>
