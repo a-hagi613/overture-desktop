@@ -2,7 +2,7 @@
 
 **Date:** 2 December 2026
 **Target:** `overture-next` (`https://overture-next.abdullahi-hagi98.workers.dev`) and a local `wrangler dev` of the same code with the Stripe sandbox key.
-**Verdict:** billing works end to end in test mode, but **three bugs broke it in the browser and in the portal**; all three are fixed (PRs #169, #170, #171). The live site keeps the browser bug until those merge and the Server deploy runs.
+**Verdict:** billing works end to end in test mode, but **three bugs broke it in the browser and in the portal**. All three are fixed, merged and deployed: #169 `b9ba66e`, #170 `4919110`, #171 `cd71270`. The live Worker now serves `Referrer-Policy: same-origin`, allows the two Stripe hosts in `form-action`, and answers `400` to an unsigned webhook.
 
 ## How it was tested
 
@@ -113,7 +113,7 @@ A second local Worker with no Stripe variables:
 
 ## Open items
 
-- **Deploy:** the live account page keeps Findings 1–2 until #169 merges and the Server deploy runs; #170 and #171 also reach production only by that deploy.
+- **Deployed:** the Server deploy for `b9ba66e` and `cd71270` succeeded, and the live headers above are the fixed ones. Live still cannot be walked as an authenticated buyer (see below).
 - **#173 (copy only):** an admin-assigned `week`/`month` account still reads "Your plan renews through Stripe. Manage or cancel it in the billing portal." on `/account`, although it has no Stripe subscription. The plan itself is correct; the note in `server/src/pages.ts` does not special-case `assignedBy: "admin"`.
 - **Authenticated live check:** not possible without signing in to Google, so the live proof stops at the unauthenticated routes and headers. The local Worker runs the same code with the same sandbox key and real signed deliveries.
 - **Not a bug, for the record:** the live endpoint subscribes to six event types and omits `customer.created`/`customer.updated`/`checkout.session.async_payment_succeeded`; customer linking still happens through `checkout.session.completed` and `invoice.paid`, so nothing in §11.2 depends on the missing ones.
