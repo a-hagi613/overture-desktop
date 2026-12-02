@@ -4,14 +4,13 @@ import { SearchProfilesSchema } from "@overture/shared";
 
 import { copy } from "../../lib/copy.ts";
 import { engineClient } from "../../lib/engine.ts";
+import { preferencesFromProfile } from "../../lib/preferences-values.ts";
 import { LoadingNote } from "../onboarding/loading-note.tsx";
 import { PreferencesForm } from "../onboarding/preferences-form.tsx";
-import type { PreferencesValues } from "../../lib/preferences-values.ts";
 import { Card } from "../ui/card.tsx";
 
 /**
  * Settings → Preferences: the same pickers as onboarding Step 4, starting from the saved search profile.
- * PENDING: the engine stores place ids only, so a saved place shows its id until places carry names.
  * @returns The preferences card.
  */
 export function PreferencesSection() {
@@ -39,21 +38,8 @@ export function PreferencesSection() {
 
   const [saved] = profiles.data.profiles;
 
-  const initial: PreferencesValues | undefined =
-    saved === undefined
-      ? undefined
-      : {
-          roles: [...saved.titles],
-          places: saved.places.map((id) => ({
-            id,
-            name: id,
-            kind: "city" as const,
-          })),
-          workModes: [...saved.workModes],
-          // The saved profile does not split out the current employer; every skipped employer stays skipped.
-          excludedEmployers: [...saved.excludedEmployers],
-          currentEmployer: "",
-        };
+  const initial =
+    saved === undefined ? undefined : preferencesFromProfile(saved);
 
   return (
     <Card ariaLabelledBy="prefs-title" className="space-y-6 p-6">
