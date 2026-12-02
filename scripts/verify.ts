@@ -14,7 +14,9 @@ const checks: readonly Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "format", command: ["bun", "run", "fmt:check"] },
   { name: "typecheck", command: ["bun", "run", "check"] },
-  { name: "unit", command: ["bun", "test"] },
+  // The unit check mirrors CI: the fast suite in one process and each Camoufox fixture in its own process, so a
+  // local run cannot fail on browser suites closing each other while CI stays green.
+  { name: "unit", command: ["bun", "run", "scripts/test-unit.ts"] },
   { name: "e2e", command: ["bun", "run", "e2e"] },
   {
     name: "private-files",
