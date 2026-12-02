@@ -11,7 +11,7 @@
 
 import { atsForFreehireSource } from "@overture/shared/ats";
 import type { Ats } from "@overture/shared/ats";
-import { boardTokenOf } from "@overture/shared/freehire";
+import { atsJobIdOf, boardTokenOf } from "@overture/shared/freehire";
 import type { FreehireJobRecord } from "@overture/shared/freehire";
 import { overtureUserAgent } from "@overture/shared/version";
 
@@ -36,6 +36,8 @@ export interface PostingIdentity {
 export interface IdentityHint {
   family: Ats | null;
   boardToken: string;
+  /** FreeHire's own ATS posting id (`<board>:<id>`), when the employer URL has dropped it. */
+  atsJobId?: string;
 }
 
 function pathSegments(url: URL): string[] {
@@ -65,6 +67,21 @@ function numericPrefix(value: string | undefined): string | null {
 
 function hostLabel(hostname: string): string {
   return hostname.split(".")[0] ?? hostname;
+}
+
+/**
+ * Whether a decoded URL path names one posting id: a segment equal to it, or a slug ending in `-<id>`.
+ * @param segments The decoded path segments.
+ * @param postingId FreeHire's own ATS posting id.
+ * @returns True when the path carries that posting.
+ */
+function pathNamesPostingId(
+  segments: readonly string[],
+  postingId: string,
+): boolean {
+  return segments.some(
+    (segment) => segment === postingId || segment.endsWith(`-${postingId}`),
+  );
 }
 
 function identityOf(
@@ -115,7 +132,26 @@ function parsePostingUrl(
       );
     }
 
-    return identityOf(ats, hint.boardToken, url.searchParams.get("gh_jid"));
+    const ghJid = url.searchParams.get("gh_jid");
+
+    if (ghJid !== null) {
+      return identityOf(ats, hint.boardToken, ghJid);
+    }
+
+    // An employer-hosted careers page can drop the `gh_jid` on its last redirect. FreeHire's own record still
+    // carries the greenhouse posting id, so an employer host that names that id in its path uses it; a generic
+    // page or a greenhouse board error page does not, because reviving a dead posting would make the re-check the
+    // only thing that could ever close it.
+    if (
+      hint.atsJobId !== undefined &&
+      hint.atsJobId !== "" &&
+      pathNamesPostingId(segments, hint.atsJobId) &&
+      !isSameHostOrSubdomain(host, ATS_BOARD_DOMAIN[ats])
+    ) {
+      return identityOf(ats, hint.boardToken, hint.atsJobId);
+    }
+
+    return null;
   }
 
   if (ats === "lever") {
@@ -678,6 +714,7 @@ export async function resolveJobIdentity(
   }
 
   const hint: IdentityHint = {
+    atsJobId: atsJobIdOf(job.external_id),
     boardToken: boardTokenOf(job.external_id),
     family: recordFamily,
   };
