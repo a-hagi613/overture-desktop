@@ -211,6 +211,31 @@ export const copy = {
     importFailed: "That file or passphrase did not open. Try again.",
     recovered: "Recovered. Reload the app to continue.",
   },
+  updates: {
+    bannerLabel: "Update",
+    ready: (version: string) =>
+      `Overture ${version} is ready. Restart to update.`,
+    restartNow: "Restart now",
+    later: "Later",
+    restartBlocked:
+      "An application is being submitted. Restart when it finishes.",
+    installFailed: "The update could not be installed. Try again later.",
+    aboutHeading: "About Overture",
+    version: (version: string) => `Version ${version}`,
+    checkNow: "Check for updates",
+    checking: "Checking",
+    lastChecked: (time: string) => `Last checked ${time}`,
+    neverChecked: "Not checked yet.",
+    upToDate: "Overture is up to date.",
+    readyResult: (version: string) =>
+      `Overture ${version} is downloaded. Restart to update.`,
+    failedResult:
+      "Could not check for updates. Overture will try again in six hours.",
+    schedule:
+      "Overture checks for updates about every six hours and installs them when you restart.",
+    unavailable:
+      "Updates are checked only in the installed app, not in development builds.",
+  },
   settings: {
     heading: "Settings",
     sectionsLabel: "Settings sections",
@@ -223,6 +248,7 @@ export const copy = {
     sectionBank: "Question bank",
     sectionRecovery: "Recovery",
     sectionDiagnostics: "Diagnostics",
+    sectionAbout: "About",
     editRoles: "Edit roles",
     doneEditingRoles: "Done",
     limitsHeading: "Limits and keep-awake",

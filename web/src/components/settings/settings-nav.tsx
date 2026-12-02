@@ -16,6 +16,7 @@ const SETTINGS_SECTIONS = [
   { id: "settings-bank", label: copy.settings.sectionBank },
   { id: "settings-recovery", label: copy.settings.sectionRecovery },
   { id: "settings-diagnostics", label: copy.settings.sectionDiagnostics },
+  { id: "settings-about", label: copy.settings.sectionAbout },
 ] as const;
 
 /**

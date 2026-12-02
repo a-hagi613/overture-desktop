@@ -241,7 +241,10 @@ describe("§4.1 least-privilege capabilities", () => {
     expect(remote[0]?.windows).toEqual(["main"]);
   });
 
-  test("grants only notification, open-URL and updater check", () => {
+  // #200 (in-app updates) approved these four grants and no others: the webview checks, downloads and installs the
+  // update, restarts the app for it, and reads its own version. Nothing else under updater:, process: or core: is
+  // allowed, and no permission may be a wildcard.
+  test("grants only notification, open-URL and the in-app update commands", () => {
     const remote = readCapabilities().find(
       (capability) => capability.remote !== undefined,
     );
@@ -253,19 +256,22 @@ describe("§4.1 least-privilege capabilities", () => {
     }
 
     expect(permissionIdentifiers(remote).toSorted()).toEqual([
+      "core:app:allow-version",
       "notification:allow-is-permission-granted",
       "notification:allow-notify",
       "notification:allow-request-permission",
       "opener:allow-open-url",
+      "process:allow-restart",
       "updater:allow-check",
+      "updater:allow-download",
+      "updater:allow-install",
     ]);
 
     for (const identifier of permissionIdentifiers(remote)) {
       expect(identifier.startsWith("fs:")).toBe(false);
       expect(identifier.startsWith("shell:")).toBe(false);
-      expect(identifier.startsWith("process:")).toBe(false);
       expect(identifier.startsWith("http:")).toBe(false);
-      expect(identifier.startsWith("core:")).toBe(false);
+      expect(identifier).not.toContain("*");
     }
 
     const openUrl = scopedPermission(remote, "opener:allow-open-url");
@@ -306,11 +312,15 @@ describe("§4.1 least-privilege capabilities", () => {
     ]);
   });
 
-  test("never grants filesystem, shell or process permissions anywhere", () => {
+  // Only the webview's in-app update restart may use process:, and only that command (#200, owner-approved).
+  test("never grants filesystem permissions, and process: only as the update restart", () => {
     for (const capability of readCapabilities()) {
       for (const identifier of permissionIdentifiers(capability)) {
         expect(identifier.startsWith("fs:")).toBe(false);
-        expect(identifier.startsWith("process:")).toBe(false);
+
+        if (identifier.startsWith("process:")) {
+          expect(identifier).toBe("process:allow-restart");
+        }
       }
     }
   });

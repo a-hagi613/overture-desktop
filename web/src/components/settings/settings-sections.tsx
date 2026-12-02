@@ -1,6 +1,7 @@
 import { copy } from "../../lib/copy.ts";
 import { isSignedOut, useMe } from "../../lib/desktop-sign-in.ts";
 import { LoadingNote } from "../onboarding/loading-note.tsx";
+import { AboutSection } from "./about-section.tsx";
 import { AccountSection } from "./account-section.tsx";
 import { DiagnosticsSection } from "./diagnostics-section.tsx";
 import { FactsSection } from "./facts-section.tsx";
@@ -56,6 +57,9 @@ export function SettingsSections() {
       </div>
       <div className="scroll-mt-4" id="settings-diagnostics">
         <DiagnosticsSection />
+      </div>
+      <div className="scroll-mt-4" id="settings-about">
+        <AboutSection />
       </div>
     </>
   );
