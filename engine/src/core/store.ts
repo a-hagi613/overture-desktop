@@ -74,6 +74,7 @@ export function defaultSettings(timeZone: string): Settings {
       age18Plus: true,
     },
     keepAwake: true,
+    scoreDailyLimit: 10,
     timeZone,
   };
 }

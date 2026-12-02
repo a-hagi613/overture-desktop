@@ -13,6 +13,8 @@ import { z } from "zod";
 import type { QuestionBank } from "./question-bank.ts";
 import { databaseQuestionBank } from "./question-bank.ts";
 import { SCORE_RETRIES_PER_PASS, scoreCards } from "./score.ts";
+import { createScoreAllowance } from "./score-allowance.ts";
+import type { ScoreAllowance } from "./score-allowance.ts";
 import type { DiscoveryQueue } from "./discovery.ts";
 import { createDiscoveryQueue } from "./discovery.ts";
 import { readStoredResume } from "./stored-resume.ts";
@@ -62,6 +64,8 @@ export interface PrepServiceDependencies {
   questionBank?: QuestionBank;
   planCache?: PlanCacheStore;
   currentYear?: number;
+  /** The daily scoring allowance; tests can supply a deterministic one. */
+  scoreAllowance?: ScoreAllowance;
   /** The user's resume text; defaults to the newest stored resume, or empty. */
   resumeText?: string;
   /** The jobs still waiting for a card; defaults to the database-backed queue. */
@@ -252,6 +256,14 @@ export function createPrepService(
   const currentYear =
     dependencies.currentYear ?? dependencies.clock.now().getUTCFullYear();
 
+  const scoreAllowance =
+    dependencies.scoreAllowance ??
+    createScoreAllowance({
+      clock: dependencies.clock,
+      database: dependencies.database,
+      limit: () => dependencies.store.getSettings().scoreDailyLimit,
+    });
+
   function resumeText(): string {
     return (
       dependencies.resumeText ??
@@ -324,6 +336,7 @@ export function createPrepService(
       reader: dependencies.reader,
       resumeText: resumeText(),
       send: dependencies.send,
+      scoreAllowance,
       targets: "",
       template: null,
       userAnswers: new Map(),
@@ -471,6 +484,7 @@ export function createPrepService(
     const scores = await scoreCards({
       ai: dependencies.ai,
       candidate: { resume: resumeText(), targets: "" },
+      claim: () => scoreAllowance.claim(),
       jobs: scoreInputs.map((entry) => entry.job),
     });
 

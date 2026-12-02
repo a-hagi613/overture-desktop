@@ -239,6 +239,8 @@ export const HealthResponseSchema = z.object({
   database: z.enum(["ok", "locked", "error"]),
   browser: z.enum(["ready", "closed", "error"]),
   lastFreehirePollAt: IsoDateTimeSchema.nullable(),
+  /** Why AI work is paused, when it is; the Health screen says it plainly (`§11.3`, issue #65). */
+  aiStatus: z.enum(["ok", "paused_budget", "paused_testing_cap"]).optional(),
   detail: HealthDetailSchema.optional(),
 });
 
@@ -309,6 +311,9 @@ export const SearchProfilesSchema = z.object({
   profiles: z.array(SearchProfileSchema),
 });
 
+/** The highest number of cards AI may score in one day (`§8` step 6, issue #65). */
+export const MAX_SCORE_DAILY_LIMIT = 100;
+
 /** Settings the desktop keeps in SQLite (`§9`, `§10.1`, `§8`). */
 export const SettingsSchema = z.object({
   dailyLimitEnabled: z.boolean(),
@@ -319,6 +324,13 @@ export const SettingsSchema = z.object({
     age18Plus: z.boolean(),
   }),
   keepAwake: z.boolean(),
+  /** How many ready cards the model may score per day; the rest stay unscored and in date order. */
+  scoreDailyLimit: z
+    .number()
+    .int()
+    .positive()
+    .max(MAX_SCORE_DAILY_LIMIT)
+    .default(10),
   timeZone: z.string().min(1),
 });
 

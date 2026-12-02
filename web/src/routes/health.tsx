@@ -1,11 +1,34 @@
 import { useState } from "react";
 
+import type { HealthResponse } from "@overture/shared";
+
 import { MetricRow } from "../components/health/metric-row.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
 import { LoadingNote } from "../components/onboarding/loading-note.tsx";
 import { reviewCopy } from "../lib/review-copy.ts";
 import { useDiagnostics, useHealth } from "../lib/review-queries.ts";
+
+/**
+ * The one Health line that says why AI work paused (`§11.3`, issue #65).
+ * @param status The engine's reported AI state.
+ * @returns The plain sentence the screen shows.
+ */
+function aiStatusLabel(status: HealthResponse["aiStatus"]): string {
+  switch (status) {
+    case "paused_budget": {
+      return reviewCopy.health.aiPausedBudget;
+    }
+
+    case "paused_testing_cap": {
+      return reviewCopy.health.aiPausedTestingCap;
+    }
+
+    default: {
+      return reviewCopy.health.aiOk;
+    }
+  }
+}
 
 /**
  * The Health screen (`docs/SPEC.md` §17). It shows what the engine reports today and makes the redacted diagnostics
@@ -51,6 +74,10 @@ export function HealthRoute() {
             value={report.database}
           />
           <MetricRow label={reviewCopy.health.browser} value={report.browser} />
+          <MetricRow
+            label={reviewCopy.health.ai}
+            value={aiStatusLabel(report.aiStatus)}
+          />
           <MetricRow
             label={reviewCopy.health.lastPoll}
             value={report.lastFreehirePollAt ?? reviewCopy.health.neverPolled}

@@ -207,6 +207,10 @@ export async function scoreCards(input: {
   ai: AiClient;
   candidate: ScoreCandidateInput;
   jobs: readonly ScoreJobInput[];
+  /**
+   * Claims one of the day's scoring slots before a card is sent (issue #65). Null or absent means no daily cap.
+   */
+  claim?: (() => boolean) | null;
 }): Promise<Map<string, number>> {
   const scores = new Map<string, number>();
   const queue = [...input.jobs];
@@ -245,6 +249,13 @@ export async function scoreCards(input: {
     const job = queue.shift();
 
     if (job === undefined) {
+      return;
+    }
+
+    if (input.claim !== undefined && input.claim !== null && !input.claim()) {
+      // Today's scoring allowance is spent: leave the card unscored and in the queue for another day.
+      queue.unshift(job);
+
       return;
     }
 

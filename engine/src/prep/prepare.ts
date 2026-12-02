@@ -81,6 +81,8 @@ export interface PrepareInput {
   targets: string;
   /** Answers the user already gave on this card (`PATCH …/answers`); they are final for this application. */
   userAnswers?: ReadonlyMap<string, string>;
+  /** Claims one of the day's AI scoring slots before this card is scored (issue #65); absent means no cap. */
+  scoreAllowance?: { claim: () => boolean } | null;
 }
 
 /** What preparation produced for one job. */
@@ -442,6 +444,7 @@ export async function prepare(input: PrepareInput): Promise<PreparedCard> {
     const scores = await scoreCards({
       ai,
       candidate: { resume: input.resumeText, targets: input.targets },
+      claim: input.scoreAllowance?.claim ?? null,
       jobs: [
         {
           id: job.id,
