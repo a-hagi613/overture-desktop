@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { Glob } from "bun";
+
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -389,13 +391,27 @@ describe("the real repository layout", () => {
     expect(browser).toContain("tests/logic/paylocity-fixture.test.ts");
     // Importing the browser driver is not the same as launching it; that test runs in the gate.
     expect(browser).not.toContain("tests/logic/browser-driver.test.ts");
-    expect(ui).toStrictEqual([
-      "tests/e2e/m1-review-approve.e2e.ts",
-      "tests/e2e/mail-setup.e2e.ts",
-      "tests/e2e/onboarding-real-engine.e2e.ts",
-      "tests/e2e/onboarding-settings.e2e.ts",
-      "tests/e2e/review-board.e2e.ts",
-    ]);
+    expect(ui).toContain("tests/e2e/m1-review-approve.e2e.ts");
+    expect(ui).toContain("tests/e2e/onboarding-real-engine.e2e.ts");
+    expect(ui).toContain("tests/e2e/onboarding-settings.e2e.ts");
+    expect(ui).toContain("tests/e2e/review-board.e2e.ts");
+    expect(ui).toContain("tests/e2e/mail-setup.e2e.ts");
+
+    // The rule, not a snapshot: every Playwright spec lands in exactly one bucket, the UI bucket holds only specs,
+    // and importing the browser driver is not the same as launching it.
+    const specs = [
+      ...new Glob("tests/e2e/**/*.e2e.ts").scanSync({ cwd: process.cwd() }),
+    ].toSorted((left, right) => left.localeCompare(right));
+
+    const classified = [
+      ...ui,
+      ...browser.filter((file) => file.endsWith(".e2e.ts")),
+    ].toSorted((left, right) => left.localeCompare(right));
+
+    expect(classified).toStrictEqual(specs);
+    expect(new Set(classified).size).toBe(specs.length);
+    expect(ui.every((file) => file.endsWith(".e2e.ts"))).toBe(true);
+    expect(browser.every((file) => !ui.includes(file))).toBe(true);
   });
 
   test("resolves workspace imports so a browser spec reaches the real driver", () => {
