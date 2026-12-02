@@ -10,6 +10,8 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { MeResponseSchema } from "@overture/shared/server-api";
+
+import { isDesktopFeatureEnabled } from "./desktop-features.ts";
 import type { MeResponse } from "@overture/shared/server-api";
 import type { PlanKind, PlanLimits } from "@overture/shared/plans";
 
@@ -128,6 +130,11 @@ export function useMe() {
  * @returns The admin host origin with the portal path, or null.
  */
 export function adminPortalHref(me: Me | undefined) {
+  // desktop: the Admin Portal is a server surface the desktop build switches off (`DESKTOP_FEATURES.admin`).
+  if (!isDesktopFeatureEnabled("admin")) {
+    return null;
+  }
+
   if (me?.user?.role !== "owner") {
     return null;
   }
