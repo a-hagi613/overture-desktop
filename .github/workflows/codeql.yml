@@ -11,6 +11,8 @@ on:
   pull_request:
   schedule:
     - cron: "17 6 * * 1"
+  # The main sweeper dispatches CodeQL for a bot merge, which does not fire `push` (`main-sweeper.yml`).
+  workflow_dispatch:
 
 concurrency:
   group: codeql-${{ github.ref }}
