@@ -170,6 +170,7 @@ describe("§14.1 Drizzle migrations", () => {
         "artifacts",
         "pacing",
         "plan_cache",
+        "user_resumes",
       ]) {
         expect(tables).toContain(expected);
       }

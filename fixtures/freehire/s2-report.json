@@ -1,0 +1,191 @@
+{
+  "accuracy": 0.9667,
+  "at": "2026-12-02",
+  "atsOnlyTotal": 2895692,
+  "concordant": 50,
+  "derived": 58,
+  "families": [
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "greenhouse",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "lever",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "ashby",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "workable",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "smartrecruiters",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "teamtailor",
+      "sampled": 2
+    },
+    {
+      "concordant": 0,
+      "derived": 2,
+      "family": "recruitee",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "personio",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "bamboohr",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "breezy",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "jazzhr",
+      "sampled": 2
+    },
+    {
+      "concordant": 0,
+      "derived": 2,
+      "family": "pinpoint",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "rippling",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "gem",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "jobvite",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "manatal",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "careerplug",
+      "sampled": 2
+    },
+    {
+      "concordant": 0,
+      "derived": 0,
+      "family": "zoho_recruit",
+      "sampled": 2
+    },
+    {
+      "concordant": 0,
+      "derived": 2,
+      "family": "hireology",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "softgarden",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "join_com",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "hiringthing",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "paylocity",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "isolved_hire",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "applicantpro",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "catsone",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "onlyfy",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "herp",
+      "sampled": 2
+    },
+    {
+      "concordant": 0,
+      "derived": 2,
+      "family": "workday",
+      "sampled": 2
+    },
+    {
+      "concordant": 2,
+      "derived": 2,
+      "family": "successfactors",
+      "sampled": 2
+    }
+  ],
+  "kind": "s2-identity",
+  "sampleSize": 60
+}

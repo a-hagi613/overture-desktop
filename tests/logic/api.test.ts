@@ -1,20 +1,40 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ApplicationAnswerSchema,
   ApplicationDetailSchema,
   ApplicationStateSchema,
   ApproveRequestSchema,
   DiagnosticsRequestSchema,
+  DiagnosticsResponseSchema,
   ENGINE_ROUTES,
   EventStreamMessageSchema,
+  FactsUpdateRequestSchema,
+  HealthDetailSchema,
   HealthResponseSchema,
   isPhoneRequestAllowed,
   LiveClientMessageSchema,
+  MatchCountRequestSchema,
+  MatchCountResponseSchema,
+  MatchPreviewResponseSchema,
   NeedsYouResolveRequestSchema,
   NeedsYouReasonSchema,
+  ONBOARDING_ENGINE_ROUTES,
+  OnboardingProgressSchema,
+  OnboardingStartResponseSchema,
   PHONE_ALLOWED_REQUESTS,
+  PhoneApplicationAnswerSchema,
   PhoneApplicationDetailSchema,
+  PlaceSchema,
+  PlacesResponseSchema,
+  RecoveryExportRequestSchema,
+  RecoveryExportResponseSchema,
+  RecoveryImportRequestSchema,
+  RecoveryStatusSchema,
   redactApplicationForPhone,
+  ResumeReviewSchema,
+  RoleCategorySchema,
+  RolesResponseSchema,
   SearchProfileSchema,
   SettingsSchema,
   TodaySummarySchema,
@@ -273,12 +293,19 @@ describe("§15 phone allow-list and redaction", () => {
 
     expect(PhoneApplicationDetailSchema.safeParse(phone).success).toBe(true);
     expect(phone.answers).toEqual([
-      { fieldId: "f_name", label: "Full name", source: "fact", flagged: false },
+      {
+        fieldId: "f_name",
+        label: "Full name",
+        source: "fact",
+        flagged: false,
+        required: false,
+      },
       {
         fieldId: "f_hear",
         label: "How did you hear about us",
         source: "guess",
         flagged: true,
+        required: false,
       },
     ]);
     expect(phone.documents).toEqual([{ kind: "cover_letter" }]);
@@ -416,5 +443,313 @@ describe("§15 server routes and bodies", () => {
         code: "12345",
       }).success,
     ).toBe(false);
+  });
+});
+
+const healthBase = {
+  ok: true,
+  version: "0.1.0",
+  uptimeSeconds: 12,
+  database: "ok" as const,
+  browser: "closed" as const,
+  lastFreehirePollAt: null,
+};
+
+describe("§17 health detail and diagnostics bundle", () => {
+  test("keeps the health body backwards compatible and parses the §17 detail", () => {
+    expect(HealthResponseSchema.parse(healthBase).detail).toBeUndefined();
+
+    const detail = {
+      jobsFound: 42,
+      jobsDropped: 3,
+      dropsByReason: { duplicate: 2, unsupported_ats: 1 },
+      queuesByState: { ready: 4, approved: 1 },
+      atsRates: {
+        greenhouse: { submitted: 5, confirmed: 2, captchas: 1 },
+      },
+      aiSpendMicros: 12_000,
+      engineMemoryMb: 88.5,
+      browserMemoryMb: 210,
+      serverReachable: true,
+    };
+
+    expect(
+      HealthDetailSchema.parse(detail).atsRates.greenhouse?.confirmed,
+    ).toBe(2);
+    expect(
+      HealthResponseSchema.parse({ ...healthBase, detail }).detail?.jobsFound,
+    ).toBe(42);
+    expect(
+      HealthResponseSchema.safeParse({
+        ...healthBase,
+        detail: { ...detail, jobsFound: -1 },
+      }).success,
+    ).toBe(false);
+    expect(
+      HealthResponseSchema.safeParse({
+        ...healthBase,
+        detail: { ...detail, dropsByReason: { because: 1 } },
+      }).success,
+    ).toBe(false);
+  });
+
+  test("parses a diagnostics bundle with the engine's shape", () => {
+    const bundle = {
+      bundleId: "diag_1",
+      createdAt: "2026-12-01T09:00:00.000Z",
+      engine: {
+        version: "0.1.0",
+        timeZone: "Europe/Berlin",
+        health: {
+          jobsFound: 42,
+          jobsDropped: 3,
+          dropsByReason: { duplicate: 3 },
+          captchasByAts: { greenhouse: 1 },
+          startedAt: "2026-12-01T08:00:00.000Z",
+          lastFreehirePollAt: null,
+        },
+        browser: "closed",
+      },
+      settings: {
+        dailyLimitEnabled: true,
+        dailyLimit: 5,
+        keepAwake: true,
+        timeZone: "Europe/Berlin",
+      },
+      applications: [
+        {
+          id: "app_1",
+          state: "ready",
+          ats: "greenhouse",
+          company: "company_1",
+          title: "role_1",
+          place: null,
+          score: 87,
+          answers: [
+            {
+              fieldId: "f_name",
+              label: "Full name",
+              source: "fact",
+              flagged: false,
+            },
+          ],
+          documents: [{ kind: "cover_letter" }],
+          timeline: [
+            {
+              at: "2026-12-01T09:00:00.000Z",
+              kind: "state",
+              summary: "discovered -> prepping",
+            },
+          ],
+        },
+      ],
+      removed: ["answers.value (typed into applications)"],
+      pseudonyms: [],
+      attachments: [{ kind: "screenshot", bytes: 2048, included: true }],
+      logSample: [
+        {
+          at: "2026-12-01T09:00:00.000Z",
+          level: "info",
+          event: "poll",
+        },
+      ],
+    };
+
+    const parsed = DiagnosticsResponseSchema.parse(bundle);
+
+    expect(parsed.bundleId).toBe("diag_1");
+    expect(parsed.applications[0]?.answers[0]?.fieldId).toBe("f_name");
+    expect(
+      DiagnosticsResponseSchema.safeParse({
+        ...bundle,
+        applications: "not a list",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("§15 onboarding and recovery contracts", () => {
+  test("lists the onboarding routes without touching the 17 spec routes", () => {
+    expect(
+      ONBOARDING_ENGINE_ROUTES.map((route) => `${route.method} ${route.path}`),
+    ).toEqual([
+      "GET /api/v1/onboarding",
+      "POST /api/v1/onboarding/start",
+      "GET /api/v1/facts",
+      "PUT /api/v1/facts",
+      "POST /api/v1/resume",
+      "GET /api/v1/places",
+      "GET /api/v1/roles",
+      "POST /api/v1/matches/count",
+      "GET /api/v1/matches/preview",
+      "GET /api/v1/recovery/status",
+      "POST /api/v1/recovery/export",
+      "POST /api/v1/recovery/import",
+    ]);
+    expect(ENGINE_ROUTES).toHaveLength(17);
+  });
+
+  test("parses onboarding progress, facts and the resume review", () => {
+    expect(
+      OnboardingProgressSchema.parse({
+        signedIn: true,
+        resumeUploaded: false,
+        gapsDone: false,
+        preferencesSaved: false,
+        started: false,
+      }).signedIn,
+    ).toBe(true);
+
+    const update = FactsUpdateRequestSchema.parse({
+      facts: { legal_name: "Ada Lovelace", current_city: "Berlin" },
+      source: "resume",
+    });
+
+    expect(update.facts.legal_name).toBe("Ada Lovelace");
+    expect(
+      FactsUpdateRequestSchema.safeParse({ facts: { not_a_fact: "x" } })
+        .success,
+    ).toBe(false);
+    expect(
+      FactsUpdateRequestSchema.parse({ facts: {} }).source,
+    ).toBeUndefined();
+
+    const review = ResumeReviewSchema.parse({
+      facts: { email: "ada@example.test" },
+      lines: ["Ada Lovelace", "Platform Engineer"],
+      filename: "ada.pdf",
+    });
+
+    expect(review.lines).toHaveLength(2);
+    expect(
+      ResumeReviewSchema.safeParse({ facts: {}, lines: [""] }).success,
+    ).toBe(false);
+  });
+
+  test("parses places, roles and the live match count", () => {
+    expect(
+      PlaceSchema.parse({ id: "place_1", name: "Berlin", kind: "city" }).kind,
+    ).toBe("city");
+    expect(
+      PlacesResponseSchema.parse({
+        places: [{ id: "place_1", name: "Germany", kind: "country" }],
+      }).places,
+    ).toHaveLength(1);
+    expect(
+      PlacesResponseSchema.safeParse({
+        places: [{ id: "place_1", name: "Berlin", kind: "continent" }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      RoleCategorySchema.parse({ id: "software-it", name: "Software & IT" }).id,
+    ).toBe("software-it");
+    expect(
+      RolesResponseSchema.parse({
+        categories: [{ id: "software-it", name: "Software & IT" }],
+      }).categories,
+    ).toHaveLength(1);
+
+    const profile = SearchProfileSchema.parse({
+      id: "sp_1",
+      titles: ["backend engineer"],
+      places: ["place_1"],
+      workModes: ["remote"],
+      excludedEmployers: [],
+      backfillDays: 7,
+      active: true,
+    });
+
+    expect(MatchCountResponseSchema.parse({ count: 12 }).count).toBe(12);
+    expect(MatchCountRequestSchema.parse({ profile }).profile.id).toBe("sp_1");
+    expect(MatchCountResponseSchema.safeParse({ count: -1 }).success).toBe(
+      false,
+    );
+
+    expect(OnboardingStartResponseSchema.parse({ ok: true }).ok).toBe(true);
+    expect(OnboardingStartResponseSchema.safeParse({ ok: false }).success).toBe(
+      false,
+    );
+
+    expect(
+      MatchPreviewResponseSchema.parse({
+        matches: [
+          {
+            id: "job_1",
+            title: "Platform Engineer",
+            company: "Example Labs",
+            place: null,
+            score: 87,
+          },
+        ],
+      }).matches,
+    ).toHaveLength(1);
+  });
+
+  test("parses the recovery status, export and import contracts", () => {
+    expect(RecoveryStatusSchema.parse({ keyPresent: true }).keyPresent).toBe(
+      true,
+    );
+
+    const passphrase = "correct horse battery staple";
+
+    expect(RecoveryExportRequestSchema.safeParse({ passphrase }).success).toBe(
+      true,
+    );
+    expect(
+      RecoveryExportRequestSchema.safeParse({ passphrase: "short" }).success,
+    ).toBe(false);
+
+    expect(
+      RecoveryExportResponseSchema.parse({
+        path: "/home/ada/Overture-recovery.overture-recovery",
+      }).path,
+    ).toContain("Overture-recovery");
+
+    expect(
+      RecoveryImportRequestSchema.safeParse({
+        file: "YmFzZTY0",
+        passphrase,
+      }).success,
+    ).toBe(true);
+    expect(
+      RecoveryImportRequestSchema.safeParse({ file: "", passphrase }).success,
+    ).toBe(false);
+  });
+});
+
+describe("§6 application answers carry the required flag", () => {
+  test("defaults an omitted required to absent and accepts an explicit one", () => {
+    const omitted = ApplicationAnswerSchema.parse({
+      fieldId: "f_name",
+      label: "Full name",
+      value: "Ada Lovelace",
+      source: "fact",
+      flagged: false,
+    });
+
+    expect(omitted.required).toBeUndefined();
+
+    const explicit = ApplicationAnswerSchema.parse({
+      fieldId: "f_name",
+      label: "Full name",
+      value: "Ada Lovelace",
+      source: "fact",
+      flagged: false,
+      required: true,
+    });
+
+    expect(explicit.required).toBe(true);
+
+    const phone = PhoneApplicationAnswerSchema.parse({
+      fieldId: "f_name",
+      label: "Full name",
+      source: "fact",
+      flagged: false,
+      required: true,
+    });
+
+    expect(phone.required).toBe(true);
+    expect("value" in phone).toBe(false);
   });
 });

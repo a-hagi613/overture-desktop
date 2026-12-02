@@ -212,7 +212,16 @@ export const factSources = {
   guess: "guessed from your facts",
 } as const;
 
-export type FactSource = keyof typeof factSources;
+/** Where a confirmed fact came from (`§8`), in the order the app offers them. */
+export const FACT_SOURCE_VALUES = [
+  "resume",
+  "user",
+  "review",
+  "import",
+  "guess",
+] as const;
+
+export type FactSource = (typeof FACT_SOURCE_VALUES)[number];
 
 /** The stored value of each fact the user confirmed; absent keys are unknown, never empty. */
 export type FactValues = Readonly<Partial<Record<FactKey, string>>>;

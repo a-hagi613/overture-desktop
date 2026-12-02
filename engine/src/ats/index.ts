@@ -1,0 +1,123 @@
+import type { Ats } from "@overture/shared/ats";
+import type { Page } from "playwright-core";
+
+import { greenhouseAdapter } from "./greenhouse/adapter.ts";
+
+import type { QuestionFieldType } from "./greenhouse/forms/types.ts";
+
+/**
+ * The adapter contract every ATS family implements (`docs/SPEC.md` §10.2–§10.5, §21).
+ *
+ * The executor owns state, pacing, the quota claim and the submit click (P9). An adapter only reads and fills
+ * the live form the driver opened, re-reads it for the pre-submit diff, spots a captcha, and recognises the
+ * board's confirmation signal. Greenhouse ships first (P8); the other families register the same way in P10–P13.
+ */
+
+/** The resume the user approved, ready to upload. */
+export interface PlannedResumeFile {
+  /** The form control name when the plan knows it. */
+  fieldName: string | null;
+  filename: string;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+/** One approved answer the adapter must write. */
+export interface AdapterField {
+  fieldName: string | null;
+  label: string;
+  fieldType: QuestionFieldType;
+  required: boolean;
+  answer: string | null;
+  options: readonly string[];
+}
+
+/** Everything one fill needs: the form URL, the approved answers and the approved resume. */
+export interface AdapterPlan {
+  url: string;
+  fields: readonly AdapterField[];
+  resume: PlannedResumeFile | null;
+}
+
+/** One field the adapter could not fill. */
+export interface AdapterFillFailure {
+  fieldName: string | null;
+  label: string;
+  fieldType: QuestionFieldType | null;
+}
+
+/** The outcome of writing a plan into a live form, before the verifier reads it back. */
+export interface AdapterFillReport {
+  /** False when no single application form was found (missing, or more than one on the page). */
+  formFound: boolean;
+  filled: number;
+  skipped: number;
+  failures: readonly AdapterFillFailure[];
+}
+
+/** What a re-read found wrong with the filled form (§10.4). */
+export const ADAPTER_PROBLEM_KINDS = [
+  "answer_missing",
+  "field_missing",
+  "value_mismatch",
+  "option_missing",
+  "option_not_selected",
+  "checkbox_mismatch",
+  "file_mismatch",
+  "unexpected_required",
+] as const;
+
+export type AdapterProblemKind = (typeof ADAPTER_PROBLEM_KINDS)[number];
+
+/** One difference between the approved plan and the live form. */
+export interface AdapterProblem {
+  kind: AdapterProblemKind;
+  fieldName: string | null;
+  label: string;
+  fieldType: QuestionFieldType | null;
+  options: readonly string[];
+  answer: string | null;
+  /** True when the live form asks for something the plan never covered. */
+  unexpected: boolean;
+}
+
+/** The pre-submit diff verdict. Only `ok` with no captcha may proceed to Submit (§10.4). */
+export interface AdapterVerification {
+  outcome: "ok" | "needs_review" | "form_changed";
+  problems: readonly AdapterProblem[];
+  captcha: { present: boolean; provider: string | null };
+}
+
+/** One family's read/fill/verify/confirm implementation. */
+export interface AtsAdapter {
+  readonly ats: Ats;
+  /** The one live form selector the family owns. */
+  readonly formSelector: string;
+  /** Opens the form if needed, writes every approved answer and uploads the resume. Never clicks Submit. */
+  fill: (page: Page, plan: AdapterPlan) => Promise<AdapterFillReport>;
+  /** Re-reads every control from the DOM and diff's it against the plan (§10.4). */
+  verify: (page: Page, plan: AdapterPlan) => Promise<AdapterVerification>;
+  /** Reports a visible captcha so the executor can pause for Live view (§10.5). */
+  captcha: (
+    page: Page,
+  ) => Promise<{ present: boolean; provider: string | null }>;
+  /** Reads the board's confirmation signal after a submit (§10.2). */
+  confirmation: (page: Page, jobUrl: string) => Promise<boolean>;
+}
+
+export { greenhouseAdapter } from "./greenhouse/adapter.ts";
+
+/** The adapters that ship today, keyed by family. */
+export const ATS_ADAPTERS: ReadonlyMap<Ats, AtsAdapter> = new Map<
+  Ats,
+  AtsAdapter
+>([["greenhouse", greenhouseAdapter]]);
+
+/**
+ * Looks up the adapter for a family.
+ *
+ * @param ats The family from a job row.
+ * @returns Its adapter, or null when that family has not shipped yet.
+ */
+export function adapterFor(ats: Ats): AtsAdapter | null {
+  return ATS_ADAPTERS.get(ats) ?? null;
+}

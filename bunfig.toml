@@ -1,2 +1,7 @@
 [install]
 linker = "hoisted"
+
+# Playwright `*.spec.ts` flows are not Bun unit tests (`bun run e2e`); keep only those out of `bun test`
+# discovery, and leave `tests/e2e/server.test.ts` in the gate.
+[test]
+pathIgnorePatterns = ["**/*.spec.ts"]

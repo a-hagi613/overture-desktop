@@ -1,0 +1,128 @@
+{
+  "id": 7006005001,
+  "questions": [
+    {
+      "label": "First Name",
+      "required": true,
+      "fields": [{ "name": "first_name", "type": "input_text", "values": [] }]
+    },
+    {
+      "label": "Last Name",
+      "required": true,
+      "fields": [{ "name": "last_name", "type": "input_text", "values": [] }]
+    },
+    {
+      "label": "Email",
+      "required": true,
+      "fields": [{ "name": "email", "type": "input_email", "values": [] }]
+    },
+    {
+      "label": "Phone",
+      "required": false,
+      "fields": [{ "name": "phone", "type": "input_phone", "values": [] }]
+    },
+    {
+      "label": "Resume/CV",
+      "required": true,
+      "fields": [
+        { "name": "resume", "type": "input_file", "values": [] },
+        { "name": "resume_text", "type": "textarea", "values": [] }
+      ]
+    },
+    {
+      "label": "Cover Letter",
+      "required": false,
+      "fields": [{ "name": "cover_letter_text", "type": "textarea", "values": [] }]
+    },
+    {
+      "label": "Country",
+      "required": true,
+      "fields": [
+        {
+          "name": "question_country",
+          "type": "multi_value_single_select",
+          "values": [
+            { "label": "Canada" },
+            { "label": "United Kingdom" },
+            { "label": "United States" }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Which tools do you use?",
+      "required": false,
+      "fields": [
+        {
+          "name": "skills[]",
+          "type": "multi_value_multi_select",
+          "values": [{ "label": "TypeScript" }, { "label": "SQL" }, { "label": "Figma" }]
+        }
+      ]
+    },
+    {
+      "label": "Will you now or in the future require sponsorship?",
+      "required": true,
+      "fields": [
+        {
+          "name": "sponsorship",
+          "type": "input_radio",
+          "values": [{ "label": "Yes" }, { "label": "No" }]
+        }
+      ]
+    },
+    {
+      "label": "Are you legally authorized to work in Canada?",
+      "required": true,
+      "fields": [
+        {
+          "name": "work_auth",
+          "type": "input_radio",
+          "values": [{ "label": "Yes" }, { "label": "No" }]
+        }
+      ]
+    },
+    {
+      "label": "How did you hear about us?",
+      "required": false,
+      "fields": [
+        {
+          "name": "question_hear",
+          "type": "multi_value_single_select",
+          "values": [{ "label": "Job board" }, { "label": "LinkedIn" }, { "label": "Referral" }]
+        }
+      ]
+    },
+    {
+      "label": "Start date",
+      "required": false,
+      "fields": [{ "name": "question_start_date", "type": "input_date", "values": [] }]
+    },
+    {
+      "label": "Expected salary",
+      "required": false,
+      "fields": [{ "name": "question_salary", "type": "input_number", "values": [] }]
+    },
+    {
+      "label": "Portfolio",
+      "required": false,
+      "fields": [{ "name": "question_portfolio", "type": "input_url", "values": [] }]
+    },
+    {
+      "label": "Consent to process my application",
+      "required": true,
+      "fields": [{ "name": "question_consent", "type": "input_checkbox", "values": [] }]
+    },
+    {
+      "label": "Which office would you prefer?",
+      "required": false,
+      "fields": [
+        {
+          "name": "question_office",
+          "type": "multi_value_single_select",
+          "values": [{ "label": "Toronto" }, { "label": "London" }]
+        }
+      ]
+    }
+  ]
+}
