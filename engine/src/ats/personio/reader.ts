@@ -1,9 +1,9 @@
 import type { Page } from "playwright-core";
 
-import type { FormFetcher } from "../shared/questions.ts";
+import type { FormFetcher } from "../portal/questions.ts";
 
-import { readHtmlForm } from "../shared/html-form.ts";
-import { readFormOverHttp } from "../shared/questions.ts";
+import { readPortalFormHtml } from "../portal/html-form.ts";
+import { readFormOverHttp } from "../portal/questions.ts";
 
 /**
  * Personio's form reader (`docs/SPEC.md` §7.3, §8 step 2).
@@ -97,7 +97,7 @@ export function personioApplyUrl(url: string) {
  * @returns The form read, or null when the page has no application form.
  */
 export async function readPersonioFormHtml(rawHtml: string) {
-  const read = await readHtmlForm(rawHtml, {
+  const read = await readPortalFormHtml(rawHtml, {
     labels: PERSONIO_LABELS,
     path: "personio_html",
     skipNames: PERSONIO_SKIPPED_NAMES,

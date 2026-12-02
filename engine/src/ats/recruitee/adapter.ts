@@ -1,5 +1,5 @@
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 import { RECRUITEE_FORM_SELECTOR, recruiteeApplyUrl } from "./reader.ts";
 
@@ -11,10 +11,9 @@ import { RECRUITEE_FORM_SELECTOR, recruiteeApplyUrl } from "./reader.ts";
  * Recruitee's thank-you copy.
  */
 
-const recruiteeConfig: HostedFormConfig = {
+const recruiteeConfig: PortalAdapterConfig = {
   ats: "recruitee",
   applyUrl: recruiteeApplyUrl,
-  confirmation: { formSelector: RECRUITEE_FORM_SELECTOR },
   formSelector: RECRUITEE_FORM_SELECTOR,
   resume: {
     fieldName: "candidate[cv]",
@@ -24,4 +23,4 @@ const recruiteeConfig: HostedFormConfig = {
 };
 
 /** The Recruitee adapter registered in `engine/src/ats/index.ts`. */
-export const recruiteeAdapter = createHostedAdapter(recruiteeConfig);
+export const recruiteeAdapter = createPortalAdapter(recruiteeConfig);

@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import type { QuestionFieldType } from "../greenhouse/forms/types.ts";
 
 /**
- * The question shape every bundle-A reader returns (`docs/SPEC.md` §8 step 2).
+ * The question shape every HTTP reader returns (`docs/SPEC.md` §8 step 2).
  *
  * Prep turns these into answerable fields; the filler and verifier later read the same names and labels off the
- * live form. Keeping one shape means a family only owns its read path, never a second vocabulary.
+ * live form. Keeping one shape means a family only owns its read path, never a second vocabulary. It is the same
+ * shape as `PortalQuestion`, so a reader hands its questions straight to the planner.
  */
 export interface ReadFormQuestion {
   /** The control name the page posts. */
@@ -18,19 +19,6 @@ export interface ReadFormQuestion {
   /** The options an option control offers, in page order. */
   options: string[];
 }
-
-/** The form read paths bundle A adds to the engine. */
-export const BUNDLE_A_READ_PATHS = [
-  "lever_html",
-  "ashby_graphql",
-  "workable_form",
-  "smartrecruiters_html",
-  "teamtailor_html",
-  "recruitee_html",
-  "personio_html",
-] as const;
-
-export type BundleAReadPath = (typeof BUNDLE_A_READ_PATHS)[number];
 
 /**
  * A stable signature of one form's control names, namespaced by the read path so two boards that reuse a name

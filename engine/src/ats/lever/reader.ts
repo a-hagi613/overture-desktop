@@ -1,12 +1,12 @@
 import type { Page } from "playwright-core";
 
 import type { QuestionFieldType } from "../greenhouse/forms/types.ts";
-import type { FormFetcher, ReadFormQuestion } from "../shared/questions.ts";
+import type { FormFetcher, ReadFormQuestion } from "../portal/questions.ts";
 
 import {
   formSignatureForQuestions,
   readFormOverHttp,
-} from "../shared/questions.ts";
+} from "../portal/questions.ts";
 
 /**
  * Lever's form reader (`docs/SPEC.md` §7.3, §8 step 2).

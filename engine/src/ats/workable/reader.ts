@@ -3,13 +3,13 @@ import { z } from "zod";
 import type { Page } from "playwright-core";
 
 import type { QuestionFieldType } from "../greenhouse/forms/types.ts";
-import type { FormFetcher, ReadFormQuestion } from "../shared/questions.ts";
+import type { FormFetcher, ReadFormQuestion } from "../portal/questions.ts";
 
-import { readDomFormQuestions } from "../shared/dom-form.ts";
+import { readPortalFormQuestions } from "../portal/dom-form.ts";
 import {
   fetchFormPage,
   formSignatureForQuestions,
-} from "../shared/questions.ts";
+} from "../portal/questions.ts";
 
 /**
  * Workable's form reader (`docs/SPEC.md` §7.3, §8 step 2).
@@ -175,7 +175,7 @@ export async function fetchWorkableForm(
  * @returns The questions, with their labels, kinds, options and required flags.
  */
 export async function readWorkableQuestions(page: Page) {
-  return await readDomFormQuestions(page, WORKABLE_FORM_SELECTOR);
+  return await readPortalFormQuestions(page, WORKABLE_FORM_SELECTOR);
 }
 
 /** Workable marks its one application form with `data-ui`; the legacy class and id cover older boards. */

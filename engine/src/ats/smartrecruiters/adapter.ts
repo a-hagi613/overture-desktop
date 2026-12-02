@@ -1,5 +1,5 @@
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 import { SMART_RECRUITERS_FORM_SELECTOR } from "./reader.ts";
 
@@ -11,9 +11,8 @@ import { SMART_RECRUITERS_FORM_SELECTOR } from "./reader.ts";
  * thank-you copy.
  */
 
-const smartRecruitersConfig: HostedFormConfig = {
+const smartRecruitersConfig: PortalAdapterConfig = {
   ats: "smartrecruiters",
-  confirmation: { formSelector: SMART_RECRUITERS_FORM_SELECTOR },
   formSelector: SMART_RECRUITERS_FORM_SELECTOR,
   resume: {
     fieldName: "resume",
@@ -23,6 +22,6 @@ const smartRecruitersConfig: HostedFormConfig = {
 };
 
 /** The SmartRecruiters adapter registered in `engine/src/ats/index.ts`. */
-export const smartRecruitersAdapter = createHostedAdapter(
+export const smartRecruitersAdapter = createPortalAdapter(
   smartRecruitersConfig,
 );

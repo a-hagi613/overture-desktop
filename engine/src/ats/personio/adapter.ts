@@ -1,5 +1,5 @@
-import type { HostedFormConfig } from "../shared/adapter.ts";
-import { createHostedAdapter } from "../shared/adapter.ts";
+import type { PortalAdapterConfig } from "../portal/adapter.ts";
+import { createPortalAdapter } from "../portal/adapter.ts";
 
 import {
   PERSONIO_CONFIRMATION,
@@ -15,13 +15,10 @@ import {
  * wipe them, and a successful send replaces the form with Personio's thank-you copy.
  */
 
-const personioConfig: HostedFormConfig = {
+const personioConfig: PortalAdapterConfig = {
   ats: "personio",
   applyUrl: personioApplyUrl,
-  confirmation: {
-    formSelector: PERSONIO_FORM_SELECTOR,
-    sources: PERSONIO_CONFIRMATION,
-  },
+  confirmationSources: PERSONIO_CONFIRMATION,
   formSelector: PERSONIO_FORM_SELECTOR,
   resume: {
     fieldName: "documents.cv",
@@ -32,4 +29,4 @@ const personioConfig: HostedFormConfig = {
 };
 
 /** The Personio adapter registered in `engine/src/ats/index.ts`. */
-export const personioAdapter = createHostedAdapter(personioConfig);
+export const personioAdapter = createPortalAdapter(personioConfig);

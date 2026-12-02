@@ -11,7 +11,7 @@
 
 import type { FormFieldType } from "../../prep/form.ts";
 
-import { formSignatureForQuestions } from "../shared/questions.ts";
+import { formSignatureForQuestions } from "./questions.ts";
 
 /** One control an approved plan can answer, as the board's own response describes it. */
 export interface PortalQuestion {
