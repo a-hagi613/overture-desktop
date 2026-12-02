@@ -10,7 +10,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { z } from "zod";
 
 import { challengeFor } from "../../engine/src/auth/pkce.ts";
-import { GAP_FACT_KEYS } from "../../web/src/lib/gap-facts.ts";
+import { KEY_DETAIL_FACT_KEYS as GAP_FACT_KEYS } from "../../web/shared/key-details.ts";
 import {
   AuthSignInResponseSchema,
   OnboardingProgressSchema,
