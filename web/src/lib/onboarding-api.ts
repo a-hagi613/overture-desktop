@@ -1,52 +1,46 @@
 /**
- * Onboarding's engine calls.
- *
- * PENDING CONTRACT: `docs/SPEC.md` §15 lists no route for onboarding progress, facts, resume upload, places, or
- * recovery. The schemas below are this package's proposal and are not yet in `/shared`. Once the orchestrator
- * decides the shape, they move to `shared/src/api.ts` and this file imports them from there.
+ * Onboarding's engine calls. Every request path is one of `ONBOARDING_ENGINE_ROUTES`, and every response is parsed
+ * with the canonical `@overture/shared` schema, so the web app and the engine cannot drift apart (`docs/SPEC.md`
+ * §7.0, §15).
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { z } from "zod";
 
-import { FACT_KEYS } from "@overture/shared";
-import type { FactValues, SearchProfile } from "@overture/shared";
+import {
+  FactsResponseSchema,
+  MatchCountResponseSchema,
+  ONBOARDING_ENGINE_ROUTES,
+  OnboardingProgressSchema,
+  OnboardingStartResponseSchema,
+  PlacesResponseSchema,
+  ResumeReviewSchema,
+} from "@overture/shared";
+import type { FactValues, ResumeReview, SearchProfile } from "@overture/shared";
 
 import { useMe } from "./desktop-sign-in.ts";
 import { engineClient } from "./engine.ts";
 import type { OnboardingProgress } from "./onboarding-flow.ts";
 
-const FactValuesSchema = z.partialRecord(z.enum(FACT_KEYS), z.string());
+export type { Place, ResumeReview } from "@overture/shared";
 
-export const OnboardingProgressSchema = z.object({
-  signedIn: z.boolean(),
-  resumeUploaded: z.boolean(),
-  gapsDone: z.boolean(),
-  preferencesSaved: z.boolean(),
-  started: z.boolean(),
-});
+const ONBOARDING_PATHS: ReadonlySet<string> = new Set(
+  ONBOARDING_ENGINE_ROUTES.map((route) => route.path),
+);
 
-/** What the resume reader returns: the facts it found and the numbered resume lines cover letters cite. */
-export const ResumeReviewSchema = z.object({
-  facts: FactValuesSchema,
-  lines: z.array(z.string().min(1)),
-});
+/**
+ * Checks that a request path is an onboarding route in the shared catalogue, so an unlisted route fails loudly.
+ * @param path The request path, with an optional query string.
+ * @returns The same path.
+ */
+function onboardingPath(path: string): string {
+  const base = path.split("?")[0] ?? path;
 
-export type ResumeReview = z.infer<typeof ResumeReviewSchema>;
+  if (!ONBOARDING_PATHS.has(base)) {
+    throw new Error(`not an onboarding route: ${base}`);
+  }
 
-export const PlaceSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  kind: z.enum(["country", "region", "city"]),
-});
-
-export type Place = z.infer<typeof PlaceSchema>;
-
-export const PlacesSchema = z.object({ places: z.array(PlaceSchema) });
-
-export const MatchCountSchema = z.object({
-  count: z.number().int().nonnegative(),
-});
+  return path;
+}
 
 const progressKey = ["onboarding", "progress"] as const;
 const factsKey = ["facts"] as const;
@@ -60,7 +54,7 @@ export function useEngineProgress() {
     queryFn: async () =>
       engineClient().request(
         "GET",
-        "/api/v1/onboarding",
+        onboardingPath("/api/v1/onboarding"),
         OnboardingProgressSchema,
       ),
   });
@@ -96,8 +90,8 @@ export function useFacts() {
     queryFn: async () =>
       engineClient().request(
         "GET",
-        "/api/v1/facts",
-        z.object({ facts: FactValuesSchema }),
+        onboardingPath("/api/v1/facts"),
+        FactsResponseSchema,
       ),
   });
 }
@@ -112,8 +106,8 @@ export function useSaveFacts() {
     mutationFn: async (facts: FactValues) =>
       engineClient().request(
         "PUT",
-        "/api/v1/facts",
-        z.object({ facts: FactValuesSchema }),
+        onboardingPath("/api/v1/facts"),
+        FactsResponseSchema,
         { body: { facts } },
       ),
     onSuccess: async () => {
@@ -130,10 +124,13 @@ export function useUploadResume() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (pdfBase64: string) =>
-      engineClient().request("POST", "/api/v1/resume", ResumeReviewSchema, {
-        body: { pdfBase64 },
-      }),
+    mutationFn: async (pdfBase64: string): Promise<ResumeReview> =>
+      engineClient().request(
+        "POST",
+        onboardingPath("/api/v1/resume"),
+        ResumeReviewSchema,
+        { body: { pdfBase64 } },
+      ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: progressKey });
     },
@@ -153,8 +150,8 @@ export function usePlaceSearch(query: string) {
     queryFn: async () =>
       engineClient().request(
         "GET",
-        `/api/v1/places?q=${encodeURIComponent(trimmed)}`,
-        PlacesSchema,
+        onboardingPath(`/api/v1/places?q=${encodeURIComponent(trimmed)}`),
+        PlacesResponseSchema,
       ),
   });
 }
@@ -170,8 +167,8 @@ export function useMatchCount(profile: SearchProfile | null) {
     queryFn: async () =>
       engineClient().request(
         "POST",
-        "/api/v1/matches/count",
-        MatchCountSchema,
+        onboardingPath("/api/v1/matches/count"),
+        MatchCountResponseSchema,
         {
           body: { profile },
         },
@@ -189,8 +186,8 @@ export function useStartOnboarding() {
     mutationFn: async () =>
       engineClient().request(
         "POST",
-        "/api/v1/onboarding/start",
-        z.object({ ok: z.literal(true) }),
+        onboardingPath("/api/v1/onboarding/start"),
+        OnboardingStartResponseSchema,
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: progressKey });

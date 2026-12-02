@@ -7,6 +7,7 @@ import type { Page, Route } from "@playwright/test";
 import type {
   ApplicationAnswer,
   ApplicationDetail,
+  DiagnosticsResponse,
   ApplicationState,
   ApplicationSummary,
 } from "@overture/shared";
@@ -320,7 +321,34 @@ async function handleEngine(route: Route, state: EngineState): Promise<void> {
 
   if (method === "POST" && pathname === "/api/v1/diagnostics") {
     state.diagnosticsRequests += 1;
-    await json(route, 200, { bundleId: "bundle-fixture-1", createdAt: iso });
+    await json(route, 200, {
+      bundleId: "bundle-fixture-1",
+      createdAt: iso,
+      engine: {
+        version: "0.1.0",
+        timeZone: "UTC",
+        health: {
+          jobsFound: 3,
+          jobsDropped: 0,
+          dropsByReason: {},
+          captchasByAts: {},
+          startedAt: iso,
+          lastFreehirePollAt: null,
+        },
+        browser: "ready",
+      },
+      settings: {
+        dailyLimitEnabled: true,
+        dailyLimit: 5,
+        keepAwake: false,
+        timeZone: "UTC",
+      },
+      applications: [],
+      removed: [],
+      pseudonyms: [],
+      attachments: [],
+      logSample: [],
+    });
 
     return;
   }
@@ -341,6 +369,7 @@ function cors() {
 type JsonPayload =
   | ApplicationSummary[]
   | ApplicationDetail
+  | DiagnosticsResponse
   | Readonly<Record<string, string | number | boolean | null>>;
 
 async function json(
@@ -384,6 +413,18 @@ async function useTheme(page: Page, theme: "light" | "dark"): Promise<void> {
 }
 
 test.describe("review and board (P7)", () => {
+  test("the Fill-every-required-answer hint sits directly after Approve", async ({
+    page,
+  }) => {
+    await mockEngine(page, seed());
+    await page.goto("/review");
+
+    const approve = page.getByTestId("approve");
+    await expect(approve).toBeDisabled();
+    const hint = approve.locator("xpath=following-sibling::p[1]");
+    await expect(hint).toHaveText("Fill every required answer to approve.");
+  });
+
   test("Approve stays disabled while a required answer is empty, then edit, remember and approve with the hash", async ({
     page,
   }) => {
@@ -491,6 +532,24 @@ test.describe("review and board (P7)", () => {
         await expect(page.getByTestId("review-card")).toBeVisible();
         await page.screenshot({
           path: join(SCREENSHOT_DIR, `review-${viewport.name}-${theme}.png`),
+          fullPage: true,
+        });
+      });
+
+      test(`board screenshot at ${viewport.name}px ${theme}`, async ({
+        page,
+      }) => {
+        mkdirSync(SCREENSHOT_DIR, { recursive: true });
+        await useTheme(page, theme);
+        await page.setViewportSize({
+          width: viewport.width,
+          height: viewport.height,
+        });
+        await mockEngine(page, seed());
+        await page.goto("/board");
+        await expect(page.getByTestId("column-ready")).toBeVisible();
+        await page.screenshot({
+          path: join(SCREENSHOT_DIR, `board-${viewport.name}-${theme}.png`),
           fullPage: true,
         });
       });

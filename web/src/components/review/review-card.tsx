@@ -166,6 +166,11 @@ export function ReviewCard(props: ReviewCardProps) {
         >
           {busy ? reviewCopy.review.approving : reviewCopy.review.approve}
         </Button>
+        {approvable ? null : (
+          <p className="text-sm text-muted-foreground">
+            {reviewCopy.review.approveBlocked}
+          </p>
+        )}
         <Button
           disabled={editing}
           onClick={() => props.onEditingChange(true)}
@@ -180,11 +185,6 @@ export function ReviewCard(props: ReviewCardProps) {
         <Button onClick={props.onLater} testId="later" variant="ghost">
           {reviewCopy.review.later}
         </Button>
-        {approvable ? null : (
-          <p className="text-sm text-muted-foreground">
-            {reviewCopy.review.approveBlocked}
-          </p>
-        )}
       </footer>
     </Card>
   );

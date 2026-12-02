@@ -81,7 +81,7 @@ export function useApprove() {
 
   return useMutation({
     mutationFn: async (detail: ReviewDetail) =>
-      approveApplication(detail.id, await cardAnswersHash(detail)),
+      approveApplication(detail.id, cardAnswersHash(detail)),
     onSettled: () => {
       refresh();
     },
