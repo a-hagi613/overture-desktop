@@ -231,7 +231,21 @@ export function ProfileBillingPage() {
         </Card>
       ) : null}
 
-      {!isPending && billing !== undefined ? (
+      {/* desktop: the owner plan has no quota, price or Stripe customer, so only the plan is named. */}
+      {!isPending && billing?.unlimited === true ? (
+        <Card ariaLabelledBy="billing-current-heading" className="p-5 md:p-6">
+          <p className={dsEyebrow}>{bp.billingCurrentPlan}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+            <h2 className={dsCardTitle} id="billing-current-heading">
+              {copy.home.balance.ownerBadge}
+            </h2>
+            <Badge variant="ok">{bp.billingActiveBadge}</Badge>
+          </div>
+          <p className={`${dsBody} mt-1.5`}>{copy.home.balance.unlimited}</p>
+        </Card>
+      ) : null}
+
+      {!isPending && billing !== undefined && !billing.unlimited ? (
         <div className="flex flex-col gap-5">
           <Card ariaLabelledBy="billing-current-heading" className="p-5 md:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

@@ -102,6 +102,7 @@ describe("billing-api: the desktop plan answer shaped as Overture's billing stat
 
     const state = await fetchBillingState(client);
 
+    expect(state.unlimited).toBe(false);
     expect(state.plan).toBe("week");
     expect(state.planKind).toBe("week");
     expect(state.enabled).toBe(true);
@@ -150,7 +151,7 @@ describe("billing-api: the desktop plan answer shaped as Overture's billing stat
     expect(state.currentPeriodEnd).toBeNull();
   });
 
-  test("the unlimited owner plan cannot be expressed, so it reads as none with an honest zero", async () => {
+  test("the owner plan is marked unlimited and keeps no quota numbers", async () => {
     const { client } = testClient(
       accountResponder(
         {
@@ -169,6 +170,7 @@ describe("billing-api: the desktop plan answer shaped as Overture's billing stat
 
     const state = await fetchBillingState(client);
 
+    expect(state.unlimited).toBe(true);
     expect(state.planKind).toBe("none");
     expect(state.plan).toBeNull();
     expect(state.planApplications).toBe(0);

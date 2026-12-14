@@ -613,6 +613,38 @@
     "web/src/styles.css": "7397472b03c7339d3cded2cc73cc8885d59b1b9f5b2f9d0843d3320d6fb03414"
   },
   "overture": "0f52307d",
+  "ownerEdits": [
+    {
+      "file": "web/shared/copy.ts",
+      "sha256": "d51cc0b8d76a9f1fca149e58efb947f49dd4f166698d2c0acb245eb63ba710ad",
+      "reason": "Owner 2026-12-14: name only what the desktop needs; owner-plan and unavailable-plan strings."
+    },
+    {
+      "file": "web/src/components/home-billing-notice.tsx",
+      "sha256": "28fba16088225cb128918aae3034efc56db93cf06b4389dd673cc81296873d69",
+      "reason": "Owner 2026-12-14: Home names the owner plan and an unreadable plan instead of a free plan."
+    },
+    {
+      "file": "web/src/components/usage-ring.tsx",
+      "sha256": "0155b12989980063e721e1e76dcfdcc935861254e498b32fc56304bd018e3ea0",
+      "reason": "Owner 2026-12-14: no 0 count for the owner plan or an unreadable plan."
+    },
+    {
+      "file": "web/src/components/usage.tsx",
+      "sha256": "f58bb0ef17840ecc8be6b137845f14798bd4a8f9bde5954970c3094b98ffba2e",
+      "reason": "Owner 2026-12-14: owner plan shows unlimited with no upgrade; unreadable plan shows unavailable."
+    },
+    {
+      "file": "web/src/routes/profile-account.tsx",
+      "sha256": "44336d86cebda0da673de2be5f259e1634912c3943138aa793b1e9143f86ca45",
+      "reason": "Owner 2026-12-14: remove the website-only forwarding, apply-address and calendar-feed cards."
+    },
+    {
+      "file": "web/src/routes/profile-billing.tsx",
+      "sha256": "6578fa34c372a7ab9f0449b9b37500a21fc66ffc62738d67400a282fbbb65559",
+      "reason": "Owner 2026-12-14: owner plan shows unlimited with no upgrade or Stripe button."
+    }
+  ],
   "shared": {
     "web/shared/board.ts": "aafec4fc7d8f2609adee49fbbad335e299063d7b045d491b6fb447b0e08ef1f4",
     "web/shared/calendar-events.ts": "9144810a687652a5f469a3f6c144da008e67c409a68dde0922b7d0e59807c51c",

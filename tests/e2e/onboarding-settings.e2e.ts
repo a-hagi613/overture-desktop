@@ -665,9 +665,7 @@ test.describe("onboarding and profile", () => {
       .toEqual(["backend", "frontend"]);
   });
 
-  test("Account keeps the mailbox card honest when the inbox surface is off", async ({
-    page,
-  }) => {
+  test("Account shows the signed-in email", async ({ page }) => {
     const seed = freshSeed();
 
     seed.facts = { ...RESUME_FACTS };
@@ -678,15 +676,6 @@ test.describe("onboarding and profile", () => {
 
     await expect(
       page.getByRole("heading", { name: "Account Settings", level: 1 }),
-    ).toBeVisible();
-
-    // The desktop switches the Inbox surface off, so the forwarding and apply-address cards say they could not load
-    // instead of inventing an address (`docs/SPEC.md` §2, `desktop-features.ts`).
-    await expect(
-      page.getByText("We could not read your apply address. Try again."),
-    ).toBeVisible();
-    await expect(
-      page.getByText("The Inbox could not be loaded."),
     ).toBeVisible();
     await expect(
       page.locator("#main-content").getByText("reviewer@example.test"),

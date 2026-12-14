@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { copy } from "../../shared/copy.ts";
+import { useHomeData } from "../lib/home-api.ts";
 import type { HomeResponse } from "../lib/home-api.ts";
 import { Button } from "./ui/button.tsx";
 import { Card } from "./ui/card.tsx";
@@ -16,6 +17,23 @@ export function HomeBillingNotice(props: {
   trialUsed: boolean;
 }) {
   const { applicationsLeft, planApplications, planKind, trialUsed } = props;
+  // desktop: the owner plan and an unread plan are said plainly, with no upgrade prompt.
+  const planState = useHomeData().data?.planState;
+
+  if (planState === "owner" || planState === "unavailable") {
+    const owner = planState === "owner";
+
+    return (
+      <StatusStrip
+        ariaLabelledBy="home-plan"
+        className="mt-3"
+        dataTestId="home-plan"
+        description={owner ? COPY.balance.unlimited : undefined}
+        title={owner ? COPY.balance.ownerBadge : COPY.balance.unavailable}
+        titleId="home-plan"
+      />
+    );
+  }
 
   if (planKind === "trial" && trialUsed) {
     return (

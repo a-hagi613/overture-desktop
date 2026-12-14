@@ -24,8 +24,7 @@ switches each one off, and `docs/SPEC.md` decides when a flag may flip. Flipping
 | `web/src/lib/me-api.ts` | `Me.user.emailVerified` | `emailVerified` in `GET /v1/me`; it stays false until the server reports it. |
 | `web/src/lib/me-api.ts` | `Me.socialProviders` | The provider list in `GET /v1/me`; the desktop sign-in offers Google only. |
 | `web/src/lib/billing-api.ts` | `BillingState.balance` paid/trial queued, released, reserved and expiring values | A per-allowance ledger in `GET /v1/billing` (granted, used, left, released, reserved, expiring) instead of only the period counters. |
-| `web/src/lib/billing-api.ts` | `BillingState.planKind` for the owner plan | A plan kind the copied screens can express; Overture has no `owner`, so the desktop maps it to `none`. |
-| `web/src/lib/billing-api.ts` | `BillingState.applicationsLeft` for the unlimited owner plan | A way to express "unlimited"; the adapter reports `0` until one exists. |
+| `web/src/lib/billing-api.ts` | `BillingState.planKind` for the owner plan | A plan kind Overture can express; it has no `owner`, so the desktop keeps `none` and marks the state `unlimited` (Home: `planState: "owner"`). Owner-approved copied screens read that mark. |
 | `web/src/lib/billing-api.ts` | `BillingState.enabled` when Stripe is unconfigured | A `200` answer with `enabled: false`; the server currently answers `503` and the engine maps that to an error. |
 | `web/src/lib/trial-api.ts` | `startCardSetup()` | A server trial setup route (SetupIntent plus hosted card page) proxied by the engine; the call refuses until then. |
 | `web/src/lib/trial-api.ts` | `verifyTrialCard(sessionId)` | A server trial verification route that grants or declines the trial; the call refuses until then. |
@@ -54,7 +53,7 @@ switches each one off, and `docs/SPEC.md` decides when a flag may flip. Flipping
 | `web/src/lib/ready-api.ts` | `ReadyPlan.consentVersion` | The consent version shown when the card was prepared |
 | `web/src/lib/ready-api.ts` | `ReadyPlan.resume.filename`, `uploadedAt` | Resume metadata on the card detail |
 | `web/src/lib/ready-api.ts` | `ReadyCard.sendAt`, `queuePosition` | The pacing schedule the submit service will use |
-| `web/src/lib/home-api.ts` | `HomeResponse.planKind`, `planApplications`, `applicationsLeft`, `endingGrant`, `trialUsed` | The account plan and quota from `GET /api/v1/me` |
+| `web/src/lib/home-api.ts` | `HomeResponse.endingGrant` | The grant expiry; `GET /api/v1/me` carries only the plan and its period counters |
 | `web/src/lib/home-api.ts` | `HomeResponse.recentInbox`, `activity.failed`, `activity.sent` | Inbox rows and per-application activity rows |
 | `web/src/lib/home-api.ts` | `HomeResponse.checkIns`, `checkInDue` | The follow-up check-in schedule |
 | `web/src/lib/home-api.ts` | `HomeResponse.reviews.list` | The review rows (the dashboard only carries the total) |

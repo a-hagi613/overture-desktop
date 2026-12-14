@@ -8,9 +8,6 @@ import { AccountPacingCard } from "../components/account-pacing-card.tsx";
 import { AccountSessionsCard } from "../components/account-sessions-card.tsx";
 import { AccountSupportAccessCard } from "../components/account-support-access-card.tsx";
 import { PageHeader } from "../components/page-header.tsx";
-import { SettingsApplyEmailCard } from "../components/settings-apply-email-card.tsx";
-import { SettingsCalendarFeed } from "../components/settings-calendar-feed.tsx";
-import { SettingsForwardingCard } from "../components/settings-forwarding-card.tsx";
 import { SettingsNotifications } from "../components/settings-notifications.tsx";
 import { TimeLanguageSection } from "../components/time-language-section.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -35,10 +32,7 @@ export function ProfileAccountPage() {
         <h2 className={dsEyebrow} id="account-group-mail">
           {copy.settings.sectionGroups.mailboxHeading}
         </h2>
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2" id="forwarding">
-          <SettingsForwardingCard />
-          <SettingsApplyEmailCard />
-        </div>
+        {/* desktop: the forwarding, apply-address and calendar-feed cards need Overture's website, so they are gone. */}
         <AccountPacingCard />
       </section>
 
@@ -46,15 +40,9 @@ export function ProfileAccountPage() {
         <h2 className={dsEyebrow} id="account-group-prefs">
           {copy.settings.sectionGroups.preferencesHeading}
         </h2>
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
-          <div className="min-w-0 xl:col-span-6">
-            <SettingsNotifications />
-          </div>
-          <div className="flex min-w-0 flex-col gap-5 xl:col-span-6">
-            <SettingsCalendarFeed />
-            <TimeLanguageSection />
-          </div>
-        </div>
+        {/* desktop: stacked, so the short time card leaves no half-empty column beside the long notifications card. */}
+        <SettingsNotifications />
+        <TimeLanguageSection />
       </section>
 
       <section aria-labelledby="account-group-security" className="flex flex-col gap-4">

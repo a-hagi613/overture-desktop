@@ -21,8 +21,37 @@ function quotaAppearance(outOfCredits: boolean, lowQuota: boolean) {
   return { barTone: "bg-signal", borderClass: "border-border", countTone: "text-foreground" };
 }
 
+// desktop: the owner plan has no quota to count, and an unread plan makes no claim and offers no upgrade.
+function uncountedCard(owner: boolean, dailyCap: number, sentToday: number) {
+  return (
+    <Card className="border-border bg-card p-3" dataTestId="sidebar-balance">
+      <div className="flex items-center justify-between gap-2">
+        <p className={dsEyebrow}>{copy.home.balance.eyebrow}</p>
+        {owner ? <Badge variant="outline">{copy.home.balance.ownerBadge}</Badge> : null}
+      </div>
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        {owner ? copy.home.balance.unlimited : copy.home.balance.unavailable}{" "}
+        {owner && dailyCap > 0 ? (
+          <span className="whitespace-nowrap">
+            {copy.home.balance.todayTail(sentToday, dailyCap)}
+          </span>
+        ) : null}
+      </p>
+      {owner ? null : (
+        <Button asChild className="mt-2.5 w-full" size="default" variant="secondary">
+          <Link to="/profile/billing">
+            <span>{copy.home.balance.manage}</span>
+            <ArrowUpRight aria-hidden="true" size={14} />
+          </Link>
+        </Button>
+      )}
+    </Card>
+  );
+}
+
 export function UsageCard() {
-  const { data } = useHomeData();
+  const { data, isError } = useHomeData();
+  const planState = data?.planState ?? (isError ? "unavailable" : "counted");
 
   const left = data?.applicationsLeft ?? 0;
   const plan = data?.planApplications ?? 0;
@@ -33,6 +62,10 @@ export function UsageCard() {
   const lowQuota = plan > 0 && left > 0 && left / plan < 0.25;
 
   const { barTone, borderClass, countTone } = quotaAppearance(outOfCredits, lowQuota);
+
+  if (planState !== "counted") {
+    return uncountedCard(planState === "owner", data?.dailyCap ?? 0, data?.sentToday ?? 0);
+  }
 
   return (
     <Card className={`bg-card p-3 ${borderClass}`} dataTestId="sidebar-balance">
