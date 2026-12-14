@@ -98,6 +98,8 @@ export const desktopSignInCopy = {
   waiting: "Waiting for your browser…",
   browser:
     "Your browser opened the sign-in page. Finish there, then come back to this window; it will move on by itself.",
+  unreachable:
+    "Cannot reach the Overture server. Check your internet connection; Overture keeps trying.",
 } as const;
 
 /** Verification mail (`docs/SPEC.md` §12): connect the mailbox the engine reads codes from. */
