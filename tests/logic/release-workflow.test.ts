@@ -30,6 +30,7 @@ const JobSchema = z
     needs: z.union([z.string(), z.array(z.string())]).optional(),
     outputs: z.record(z.string(), z.string()).optional(),
     concurrency: z.object({ group: z.string() }).loose().optional(),
+    permissions: z.record(z.string(), z.string()).optional(),
     strategy: z
       .object({
         matrix: z.object({
@@ -171,5 +172,15 @@ describe("tag release workflow", () => {
 
     expect(text).toContain("windows-x86_64");
     expect(text).toContain("darwin-aarch64");
+  });
+
+  test("the latest.json check can see the release while it is still a draft", () => {
+    const { jobs } = releaseWorkflow();
+
+    // GitHub shows a draft release only to a token with push access, so a read-only token fails with
+    // "release not found" until somebody publishes (v0.1.6). The one job gets that scope and nothing else.
+    expect(jobs["verify-latest-json"]?.permissions).toEqual({
+      contents: "write",
+    });
   });
 });
