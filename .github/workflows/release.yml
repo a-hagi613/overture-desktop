@@ -150,9 +150,10 @@ jobs:
     name: check latest.json lists both platforms
     needs: release
     if: ${{ vars.TAURI_UPDATER_PUBKEY != '' }}
-    # Read-only: this job only downloads the feed, so it does not inherit the workflow's write token scope.
+    # The release is still a draft here, and GitHub shows drafts only to a token with push access: a read-only token
+    # answers "release not found" (v0.1.6). `contents: write` is the least scope that sees it; the job only downloads.
     permissions:
-      contents: read
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
