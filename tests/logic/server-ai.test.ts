@@ -11,7 +11,11 @@ import {
   usageFromMessage,
 } from "@overture/server/ai/budget";
 import { costMicros, pricesFor } from "@overture/server/ai/models";
-import { resultsUrlAllowed } from "@overture/server/routes/ai";
+import {
+  resultsUrlAllowed,
+  upstreamBatchBody,
+  upstreamMessageBody,
+} from "@overture/server/routes/ai";
 import { readCappedText } from "@overture/server/http";
 
 const SENTINEL = "PROMPT_SENTINEL_DO_NOT_STORE";
@@ -208,5 +212,60 @@ describe("§11.3 metadata-only usage", () => {
     expect(resultsUrlAllowed("not a url", "https://api.anthropic.com")).toBe(
       false,
     );
+  });
+});
+
+describe("§11.3 no call thinks", () => {
+  const off = { type: "disabled" } as const;
+
+  test("a message goes upstream with thinking disabled", () => {
+    const body = upstreamMessageBody({
+      purpose: "prep_score",
+      model: "claude-haiku-5-5",
+      maxTokens: 400,
+      system: "rubric",
+      messages: [{ role: "user", content: "job" }],
+    });
+
+    expect(body).toEqual({
+      model: "claude-haiku-5-5",
+      max_tokens: 400,
+      system: "rubric",
+      messages: [{ role: "user", content: "job" }],
+      thinking: off,
+    });
+  });
+
+  test("every batch request goes upstream with thinking disabled, whatever it asked for", () => {
+    const body = upstreamBatchBody({
+      requests: [
+        {
+          ...batchRequest("claude-haiku-5-5"),
+          params: {
+            ...batchRequest("claude-haiku-5-5").params,
+            thinking: { type: "adaptive" },
+            output_config: { effort: "max" },
+          },
+        },
+        { ...batchRequest("claude-haiku-5-5"), custom_id: "c2" },
+      ],
+    });
+
+    expect(body).toEqual({
+      requests: ["c1", "c2"].map((custom_id) => ({
+        custom_id,
+        params: {
+          model: "claude-haiku-5-5",
+          max_tokens: 10,
+          messages: [{ role: "user", content: "hi" }],
+          thinking: off,
+        },
+      })),
+    });
+  });
+
+  test("a batch body the server cannot read is never forwarded", () => {
+    expect(upstreamBatchBody({ requests: "not-an-array" })).toBeNull();
+    expect(upstreamBatchBody({ requests: [{ custom_id: "c1" }] })).toBeNull();
   });
 });

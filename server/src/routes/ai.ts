@@ -4,6 +4,10 @@
  * The server holds the only API key. A call is refused before it leaves when the account's month is over budget,
  * and afterwards only `{purpose, model, tokens_in, tokens_out, cost_micros, at}` is written. Prompt and response
  * bodies are relayed and dropped; they are never logged, stored or echoed into an error.
+ *
+ * Every upstream request turns thinking off (owner, 2026-12-14). Haiku 5.5 thinks by default and thinking counts
+ * toward `max_tokens`, so a short reply was cut off before its answer. The server builds each upstream body from the
+ * fields it knows, so a caller cannot turn thinking back on.
  */
 
 import { Hono } from "hono";
@@ -13,6 +17,7 @@ import {
   AiMessagesRequestSchema,
   AiPurposeSchema,
 } from "@overture/shared/server-api";
+import type { AiMessagesRequest } from "@overture/shared/server-api";
 
 import { anthropicConfig, monthlyAiBudgetMicros } from "../env.ts";
 import type { ServerEnv } from "../env.ts";
@@ -29,6 +34,7 @@ import { utcMonth } from "../quota.ts";
 import { aiRateLimit } from "../auth/rate-limit-policy.ts";
 import { readCappedText } from "../http.ts";
 import { parseJsonPayload } from "../crypto.ts";
+import type { JsonPayload } from "../crypto.ts";
 import {
   fail,
   readAccount,
@@ -50,11 +56,74 @@ const batchStatusSchema = z
 
 const ANTHROPIC_VERSION = "2023-06-01";
 
+const THINKING_OFF = { type: "disabled" } as const;
+
 interface AnthropicMessageRequest {
   model: string;
   max_tokens: number;
   system?: string;
   messages: readonly { role: string; content: string }[];
+  thinking: typeof THINKING_OFF;
+}
+
+/** The fields of one batch member the server forwards; every other field is dropped. */
+const upstreamBatchSchema = z.object({
+  requests: z.array(
+    z.object({
+      custom_id: z.string().min(1),
+      params: z.object({
+        model: z.string().min(1),
+        max_tokens: z.number().int().positive(),
+        system: z.string().optional(),
+        messages: z.array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          }),
+        ),
+      }),
+    }),
+  ),
+});
+
+/**
+ * The body sent to Anthropic for one `/v1/ai/messages` call.
+ * @param body The validated request the engine sent.
+ * @returns The Anthropic request, with thinking off.
+ */
+export function upstreamMessageBody(
+  body: AiMessagesRequest,
+): AnthropicMessageRequest {
+  const upstream: AnthropicMessageRequest = {
+    model: body.model,
+    max_tokens: body.maxTokens,
+    messages: body.messages,
+    thinking: THINKING_OFF,
+  };
+
+  if (body.system !== undefined) {
+    upstream.system = body.system;
+  }
+
+  return upstream;
+}
+
+/**
+ * The body sent to Anthropic for a batch: each member keeps its id, model, budget and text, with thinking off.
+ * @param raw The parsed batch body.
+ * @returns The Anthropic batch, or null when the body is not one.
+ */
+export function upstreamBatchBody(raw: JsonPayload) {
+  const parsed = upstreamBatchSchema.safeParse(raw);
+
+  return parsed.success
+    ? {
+        requests: parsed.data.requests.map((request) => ({
+          custom_id: request.custom_id,
+          params: { ...request.params, thinking: THINKING_OFF },
+        })),
+      }
+    : null;
 }
 
 function anthropicHeaders(apiKey: string) {
@@ -142,23 +211,13 @@ export function aiRoutes(context: AccountContext): Hono<{
       );
     }
 
-    const upstreamBody: AnthropicMessageRequest = {
-      model: body.data.model,
-      max_tokens: body.data.maxTokens,
-      messages: body.data.messages,
-    };
-
-    if (body.data.system !== undefined) {
-      upstreamBody.system = body.data.system;
-    }
-
     let upstream: Response;
 
     try {
       upstream = await fetch(`${anthropic.baseUrl}/v1/messages`, {
         method: "POST",
         headers: anthropicHeaders(anthropic.apiKey),
-        body: JSON.stringify(upstreamBody),
+        body: JSON.stringify(upstreamMessageBody(body.data)),
         signal: AbortSignal.timeout(60_000),
       });
     } catch {
@@ -267,13 +326,19 @@ export function aiRoutes(context: AccountContext): Hono<{
       return c.json({ error: "ai_budget", reason: "ai_budget" }, 429);
     }
 
+    const upstreamBatch = upstreamBatchBody(raw);
+
+    if (upstreamBatch === null) {
+      return fail(c, 400, "invalid_request");
+    }
+
     let upstream: Response;
 
     try {
       upstream = await fetch(`${anthropic.baseUrl}/v1/messages/batches`, {
         method: "POST",
         headers: anthropicHeaders(anthropic.apiKey),
-        body: rawText,
+        body: JSON.stringify(upstreamBatch),
         signal: AbortSignal.timeout(30_000),
       });
     } catch {

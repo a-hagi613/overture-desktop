@@ -52,6 +52,7 @@ interface FakeGoogle extends FakeServer {
 
 interface FakeAnthropic extends FakeServer {
   messageBodies: string[];
+  batchBodies: string[];
 }
 
 interface EngineCallback {
@@ -209,6 +210,7 @@ function startFakeGoogle(): FakeGoogle {
 
 function startFakeAnthropic(): FakeAnthropic {
   const messageBodies: string[] = [];
+  const batchBodies: string[] = [];
   let boundPort = 0;
 
   const server = Bun.serve({
@@ -233,6 +235,8 @@ function startFakeAnthropic(): FakeAnthropic {
         url.pathname === "/v1/messages/batches" &&
         request.method === "POST"
       ) {
+        batchBodies.push(await request.text());
+
         return Response.json({
           id: "batch_e2e",
           type: "message_batch",
@@ -288,6 +292,7 @@ function startFakeAnthropic(): FakeAnthropic {
       void server.stop(true);
     },
     messageBodies,
+    batchBodies,
   };
 
   processes.push(entry.stop);
@@ -1151,10 +1156,14 @@ describe("§15 server routes against wrangler dev", () => {
         model: "claude-haiku-5-5",
         maxTokens: 10,
         messages: [{ role: "user", content: sentinel }],
+        thinking: { type: "adaptive" },
       }),
     });
 
     expect(small.status).toBe(200);
+    expect(JSON.parse(anthropic.messageBodies.at(-1) ?? "{}")).toMatchObject({
+      thinking: { type: "disabled" },
+    });
 
     const afterSmall = MeResponseSchema.parse(await (await me(token)).json());
 
@@ -1191,6 +1200,7 @@ describe("§15 server routes against wrangler dev", () => {
               model: "claude-haiku-5-5",
               max_tokens: 10,
               messages: [{ role: "user", content: sentinel }],
+              thinking: { type: "adaptive" },
             },
           },
         ],
@@ -1198,6 +1208,9 @@ describe("§15 server routes against wrangler dev", () => {
     });
 
     expect(batch.status).toBe(200);
+    expect(JSON.parse(anthropic.batchBodies.at(-1) ?? "{}")).toMatchObject({
+      requests: [{ params: { thinking: { type: "disabled" } } }],
+    });
 
     const results = await fetch(
       `${base}/v1/ai/batches/batch_e2e?purpose=prep_score`,
