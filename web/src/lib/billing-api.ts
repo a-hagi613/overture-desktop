@@ -48,6 +48,8 @@ export interface BillingState {
   planApplications: number;
   planKind: "month" | "none" | "trial" | "week";
   status: string | null;
+  /** The owner plan: no application quota, so the counters above are not numbers to show. */
+  unlimited: boolean;
 }
 
 /** The two plans Stripe Checkout sells. */
@@ -65,6 +67,25 @@ const ZERO_ALLOWANCE = (): BillingAllowance => ({
 const billingKey = ["billing", "account"] as const;
 
 /**
+ * The plan and period quota in one account answer. The owner plan has no quota, so Overture's plan kinds cannot
+ * name it: it is `unlimited` with zero counters.
+ * @param plan The plan the server reported.
+ * @param me The engine's parsed `/api/v1/me` answer, which holds the period counters.
+ * @returns The plan kind, the quota and what is left of it.
+ */
+export function planQuotaOf(plan: MeResponse["plan"], me: MeResponse) {
+  const { applications } = me.limits;
+
+  return {
+    applicationsLeft:
+      applications === null ? 0 : Math.max(applications - me.usedPeriod, 0),
+    planApplications: applications ?? 0,
+    planKind: plan === "owner" ? ("none" as const) : plan,
+    unlimited: plan === "owner",
+  };
+}
+
+/**
  * Maps the desktop account server's plan answer onto Overture's billing shape.
  * @param billing The engine's parsed `/api/v1/billing` answer.
  * @param me The engine's parsed `/api/v1/me` answer, which holds the period counters.
@@ -74,21 +95,11 @@ export function billingStateFrom(
   billing: BillingResponse,
   me: MeResponse,
 ): BillingState {
-  const { applications } = me.limits;
-
-  let planKind: BillingState["planKind"] = "none";
-
-  if (billing.plan === "week" || billing.plan === "month") {
-    planKind = billing.plan;
-  } else if (billing.plan === "trial") {
-    planKind = "trial";
-  }
-
-  const applicationsLeft =
-    applications === null ? 0 : Math.max(applications - me.usedPeriod, 0);
+  const quota = planQuotaOf(billing.plan, me);
+  const { applicationsLeft, planKind, unlimited } = quota;
 
   const option = billing.plans.find((plan) => plan.kind === planKind);
-  const planApplications = option?.applications ?? applications ?? 0;
+  const planApplications = option?.applications ?? quota.planApplications;
 
   const allowance: BillingAllowance = {
     granted: planApplications,
@@ -120,6 +131,7 @@ export function billingStateFrom(
     planApplications,
     planKind,
     status: billing.status,
+    unlimited,
   };
 }
 

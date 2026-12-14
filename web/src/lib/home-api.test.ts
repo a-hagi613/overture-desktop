@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { DashboardResponse } from "@overture/shared";
+import type { DashboardResponse, MeResponse } from "@overture/shared";
 
 import { createEngineClient } from "./engine-client.ts";
 import {
@@ -9,6 +9,31 @@ import {
   homeResponseOf,
   pauseReasonOf,
 } from "./home-api.ts";
+
+const weekMe: MeResponse = {
+  aiBudgetLeftMicros: 1000,
+  limits: {
+    applications: 50,
+    dailyCap: 10,
+    dailyLimitEditable: true,
+    periodDays: 7,
+  },
+  plan: "week",
+  usedPeriod: 12,
+  usedToday: 2,
+  user: { email: "jamie@example.test", id: "usr_1", name: "Jamie Doe" },
+};
+
+const ownerMe: MeResponse = {
+  ...weekMe,
+  limits: {
+    applications: null,
+    dailyCap: null,
+    dailyLimitEditable: true,
+    periodDays: null,
+  },
+  plan: "owner",
+};
 
 const dashboard: DashboardResponse = {
   now: "2026-12-02T12:00:00.000Z",
@@ -45,16 +70,31 @@ function urlOf(input: RequestInfo | URL): string {
   return input instanceof Request ? input.url : input;
 }
 
-function clientAnswering(answer: DashboardResponse, calls: string[] = []) {
+function clientAnswering(
+  answer: DashboardResponse,
+  calls: string[] = [],
+  me: MeResponse | null = weekMe,
+) {
   return createEngineClient({
     baseUrl: "http://engine.test",
     token: "test-token",
     fetch: async (input) => {
-      calls.push(urlOf(input));
+      const url = urlOf(input);
+
+      calls.push(url);
 
       await Promise.resolve();
 
-      return Response.json(answer);
+      if (!url.endsWith("/api/v1/me")) {
+        return Response.json(answer);
+      }
+
+      return me === null
+        ? Response.json(
+            { error: { code: "server_unreachable" } },
+            { status: 503 },
+          )
+        : Response.json(me);
     },
   });
 }
@@ -73,7 +113,7 @@ describe("home-api", () => {
     expect(home.remainingToday).toBe(8);
     expect(home.recentInbox).toEqual([]);
     expect(home.checkIns).toEqual([]);
-    expect(home.planKind).toBe("none");
+    expect(home.planState).toBe("unavailable");
     expect(home.timeZone).toBe("UTC");
   });
 
@@ -97,6 +137,46 @@ describe("home-api", () => {
     expect(pauseReasonOf(true, null)).toBeNull();
   });
 
+  test("a paid plan reports its real allowance and what is left", async () => {
+    const home = await fetchHome(clientAnswering(dashboard));
+
+    expect(home.planState).toBe("counted");
+    expect(home.planKind).toBe("week");
+    expect(home.planApplications).toBe(50);
+    expect(home.applicationsLeft).toBe(38);
+    expect(home.trialUsed).toBe(false);
+  });
+
+  test("a spent trial is reported as used, so Home offers the trial's own card", async () => {
+    const trialMe: MeResponse = {
+      ...weekMe,
+      limits: { ...weekMe.limits, applications: 3, periodDays: null },
+      plan: "trial",
+      usedPeriod: 3,
+    };
+
+    const home = await fetchHome(clientAnswering(dashboard, [], trialMe));
+
+    expect(home.applicationsLeft).toBe(0);
+    expect(home.trialUsed).toBe(true);
+  });
+
+  test("the owner plan is reported as owner, not as an empty free plan", async () => {
+    const home = await fetchHome(clientAnswering(dashboard, [], ownerMe));
+
+    expect(home.planState).toBe("owner");
+    expect(home.planKind).toBe("none");
+    expect(home.planApplications).toBe(0);
+  });
+
+  test("a plan that cannot be loaded is unavailable and Home still loads", async () => {
+    const home = await fetchHome(clientAnswering(dashboard, [], null));
+
+    expect(home.planState).toBe("unavailable");
+    expect(home.sentToday).toBe(2);
+    expect(home.planApplications).toBe(0);
+  });
+
   test("fetches the dashboard from the engine", async () => {
     const calls: string[] = [];
 
@@ -114,8 +194,9 @@ describe("home-api", () => {
 
     const home = await fetchHome(client);
 
-    expect(calls.map((url) => new URL(url).pathname)).toEqual([
+    expect(calls.map((url) => new URL(url).pathname).toSorted()).toEqual([
       "/api/v1/dashboard",
+      "/api/v1/me",
     ]);
     expect(home.sentToday).toBe(2);
   });

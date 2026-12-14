@@ -1,15 +1,19 @@
 /**
  * Engine-backed Home adapter (`GET /api/v1/dashboard`, `docs/SPEC.md` §9).
  *
- * The dashboard holds today's counts, sending state, setup and the three per-local-day chart ranges. It does not
- * hold replies, interviews, plan quota, check-ins or an inbox, so those rows are empty and the screen shows its own
- * empty state. The engine also has no pause/resume route, which `useRunning` reports instead of pretending.
+ * The dashboard holds today's counts, sending state, setup and the three per-local-day chart ranges. The plan and
+ * its quota come from `GET /api/v1/me`. Neither holds replies, interviews, check-ins or an inbox, so those rows are
+ * empty and the screen shows its own empty state. The engine also has no pause/resume route, which `useRunning`
+ * reports instead of pretending.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { DashboardResponseSchema } from "@overture/shared";
+import { DashboardResponseSchema, MeResponseSchema } from "@overture/shared";
+import type { MeResponse } from "@overture/shared";
+
+import { planQuotaOf } from "./billing-api.ts";
 
 import type { EngineClient } from "./engine-client.ts";
 import { engineClient } from "./engine.ts";
@@ -127,6 +131,8 @@ const homeResponseSchema = z.object({
   pauseReason: z.enum(PAUSE_REASONS).nullable(),
   planApplications: z.number(),
   planKind: z.enum(["month", "none", "trial", "week"]),
+  /** Whether the plan fields are real numbers, the unlimited owner plan, or could not be read. */
+  planState: z.enum(["counted", "owner", "unavailable"]),
   queue: z.object({
     position: z.number().nullable(),
     sendAt: z.number().nullable(),
@@ -242,14 +248,43 @@ export function homeRangeOf(range: {
 type Dashboard = z.infer<typeof DashboardResponseSchema>;
 
 /**
+ * The plan fields of Home. Without an account answer nothing is claimed about the plan.
+ * @param me The account answer, or null when it could not be read.
+ * @returns The plan fields.
+ */
+function homePlanOf(me: MeResponse | null) {
+  if (me === null) {
+    return {
+      applicationsLeft: 0,
+      planApplications: 0,
+      planKind: "none" as const,
+      planState: "unavailable" as const,
+      trialUsed: false,
+    };
+  }
+
+  const { unlimited, ...quota } = planQuotaOf(me.plan, me);
+
+  return {
+    ...quota,
+    planState: unlimited ? ("owner" as const) : ("counted" as const),
+    trialUsed: quota.planKind === "trial" && quota.applicationsLeft === 0,
+  };
+}
+
+/**
  * Maps the dashboard answer to the shape the copied Home screen reads.
  * @param dashboard The engine's dashboard.
+ * @param me The account answer, or null when it could not be read.
  * @returns The Home response, with honest empties for data the desktop does not hold.
  */
-export function homeResponseOf(dashboard: Dashboard): HomeResponse {
+export function homeResponseOf(
+  dashboard: Dashboard,
+  me: MeResponse | null = null,
+): HomeResponse {
   return homeResponseSchema.parse({
     activity: { failed: [], sent: [] },
-    applicationsLeft: 0,
+    ...homePlanOf(me),
     checkInDue: 0,
     checkIns: [],
     dailyCap: dashboard.today.dailyCap ?? 0,
@@ -262,8 +297,6 @@ export function homeResponseOf(dashboard: Dashboard): HomeResponse {
       dashboard.sending.running,
       dashboard.sending.pauseReason,
     ),
-    planApplications: 0,
-    planKind: "none",
     queue: { position: null, sendAt: null },
     queued: 0,
     ready: { approved: 0, companies: [], ready: dashboard.today.ready },
@@ -279,7 +312,6 @@ export function homeResponseOf(dashboard: Dashboard): HomeResponse {
     sentToday: dashboard.today.sent,
     strengthen: null,
     timeZone: dashboard.timeZone,
-    trialUsed: false,
   });
 }
 
@@ -290,9 +322,13 @@ export function homeResponseOf(dashboard: Dashboard): HomeResponse {
 export async function fetchHome(
   client: EngineClient = engineClient(),
 ): Promise<HomeResponse> {
-  return homeResponseOf(
-    await client.request("GET", "/api/v1/dashboard", DashboardResponseSchema),
-  );
+  const [dashboard, me] = await Promise.all([
+    client.request("GET", "/api/v1/dashboard", DashboardResponseSchema),
+    // Home still loads when the account server is away; the plan then reads as unavailable.
+    client.request("GET", "/api/v1/me", MeResponseSchema).catch(() => null),
+  ]);
+
+  return homeResponseOf(dashboard, me);
 }
 
 /** @returns The Home query. */

@@ -8,6 +8,9 @@
  * 2. no file appears under `web/src/components` or `web/src/routes` that is neither an Overture file nor on the
  *    desktop-only allow-list, so a new component cannot be rolled outside the copy.
  *
+ * A copied file the owner approved editing is named in `ownerEdits` with its new hash and the reason. That hash
+ * replaces the Overture one for that file alone, so any later change still fails.
+ *
  * OWNER-ONLY MANIFEST: `scripts/overture-parity.json` and this allow-list logic change only with the owner's
  * approval. Never add a path to an allow-list to make the guard pass; fix the copied file or ask the owner.
  * Run: `bun run scripts/overture-parity-guard.ts`. It needs no Overture checkout: the hashes are in the manifest.
@@ -31,6 +34,13 @@ const ManifestSchema = z.object({
   }),
   files: z.record(z.string(), z.string()),
   shared: z.record(z.string(), z.string()),
+  ownerEdits: z.array(
+    z.strictObject({
+      file: z.string(),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+      reason: z.string().min(1),
+    }),
+  ),
 });
 
 const manifest = ManifestSchema.parse(
@@ -48,6 +58,42 @@ const exempt = new Set([
   ...manifest.allow.omitted,
 ]);
 
+const overtureHashes = new Map(
+  Object.entries({ ...manifest.files, ...manifest.shared }),
+);
+
+const editHashes = new Map<string, string>();
+
+for (const edit of manifest.ownerEdits) {
+  const original = overtureHashes.get(edit.file);
+
+  if (original === undefined || exempt.has(edit.file)) {
+    failures.push(
+      `${edit.file}: listed in ownerEdits but is not a copied Overture file`,
+    );
+    continue;
+  }
+
+  if (editHashes.has(edit.file)) {
+    failures.push(`${edit.file}: listed twice in ownerEdits`);
+  } else if (edit.sha256 === original) {
+    failures.push(
+      `${edit.file}: its ownerEdits hash is Overture's; remove the entry`,
+    );
+  }
+
+  editHashes.set(edit.file, edit.sha256);
+
+  if (
+    existsSync(edit.file) &&
+    !readFileSync(edit.file, "utf8").includes("desktop:")
+  ) {
+    failures.push(
+      `${edit.file}: an owner-approved edit must be marked with a \`desktop:\` comment`,
+    );
+  }
+}
+
 for (const [path, expected] of Object.entries(manifest.files)) {
   if (exempt.has(path)) {
     continue;
@@ -58,9 +104,11 @@ for (const [path, expected] of Object.entries(manifest.files)) {
     continue;
   }
 
-  if (sha256(path) !== expected) {
+  if (sha256(path) !== (editHashes.get(path) ?? expected)) {
     failures.push(
-      `${path}: differs from Overture 0f52307d (the copy must stay byte-identical)`,
+      editHashes.has(path)
+        ? `${path}: differs from its owner-approved edit in ownerEdits`
+        : `${path}: differs from Overture 0f52307d (the copy must stay byte-identical)`,
     );
   }
 }
@@ -76,9 +124,11 @@ for (const path of manifest.allow.omitted) {
 for (const [path, expected] of Object.entries(manifest.shared)) {
   if (!existsSync(path)) {
     failures.push(`${path}: copied Overture shared file is missing`);
-  } else if (sha256(path) !== expected) {
+  } else if (sha256(path) !== (editHashes.get(path) ?? expected)) {
     failures.push(
-      `${path}: differs from Overture 0f52307d src/shared (must stay byte-identical)`,
+      editHashes.has(path)
+        ? `${path}: differs from its owner-approved edit in ownerEdits`
+        : `${path}: differs from Overture 0f52307d src/shared (must stay byte-identical)`,
     );
   }
 }

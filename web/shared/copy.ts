@@ -215,8 +215,8 @@ export const copy = {
       accountTitle: "Settings",
       accountTitlePlain: "Account ",
       accountTitleItalic: "Settings",
-      accountLead:
-        "Manage email forwarding, notifications, calendar feed, data export, and sessions.",
+      // desktop: names only what the desktop app has.
+      accountLead: "Manage sending limits, notifications, language, time zone, and sessions.",
       billingCardTitle: "Plan & billing",
       billingCardDetail:
         "View your active plan, remaining applications, invoices, or change plans.",
@@ -626,6 +626,12 @@ export const copy = {
       manage: "Manage plan",
       todayTail: (sent: number, cap: number) => `· ${String(sent)} of ${String(cap)} today`,
       upgrade: "Upgrade to Weekly / Monthly",
+      // desktop: the owner plan has no quota, and a plan that cannot be read is never shown as free.
+      ownerBadge: "Owner plan",
+      unlimited: "Unlimited applications",
+      unlimitedMark: "∞",
+      unavailable: "Plan details are not available right now.",
+      unavailableMark: "–",
     },
     trialUsed: {
       body: "Upgrade to keep applying.",
@@ -709,7 +715,8 @@ export const copy = {
         title: "Paused by you.",
       },
       onboarding: {
-        copy: "Finish setting up your profile and email forwarding to start sending applications.",
+        // desktop: setup needs no email forwarding here.
+        copy: "Finish setting up your profile to start sending applications.",
         fix: "Finish setup",
         title: "Setup isn't finished.",
       },
@@ -1790,8 +1797,9 @@ export const copy = {
     calendarFeedRotatedToast: "Calendar feed link rotated. Copy the new link now.",
     calendarFeedRevokedToast: "Calendar feed turned off.",
     sectionGroups: {
-      mailboxHeading: "Mail & applications",
-      preferencesHeading: "Preferences & feeds",
+      // desktop: no mail or feed cards here, so the headings no longer name them.
+      mailboxHeading: "Applications",
+      preferencesHeading: "Preferences",
       securityHeading: "Security & sessions",
     },
     calendarFeedHeading: "Calendar feed",
