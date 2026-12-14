@@ -602,8 +602,10 @@ test.describe("a fresh user against a real engine", () => {
     await injectShell(context, engine, account?.url ?? "");
 
     // Sign in — the desktop opens the engine's browser flow. The account server stand-in says who is signed in, so
-    // no owner account is involved.
-    await page.goto(`${engine.url}/desktop/sign-in`);
+    // no owner account is involved. The shell opens the engine origin itself, so the walk starts there: a signed-out
+    // person must reach the Google button without ever seeing Overture's web landing, email form or bot check.
+    await page.goto(`${engine.url}/`);
+    await expect(page).toHaveURL(/\/signin$/u, { timeout: 20_000 });
     await expect(
       page.getByRole("heading", { name: "Sign in to Overture" }),
     ).toBeVisible();
@@ -833,6 +835,9 @@ test.describe("a fresh user against a real engine", () => {
       .click();
 
     await expect(page).toHaveURL(/\/signin$/u, { timeout: 20_000 });
+    await expect(
+      page.getByRole("button", { name: "Continue with Google" }),
+    ).toBeVisible();
     expect(
       (
         await fetch(`${engine.url}/api/v1/me`, {
@@ -854,6 +859,30 @@ test.describe("a fresh user against a real engine", () => {
     expect(final.gapsDone).toBe(true);
     expect(final.preferencesSaved).toBe(true);
     expect(final.started).toBe(false);
+  });
+
+  test("the web sign-in and sign-up addresses offer Google only, with no email form or bot check", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+
+    await injectShell(context, engine, account?.url ?? "");
+
+    const page = await context.newPage();
+
+    const expectGoogleOnly = async (path: string) => {
+      await page.goto(`${engine.url}${path}`);
+      await expect(
+        page.getByRole("button", { name: "Continue with Google" }),
+      ).toBeVisible();
+      await expect(page.getByRole("textbox")).toHaveCount(0);
+      await expect(page.locator("[data-turnstile]")).toHaveCount(0);
+    };
+
+    await expectGoogleOnly("/signin");
+    await expectGoogleOnly("/signup");
+
+    await context.close();
   });
 
   test("tells the person when the engine cannot start sign-in", async ({

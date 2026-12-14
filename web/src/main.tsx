@@ -2,7 +2,7 @@ import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import type { RouteObject } from "react-router";
 
 import { copy } from "../shared/copy.ts";
@@ -17,14 +17,39 @@ import { desktopMailRoutes } from "./desktop/mail-routes.tsx";
 import { DesktopUpdateBanner } from "./desktop/update-banner.tsx";
 
 /**
- * desktop: drops every route whose surface `DESKTOP_FEATURES` switches off, and any layout route left empty by that.
+ * desktop: the web-only entry pages and what the desktop opens instead. Overture's landing page sells the product to
+ * a visitor, and its `/signin` and `/signup` cards need a web server for their provider list and Cloudflare bot
+ * check. The desktop app opens on Home, and every sign-in link, sign-out and guard lands on the engine's Google
+ * sign-in (`docs/SPEC.md` §11.1).
+ * @returns The desktop sign-in route module, in its own chunk.
+ */
+const signIn = async () => {
+  const { DesktopSignInPage } = await import("./desktop/sign-in-page.tsx");
+
+  return { Component: DesktopSignInPage };
+};
+
+const desktopEntryRoutes: RouteObject[] = [
+  { path: "/", element: <Navigate replace to="/home" /> },
+  { path: "/signin", lazy: signIn },
+  { path: "/signup", lazy: signIn },
+];
+
+const desktopEntryPaths = new Set(desktopEntryRoutes.map((route) => route.path));
+
+/**
+ * desktop: drops the web-only entry pages above, every route whose surface `DESKTOP_FEATURES` switches off, and any
+ * layout route left empty by that.
  * The copied route table stays byte-identical; only this bootstrap decides what the desktop build mounts.
  * @param routes The route objects to filter.
  * @returns The routes the desktop build mounts.
  */
 function desktopRoutes(routes: RouteObject[]): RouteObject[] {
   return routes.flatMap((route) => {
-    if (route.path !== undefined && !desktopPathEnabled(route.path)) {
+    if (
+      route.path !== undefined &&
+      (desktopEntryPaths.has(route.path) || !desktopPathEnabled(route.path))
+    ) {
       return [];
     }
 
@@ -59,6 +84,7 @@ globalThis.addEventListener("vite:preloadError", (event) => {
 
 // desktop: the desktop build mounts only the routes its feature map ships.
 const router = createBrowserRouter([
+  ...desktopEntryRoutes,
   ...desktopRoutes(appRoutes),
   ...desktopHealthRoutes,
   ...desktopPairingRoutes,
