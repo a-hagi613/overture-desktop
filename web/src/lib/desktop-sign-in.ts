@@ -9,6 +9,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
+  AuthServerResponseSchema,
   AuthSignInResponseSchema,
   AuthSignOutResponseSchema,
   MeResponseSchema,
@@ -17,25 +18,74 @@ import {
 import { engineClient } from "./engine.ts";
 import { EngineApiError } from "./engine-client.ts";
 
+/** How often the open app asks again, so a device revoked while it was offline is signed out once it is back. */
+const ME_RECHECK_MS = 60_000;
+
+/** How often the sign-in page asks again while the account server cannot be reached. */
+const SERVER_RETRY_MS = 5000;
+
 /**
  * @param options The query options.
- * @param options.refetchInterval How often to ask again while waiting, in milliseconds, or false to stop.
+ * @param options.refetchInterval How often to ask again, in milliseconds, or false to stop.
  * @returns Who is signed in, as the engine's proxy of the server's `/v1/me` reports it.
  */
 export function useMe(options: { refetchInterval?: number | false } = {}) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["me"],
     retry: false,
     retryOnMount: false,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchInterval: options.refetchInterval ?? false,
+    // With a stored device and no earlier answer, ask again until the server gives one.
+    refetchInterval: (state) =>
+      isServerUnreachable(state.state.error)
+        ? SERVER_RETRY_MS
+        : (options.refetchInterval ?? ME_RECHECK_MS),
     // The system browser takes focus while the user signs in, so keep polling while this window is hidden.
     refetchIntervalInBackground: true,
     queryFn: async () =>
       engineClient().request("GET", "/api/v1/me", MeResponseSchema),
   });
+
+  // A refused recheck leaves the earlier answer in the cache; a signed-out person must not be shown it.
+  const signedOut = isSignedOut(query.error);
+
+  return {
+    data: signedOut ? undefined : query.data,
+    error: query.error,
+    isPending: query.isPending,
+    isSuccess: !signedOut && query.isSuccess,
+  };
+}
+
+/**
+ * @returns Whether the account server answers at all, asked again until it does; undefined until first asked.
+ */
+export function useServerReachable() {
+  return useQuery({
+    queryKey: ["account-server"],
+    retry: false,
+    staleTime: 0,
+    refetchInterval: (query) =>
+      query.state.data?.reachable === false ? SERVER_RETRY_MS : false,
+    refetchIntervalInBackground: true,
+    queryFn: async () =>
+      engineClient().request(
+        "GET",
+        "/api/v1/auth/server",
+        AuthServerResponseSchema,
+      ),
+  }).data?.reachable;
+}
+
+/**
+ * Whether a `/v1/me` failure means the engine could not ask the account server and has no earlier answer.
+ * @param error The error from the `/v1/me` query, or null.
+ * @returns True for the engine's `server_unreachable`.
+ */
+export function isServerUnreachable(error: Error | null): boolean {
+  return error instanceof EngineApiError && error.code === "server_unreachable";
 }
 
 /**

@@ -831,6 +831,9 @@ export const AuthSignInResponseSchema = z.object({
   url: z.url(),
 });
 
+/** `GET /api/v1/auth/server` on the engine: whether the account server answers at all (`§11.1`). */
+export const AuthServerResponseSchema = z.object({ reachable: z.boolean() });
+
 /** `POST /api/v1/auth/sign-out` on the engine: the device token was forgotten. */
 export const AuthSignOutResponseSchema = z.object({ ok: z.literal(true) });
 
@@ -843,6 +846,7 @@ export const AUTH_ENGINE_ROUTES = [
   { method: "POST", path: "/api/v1/auth/sign-in" },
   { method: "POST", path: "/api/v1/auth/sign-out" },
   { method: "GET", path: "/api/v1/me" },
+  { method: "GET", path: "/api/v1/auth/server" },
 ] as const;
 
 /** The pairing state the desktop Settings screen shows (`§13`). The code is shown only when the phone has finished. */

@@ -3,7 +3,12 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router";
 
 import { SignInLayout } from "../components/signin-layout.tsx";
-import { useMe } from "../lib/desktop-sign-in.ts";
+import {
+  isServerUnreachable,
+  useMe,
+  useServerReachable,
+} from "../lib/desktop-sign-in.ts";
+import { desktopSignInCopy } from "./copy.ts";
 import { DesktopSignInCard } from "./desktop-sign-in-card.tsx";
 import { startDesktopSignIn } from "./sign-in-start.ts";
 
@@ -24,7 +29,13 @@ export function DesktopSignInPage() {
   });
 
   const waiting = start.data?.error === null;
+  const reachable = useServerReachable();
   const me = useMe({ refetchInterval: waiting ? SIGN_IN_POLL_MS : false });
+
+  const offline =
+    reachable === false || isServerUnreachable(me.error)
+      ? desktopSignInCopy.unreachable
+      : null;
 
   useEffect(() => {
     if (me.data !== undefined) {
@@ -36,7 +47,7 @@ export function DesktopSignInPage() {
   return (
     <SignInLayout mode="signin">
       <DesktopSignInCard
-        error={start.data?.error?.message ?? null}
+        error={start.data?.error?.message ?? offline}
         onGoogle={() => {
           start.mutate();
         }}

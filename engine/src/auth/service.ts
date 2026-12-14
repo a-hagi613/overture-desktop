@@ -30,6 +30,9 @@ export const DESKTOP_SIGN_IN_PATH = "/desktop/sign-in";
 /** How long one sign-in attempt may take before its state is refused. */
 export const SIGN_IN_ATTEMPT_TTL_MS = 10 * 60_000;
 
+/** How long the account server may take to answer before it counts as unreachable. */
+const SERVER_TIMEOUT_MS = 8000;
+
 /** Why the browser could not be opened. */
 export class SignInError extends Error {
   readonly code = "browser_unavailable";
@@ -120,7 +123,13 @@ interface PendingAttempt {
 export interface SignInService {
   start: () => Promise<{ url: string }>;
   handleCallback: (params: URLSearchParams) => Promise<CallbackPage>;
+  /**
+   * Who is signed in. While the server is unreachable this is the last answer it gave for this token, so it is
+   * for display only: quota is granted by the server's own claim at submit (`§11.2`), never from this.
+   */
   me: () => Promise<MeOutcome>;
+  /** Whether the account server answers at all; sends no token. */
+  serverReachable: () => Promise<boolean>;
   signOut: () => void;
   billing: () => Promise<BillingOutcome>;
   startCheckout: (plan: PaidPlanKind) => Promise<{ url: string }>;
@@ -351,46 +360,97 @@ export function createSignInService(
     return { url: parsed.data.url };
   }
 
+  async function askMe(token: string): Promise<MeOutcome> {
+    let response: Response;
+
+    try {
+      response = await dependencies.fetch(`${serverOrigin}/v1/me`, {
+        headers: { authorization: `Bearer ${token}` },
+        method: "GET",
+        signal: AbortSignal.timeout(SERVER_TIMEOUT_MS),
+      });
+    } catch {
+      return { kind: "unreachable" };
+    }
+
+    if (response.status === 401) {
+      // A revoked or expired token is dropped, so the next start asks the person to sign in again.
+      dependencies.tokenStore.clear();
+      dependencies.clearRelayPairing?.();
+
+      return { kind: "signed_out" };
+    }
+
+    if (!response.ok) {
+      return { kind: "unreachable" };
+    }
+
+    const parsed = MeResponseSchema.safeParse(
+      await response.json().catch(() => null),
+    );
+
+    return parsed.success
+      ? { kind: "ok", me: parsed.data }
+      : { kind: "unreachable" };
+  }
+
+  /** @returns The last answer stored for the current token, or null when there is none to trust. */
+  function storedAccount(): MeResponse | null {
+    const stored = dependencies.tokenStore.getAccount();
+
+    if (stored === null) {
+      return null;
+    }
+
+    try {
+      return MeResponseSchema.safeParse(JSON.parse(stored)).data ?? null;
+    } catch {
+      // A damaged value is simply absent.
+      return null;
+    }
+  }
+
+  async function me(): Promise<MeOutcome> {
+    const token = dependencies.tokenStore.get();
+
+    if (token === null) {
+      return { kind: "signed_out" };
+    }
+
+    const outcome = await askMe(token);
+
+    if (outcome.kind === "ok" && dependencies.tokenStore.get() === token) {
+      // A sign-out while the request was in flight must not leave the answer behind.
+      dependencies.tokenStore.setAccount(JSON.stringify(outcome.me));
+    }
+
+    if (outcome.kind !== "unreachable") {
+      return outcome;
+    }
+
+    const stored = storedAccount();
+
+    return stored === null ? outcome : { kind: "ok", me: stored };
+  }
+
+  async function serverReachable(): Promise<boolean> {
+    try {
+      const response = await dependencies.fetch(`${serverOrigin}/v1/me`, {
+        method: "GET",
+        signal: AbortSignal.timeout(SERVER_TIMEOUT_MS),
+      });
+
+      // Without a token the server answers 401: any answer short of its own failure means it is there.
+      return response.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     handleCallback,
-    me: async (): Promise<MeOutcome> => {
-      const token = dependencies.tokenStore.get();
-
-      if (token === null) {
-        return { kind: "signed_out" };
-      }
-
-      let response: Response;
-
-      try {
-        response = await dependencies.fetch(`${serverOrigin}/v1/me`, {
-          headers: { authorization: `Bearer ${token}` },
-          method: "GET",
-        });
-      } catch {
-        return { kind: "unreachable" };
-      }
-
-      if (response.status === 401) {
-        // A revoked or expired token is dropped, so the next start asks the person to sign in again.
-        dependencies.tokenStore.clear();
-        dependencies.clearRelayPairing?.();
-
-        return { kind: "signed_out" };
-      }
-
-      if (!response.ok) {
-        return { kind: "unreachable" };
-      }
-
-      const parsed = MeResponseSchema.safeParse(
-        await response.json().catch(() => null),
-      );
-
-      return parsed.success
-        ? { kind: "ok", me: parsed.data }
-        : { kind: "unreachable" };
-    },
+    me,
+    serverReachable,
     signOut: () => {
       pending = null;
       dependencies.tokenStore.clear();

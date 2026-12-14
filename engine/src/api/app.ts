@@ -18,6 +18,7 @@ import {
   MailAccountUpdateSchema,
   MailAccountViewSchema,
   ApplicationDetailSchema,
+  AuthServerResponseSchema,
   AuthSignInResponseSchema,
   AuthSignOutResponseSchema,
   PairingConfirmRequestSchema,
@@ -528,6 +529,14 @@ export function createEngineApp(dependencies: EngineApiDependencies): Hono {
       );
     }
   });
+
+  app.get("/api/v1/auth/server", async (context) =>
+    context.json(
+      AuthServerResponseSchema.parse({
+        reachable: (await dependencies.auth?.serverReachable()) ?? false,
+      }),
+    ),
+  );
 
   app.get("/api/v1/pairing", async (context) => {
     if (dependencies.pairing === undefined) {

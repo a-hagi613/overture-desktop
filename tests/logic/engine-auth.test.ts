@@ -144,6 +144,219 @@ function fakeServer(): FakeServer {
   };
 }
 
+/**
+ * A sign-in service over one token store whose account server can be taken off the network and brought back.
+ * @returns The service, the store and the switch.
+ */
+function setupNetwork(): Setup & { offline: (down: boolean) => void } {
+  const engine = createHarness();
+  const server = fakeServer();
+  const opened: string[] = [];
+  const tokenStore = createEncryptedTokenStore(engine);
+  let down = false;
+
+  const service = createSignInService({
+    callbackPort: () => ENGINE_PORT,
+    clock: engine.clock,
+    fetch: async (url, init) => {
+      if (down) {
+        throw new TypeError("fetch failed");
+      }
+
+      return await server.fetch(url, init);
+    },
+    openBrowser: async (url) => {
+      opened.push(url);
+      await Promise.resolve();
+    },
+    randomBytes: fixedRandom,
+    serverOrigin: SERVER_ORIGIN,
+    tokenStore,
+  });
+
+  harnesses.push(engine);
+
+  return {
+    engine,
+    offline: (next) => {
+      down = next;
+    },
+    opened,
+    server,
+    service,
+    tokenStore,
+  };
+}
+
+describe("staying signed in offline", () => {
+  test("answers with the last account answer while the server is unreachable", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+
+    const online = await network.service.me();
+
+    network.offline(true);
+
+    expect(await network.service.me()).toEqual(online);
+    expect(online.kind).toBe("ok");
+    expect(network.tokenStore.get()).toBe(TOKEN);
+  });
+
+  test("answers with the last account answer while the server fails", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+
+    const online = await network.service.me();
+
+    network.server.setMeStatus(503);
+
+    expect(await network.service.me()).toEqual(online);
+  });
+
+  test("has nothing to answer with before the first answer", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+    network.offline(true);
+
+    expect(await network.service.me()).toEqual({ kind: "unreachable" });
+  });
+
+  test("a token revoked while offline signs out once the server is back, and stays out", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+    await network.service.me();
+    network.offline(true);
+    network.server.setMeStatus(401);
+
+    expect((await network.service.me()).kind).toBe("ok");
+
+    network.offline(false);
+
+    expect(await network.service.me()).toEqual({ kind: "signed_out" });
+    expect(network.tokenStore.get()).toBeNull();
+    expect(network.tokenStore.getAccount()).toBeNull();
+
+    network.offline(true);
+
+    expect(await network.service.me()).toEqual({ kind: "signed_out" });
+  });
+
+  test("a 401 from billing forgets the stored answer too", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+    await network.service.me();
+
+    const service = createSignInService({
+      callbackPort: () => ENGINE_PORT,
+      clock: network.engine.clock,
+      fetch: async () =>
+        await Promise.resolve(new Response("{}", { status: 401 })),
+      openBrowser: async () => await Promise.resolve(),
+      serverOrigin: SERVER_ORIGIN,
+      tokenStore: network.tokenStore,
+    });
+
+    await service.billing();
+
+    expect(network.tokenStore.getAccount()).toBeNull();
+  });
+
+  test("signing out forgets the stored answer", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+    await network.service.me();
+    network.service.signOut();
+
+    expect(network.tokenStore.getAccount()).toBeNull();
+  });
+
+  test("a new device token never inherits the previous account's answer", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+    await network.service.me();
+    network.tokenStore.set("another-device-token");
+    network.offline(true);
+
+    expect(await network.service.me()).toEqual({ kind: "unreachable" });
+  });
+
+  test("an answer that arrives after sign-out is not stored", async () => {
+    const engine = createHarness();
+    const server = fakeServer();
+    const tokenStore = createEncryptedTokenStore(engine);
+    const gate = Promise.withResolvers<null>();
+
+    harnesses.push(engine);
+    tokenStore.set(TOKEN);
+
+    const service = createSignInService({
+      callbackPort: () => ENGINE_PORT,
+      clock: engine.clock,
+      fetch: async (url, init) => {
+        await gate.promise;
+
+        return await server.fetch(url, init);
+      },
+      openBrowser: async () => await Promise.resolve(),
+      serverOrigin: SERVER_ORIGIN,
+      tokenStore,
+    });
+
+    const pending = service.me();
+
+    service.signOut();
+    gate.resolve(null);
+    await pending;
+
+    expect(tokenStore.getAccount()).toBeNull();
+  });
+
+  test("seals the stored answer like the token", async () => {
+    const network = setupNetwork();
+
+    network.tokenStore.set(TOKEN);
+    await network.service.me();
+
+    const row = network.engine.database.db
+      .select()
+      .from(settings)
+      .all()
+      .find((entry) => entry.key === "auth.account");
+
+    expect(row?.value.startsWith("v1.")).toBe(true);
+    expect(row?.value).not.toContain("ada@example.test");
+    expect(network.tokenStore.getAccount()).toContain("ada@example.test");
+  });
+
+  test("says whether the account server can be reached, with no token and without sending one", async () => {
+    const network = setupNetwork();
+
+    network.server.setMeStatus(401);
+
+    expect(await network.service.serverReachable()).toBe(true);
+    expect(
+      new Headers(network.server.calls.at(-1)?.init.headers).get(
+        "authorization",
+      ),
+    ).toBeNull();
+
+    network.server.setMeStatus(503);
+
+    expect(await network.service.serverReachable()).toBe(false);
+
+    network.offline(true);
+
+    expect(await network.service.serverReachable()).toBe(false);
+  });
+});
+
 interface Setup {
   engine: EngineHarness;
   opened: string[];

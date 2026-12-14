@@ -25,6 +25,9 @@ const TOKEN = "test-token-0123456789-abcdefghijklmnopqrstuvwxyz";
 const DEVICE_TOKEN = "device-token-route-test";
 const SERVER_ORIGIN = "https://overture-next.example.test";
 
+/** A network that starts up; each test copies it and flips `down`. */
+const ONLINE = { down: false };
+
 const servers: EngineServerHandle[] = [];
 const harnesses: EngineHarness[] = [];
 
@@ -49,7 +52,11 @@ interface Setup {
   store: ReturnType<typeof createEncryptedTokenStore>;
 }
 
-function setup(): Setup {
+/**
+ * @param network Whether the account server is off the network; flip it to take it down.
+ * @returns A running engine over that server.
+ */
+function setup(network: typeof ONLINE = ONLINE): Setup {
   const engine = createHarness();
   const store = createEncryptedTokenStore(engine);
   const opened: string[] = [];
@@ -60,6 +67,10 @@ function setup(): Setup {
     callbackPort: () => port,
     clock: engine.clock,
     fetch: async (url, init) => {
+      if (network.down) {
+        throw new TypeError("fetch failed");
+      }
+
       if (url.endsWith("/v1/desktop/token")) {
         const body = z
           .object({ code: z.string(), verifier: z.string() })
@@ -145,6 +156,29 @@ async function authorized(
 }
 
 describe("§11.1 the engine's sign-in routes", () => {
+  test("keeps answering /api/v1/me while the server is unreachable, and says it is unreachable", async () => {
+    const network = { ...ONLINE };
+    const testSetup = setup(network);
+
+    testSetup.store.set(DEVICE_TOKEN);
+
+    const me = testSetup.authUrl("/api/v1/me");
+    const server = testSetup.authUrl("/api/v1/auth/server");
+    const online = await authorized(me);
+    const reachable = await authorized(server);
+
+    expect(await reachable.json()).toEqual({ reachable: true });
+
+    network.down = true;
+
+    const offline = await authorized(me);
+    const unreachable = await authorized(server);
+
+    expect(offline.status).toBe(200);
+    expect(await offline.json()).toEqual(await online.json());
+    expect(await unreachable.json()).toEqual({ reachable: false });
+  });
+
   test("starts sign-in, serves the loopback callback without a bearer, and proxies /v1/me", async () => {
     const testSetup = setup();
 
